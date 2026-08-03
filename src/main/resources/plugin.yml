@@ -1,0 +1,47 @@
+name: ViewDistanceTweaks
+version: '2.3-RELEASE'
+main: de.empireblocks.viewDistanceTweaks.ViewDistanceTweaks
+api-version: '1.21'
+description: Dynamic view & simulation distance adjustment per world — automatic, MSPT-aware.
+author: LucasTHCR
+website: https://dc.gg/paperstream
+softdepend: [PlaceholderAPI]
+
+commands:
+  vdt:
+    description: ViewDistanceTweaks Maincommand
+    usage: /vdt <reload|status|simulate|simulationdistance|viewdistance|enable|disable|mspt|preset|update>
+    permission: viewdistancetweaks.command.vdt
+
+permissions:
+  viewdistancetweaks.command.vdt:
+    description: Zugriff auf /vdt
+    default: op
+
+  viewdistancetweaks.vdt.command.reload:
+    description: /vdt reload und enable/disable
+    default: op
+
+  viewdistancetweaks.vdt.command.status:
+    description: /vdt status
+    default: op
+
+  viewdistancetweaks.vdt.command.simulationdistance:
+    description: /vdt simulationdistance
+    default: op
+
+  viewdistancetweaks.vdt.command.viewdistance:
+    description: /vdt viewdistance
+    default: op
+
+  viewdistancetweaks.vdt.command.simulate:
+    description: /vdt simulate
+    default: op
+
+  viewdistancetweaks.vdt.command.preset:
+    description: /vdt preset
+    default: op
+
+  viewdistancetweaks.notify:
+    description: Empfängt In-Chat-Nachrichten bei Distanzänderungen (wenn aktiviert)
+    default: op

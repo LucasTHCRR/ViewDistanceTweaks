@@ -1,4 +1,6 @@
 <div align="center">
+  <img src="icon.png" alt="ViewDistanceTweaks" width="128" height="128">
+
   <a href="https://dc.gg/paperstream">
     <img src="https://img.shields.io/badge/Discord-dc.gg%2Fpaperstream-5865F2?style=for-the-badge&logo=discord" alt="Discord" />
   </a>

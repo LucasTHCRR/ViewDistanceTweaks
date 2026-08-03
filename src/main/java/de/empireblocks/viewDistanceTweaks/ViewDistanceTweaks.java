@@ -14,23 +14,7 @@ import org.bukkit.scheduler.BukkitTask;
 
 import java.util.Objects;
 
-/**
- * ViewDistanceTweaks – de.empireblocks
- * Dynamic view & simulation distance adjustment per world, automatic and MSPT-aware.
- *
- * This class only handles plugin lifecycle (enable/disable) and wires together the
- * building blocks that hold the actual logic:
- *   - {@link VdtConfig}              config.yml, parsed once and shared by reference
- *   - {@link MsptTracker}            reads MSPT/TPS/tick-variance from Paper's API
- *   - {@link DistanceEngine}         decides and applies sim/view distance changes,
- *                                    dispatched per-world every tick (see {@link DistanceEngine#tick()})
- *   - {@link VdtCommand}             /vdt command + tab completion
- *   - {@link UpdateChecker}          Modrinth update check
- *   - {@link VdtPlaceholderExpansion} PlaceholderAPI integration
- *   - {@link BStatsSetup}            bStats metrics
- *
- * Compatible with Paper 1.21.x / 26.x
- */
+// just plugin lifecycle here, the actual logic lives in VdtConfig/MsptTracker/DistanceEngine etc.
 public final class ViewDistanceTweaks extends JavaPlugin {
 
     // bStats plugin ID (https://bstats.org/plugin/bukkit/ViewDistanceTweaks/32343)
@@ -106,7 +90,7 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         getLogger().info("ViewDistanceTweaks disabled.");
     }
 
-    /** Re-reads config.yml into the shared {@link VdtConfig} instance. */
+    // re-reads config.yml into the shared config instance
     public void reloadConfiguration() {
         reloadConfig();
         config.load(getConfig(), getLogger());

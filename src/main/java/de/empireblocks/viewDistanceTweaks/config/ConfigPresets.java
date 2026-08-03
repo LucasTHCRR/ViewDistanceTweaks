@@ -3,12 +3,7 @@ package de.empireblocks.viewDistanceTweaks.config;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * Bundles of config.yml overrides applied by /vdt preset. Values are dotted
- * config paths (as accepted by {@code FileConfiguration#set}) mapped to the
- * value to set — a starting point to tune further, not a final answer for
- * every server.
- */
+// dotted config path -> value, applied by /vdt preset. Starting points, not final answers
 public final class ConfigPresets {
 
     private ConfigPresets() {}

@@ -8,17 +8,8 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitScheduler;
 
-/**
- * FIX: per-player-fixed-view-distance previously only got (re-)applied on the shared
- * global check cadence (~every ticks-per-check). Both joining and switching worlds hand
- * the player a fresh, world-default view distance from the server itself, and — for a
- * player who's supposed to have a fixed override — that default stuck around until the
- * next scheduled cycle happened to run, which read to players as the plugin "randomly"
- * flashing their view distance back down before correcting itself seconds later.
- * Re-applying right on these two events (after a short delay, so it wins the race
- * against the game's own post-join/post-teleport chunk-distance assignment) closes
- * that window instead of waiting on the timer.
- */
+// without this, fixed-view players see their distance flash back to the world default on
+// join/world-change until the next scheduled check catches it - reapply right away instead
 public final class FixedViewListener implements Listener {
 
     private final JavaPlugin plugin;

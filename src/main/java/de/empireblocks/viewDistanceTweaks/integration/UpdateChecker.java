@@ -8,11 +8,7 @@ import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
-/**
- * Polls the Modrinth API for the latest published version. Safe to call from
- * any thread — {@link #checkForUpdates()} does blocking I/O itself and should
- * be invoked via {@code runTaskAsynchronously}.
- */
+// polls Modrinth for the latest version. checkForUpdates() blocks, call it via runTaskAsynchronously
 public final class UpdateChecker {
 
     private final JavaPlugin plugin;

@@ -16,22 +16,12 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Core decision-making and world-mutation logic: works out the target sim/view
- * distance per world (proactive / reactive / mixed) and applies it, subject to
- * confirmation delays, step caps, MSPT prediction and variance overload.
- *
- * {@link #computePlan} is a pure, side-effect-free preview of what the tick dispatcher
- * would do next for a world — the two share every calculation so they can never drift apart.
- *
- * Scheduling: instead of a single global BukkitTask timer, {@link #tick()} runs every
- * server tick and dispatches per-world checks according to each world's own effective
- * interval (its own {@code ticks-per-check} override, or the global default). Shared
- * aggregates that aren't meaningful per-world (average MSPT, variance, the proactive
- * chunk-budget weight sum, MSPT-prediction history) are refreshed on the global
- * interval only, in {@link #refreshGlobalSnapshot()}, and cached for whichever world's
- * timer fires next.
- */
+// works out target sim/view distance per world and applies it, subject to confirmation
+// delays, step caps, MSPT prediction and variance overload. computePlan() is the same
+// calculation without the side effects, used for /vdt simulate so the two can't drift apart.
+// tick() runs every tick and dispatches per-world checks on each world's own interval;
+// the shared stuff (avg MSPT, variance, chunk-budget weights) only refreshes on the global
+// interval in refreshGlobalSnapshot() and gets cached for whichever world checks next
 public final class DistanceEngine {
 
     private final JavaPlugin plugin;
@@ -141,11 +131,7 @@ public final class DistanceEngine {
         return tickCounter;
     }
 
-    /**
-     * Ticks remaining until this world's next check (accounting for a still-pending
-     * start-delay). Returns -1 if the plugin is disabled, so callers can distinguish
-     * "not scheduled" from "0 ticks left".
-     */
+    // -1 if disabled, so callers can tell "not scheduled" apart from "0 ticks left"
     public long getTicksUntilNextCheck(String worldName) {
         if (!config.pluginEnabled) return -1;
         long delayRemaining = (enableTick + config.startDelay) - tickCounter;
@@ -157,7 +143,7 @@ public final class DistanceEngine {
         return Math.max(interval - elapsed, 0);
     }
 
-    /** bStats: events since the last read. Resets on read — see {@link #tick()} callers. */
+    // bStats: events since the last read, resets on read
     public int getAndResetRevertEventCount() {
         int c = revertEventCount;
         revertEventCount = 0;
@@ -206,19 +192,10 @@ public final class DistanceEngine {
     // Plan preview (/vdt simulate)
     // -------------------------------------------------------------------------
 
-    /**
-     * Pure calculation of what the plugin would do on the next check, for every
-     * world (or a single world if worldFilter != null). Does NOT touch any
-     * world's actual sim/view distance, does NOT mutate increase/decrease
-     * counters or pendingIncreaseRevert/temporaryOverrides state. Safe to call
-     * at any time, as often as wanted (e.g. from /vdt simulate).
-     *
-     * NOTE: because this doesn't mutate the confirmation counters, "wouldApplyNow"
-     * reflects "if the confirmation delay were already satisfied this check" for
-     * increases/decreases that haven't cleared passed-checks-for-increase/decrease
-     * yet — the reason string clarifies this so admins aren't confused why a
-     * simulated change doesn't show up live a moment later.
-     */
+    // doesn't touch any actual distance or mutate counters, safe to call anytime (used by /vdt simulate).
+    // since it skips the confirmation counters, "wouldApplyNow" means "if the delay were already
+    // satisfied" - the reason string spells that out so admins aren't confused when a simulated
+    // change doesn't show up live right after
     public List<PlanEntry> computePlan(String worldFilter) {
         List<PlanEntry> plan = new ArrayList<>();
         if (!config.pluginEnabled) return plan;

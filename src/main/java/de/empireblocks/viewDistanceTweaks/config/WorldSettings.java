@@ -1,9 +1,6 @@
 package de.empireblocks.viewDistanceTweaks.config;
 
-/**
- * Per-world configuration, parsed from the {@code world-settings} section of config.yml.
- * Plain data holder — see {@link VdtConfig#load} for how it's populated.
- */
+// per-world config, parsed from world-settings in config.yml
 public final class WorldSettings {
     public boolean excludeSimulation       = false;
     public int     minSimDistance          = 4;

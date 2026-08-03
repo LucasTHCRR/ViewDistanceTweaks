@@ -7,11 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.logging.Logger;
 
-/**
- * Holds every value read from config.yml. {@link #load} re-parses the whole
- * file into this instance, so the rest of the plugin always works against
- * the same object identity (no need to re-wire dependents on /vdt reload).
- */
+// load() re-parses config.yml into this same instance, so nothing has to re-wire on /vdt reload
 public final class VdtConfig {
 
     public boolean pluginEnabled;
@@ -180,8 +176,7 @@ public final class VdtConfig {
         }
     }
 
-    /** Writes a {@link ConfigPresets} bundle's dotted keys into the raw config. Caller still
-     *  needs to save + reload afterwards — this only stages the values. */
+    // just stages the preset's values into cfg, caller still has to save + reload
     public void applyPreset(FileConfiguration cfg, Map<String, Object> preset) {
         for (Map.Entry<String, Object> entry : preset.entrySet()) {
             cfg.set(entry.getKey(), entry.getValue());

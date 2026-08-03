@@ -6,9 +6,7 @@ import org.bukkit.Bukkit;
 import java.util.ArrayDeque;
 import java.util.Deque;
 
-/**
- * Reads server tick performance (MSPT / TPS / tick-time variance) from Paper's API.
- */
+// reads MSPT/TPS/tick-time variance from Paper's API
 public final class MsptTracker {
 
     private final VdtConfig config;
@@ -73,10 +71,7 @@ public final class MsptTracker {
         }
     }
 
-    /**
-     * Returns the raw recent per-tick MSPT samples (most recent last), limited to
-     * msptVarianceSampleWindow entries. Empty array if unavailable on this server jar.
-     */
+    // most recent last, capped at msptVarianceSampleWindow; empty if this server jar doesn't support it
     public double[] getRecentTickTimesMs() {
         try {
             long[] tickTimes = Bukkit.getServer().getTickTimes();

@@ -1,11 +1,7 @@
 package de.empireblocks.viewDistanceTweaks.engine;
 
-/**
- * Result of computing what SHOULD happen to a world, without applying it.
- * Used both by {@link DistanceEngine#runCheck()} (which applies it) and by
- * /vdt simulate (which only displays it, via {@link DistanceEngine#computePlan}).
- * Keeping this a pure data holder means the two code paths can never drift apart.
- */
+// what SHOULD happen to a world, without applying it - shared by runCheck() and /vdt simulate
+// so the two can't drift apart
 public final class PlanEntry {
     public final String world;
     public final int currentSim, currentView;

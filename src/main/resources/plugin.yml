@@ -9,17 +9,17 @@ softdepend: [PlaceholderAPI]
 
 commands:
   vdt:
-    description: ViewDistanceTweaks Maincommand
+    description: ViewDistanceTweaks main command
     usage: /vdt <reload|status|simulate|simulationdistance|viewdistance|enable|disable|mspt|preset|update>
     permission: viewdistancetweaks.command.vdt
 
 permissions:
   viewdistancetweaks.command.vdt:
-    description: Zugriff auf /vdt
+    description: Access to /vdt
     default: op
 
   viewdistancetweaks.vdt.command.reload:
-    description: /vdt reload und enable/disable
+    description: /vdt reload and enable/disable
     default: op
 
   viewdistancetweaks.vdt.command.status:
@@ -43,5 +43,5 @@ permissions:
     default: op
 
   viewdistancetweaks.notify:
-    description: Empfängt In-Chat-Nachrichten bei Distanzänderungen (wenn aktiviert)
+    description: Receives in-chat messages on distance changes (if enabled)
     default: op

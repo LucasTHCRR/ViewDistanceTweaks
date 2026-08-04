@@ -65,7 +65,8 @@ public final class DistanceEngine {
 
     // bStats: how often revert-increase-if-overloaded has fired since the last bStats
     // submission. Reset every time it's read — see getAndResetRevertEventCount().
-    private int revertEventCount = 0;
+    // volatile: written on the main thread in checkWorld(), read by bStats' own timer thread
+    private volatile int revertEventCount = 0;
 
     public DistanceEngine(JavaPlugin plugin, VdtConfig config, MsptTracker msptTracker) {
         this.plugin = plugin;
@@ -184,8 +185,11 @@ public final class DistanceEngine {
         temporaryOverrides.put(worldName, new long[]{simDist, viewDist, expiryTick});
     }
 
-    public void clearTemporaryOverride(String worldName) {
-        temporaryOverrides.remove(worldName);
+    // used by /vdt reload - overrides without --duration are meant to hold until reload,
+    // so reload has to actually clear them (setTemporaryOverride with Long.MAX_VALUE alone
+    // never expires on its own)
+    public void clearAllTemporaryOverrides() {
+        temporaryOverrides.clear();
     }
 
     // -------------------------------------------------------------------------

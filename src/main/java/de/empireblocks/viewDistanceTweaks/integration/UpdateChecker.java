@@ -26,9 +26,10 @@ public final class UpdateChecker {
     }
 
     public void checkForUpdates() {
+        HttpURLConnection conn = null;
         try {
             URL url = new URL("https://api.modrinth.com/v2/project/" + modrinthProjectId + "/version");
-            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("GET");
             conn.setRequestProperty("User-Agent", "ViewDistanceTweaks/" + plugin.getDescription().getVersion());
             conn.setConnectTimeout(5000);
@@ -67,6 +68,8 @@ public final class UpdateChecker {
 
         } catch (Exception e) {
             plugin.getLogger().warning("Update check failed: " + e.getMessage());
+        } finally {
+            if (conn != null) conn.disconnect();
         }
     }
 }

@@ -27,9 +27,13 @@ public final class MsptTracker {
         try {
             long[] tickTimes = Bukkit.getServer().getTickTimes();
             if (tickTimes == null || tickTimes.length == 0) return;
-            collectionWindow.addLast(tickTimes[tickTimes.length - 1] / 1_000_000.0);
-            while (collectionWindow.size() > Math.max(config.msptCollectionPeriod, 1)) {
-                collectionWindow.pollFirst();
+            // synchronized: bStats reads this same deque from its own timer thread via
+            // getAverageMspt(), while this runs on the main thread every tick
+            synchronized (collectionWindow) {
+                collectionWindow.addLast(tickTimes[tickTimes.length - 1] / 1_000_000.0);
+                while (collectionWindow.size() > Math.max(config.msptCollectionPeriod, 1)) {
+                    collectionWindow.pollFirst();
+                }
             }
         } catch (Throwable ignored) {
             // getTickTimes() not available on this server jar — collection window just
@@ -44,10 +48,12 @@ public final class MsptTracker {
     // how fast the actual world/tick logic runs. Paper exposes real recent tick
     // durations directly — use that instead.
     public double getAverageMspt() {
-        if (!collectionWindow.isEmpty()) {
-            double sum = 0;
-            for (double v : collectionWindow) sum += v;
-            return sum / collectionWindow.size();
+        synchronized (collectionWindow) {
+            if (!collectionWindow.isEmpty()) {
+                double sum = 0;
+                for (double v : collectionWindow) sum += v;
+                return sum / collectionWindow.size();
+            }
         }
         try {
             // Paper API (1.20+): recent tick durations in nanoseconds. Only reached before

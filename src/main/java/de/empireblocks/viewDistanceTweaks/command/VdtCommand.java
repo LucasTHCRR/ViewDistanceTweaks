@@ -49,6 +49,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
             case "reload" -> {
                 if (!requirePermission(sender, "viewdistancetweaks.vdt.command.reload")) return true;
                 plugin.reloadConfiguration();
+                engine.clearAllTemporaryOverrides();
                 if (config.pluginEnabled) engine.armSchedule();
                 sender.sendMessage(colorize("&aConfiguration reloaded."));
             }
@@ -271,7 +272,12 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                 long expiry = engine.getTickCounter() + (long) durationMinutes * 60 * 20;
                 engine.setTemporaryOverride(w.getName(), s, v, expiry);
             } else {
-                engine.clearTemporaryOverride(w.getName());
+                // FIX: this used to call clearTemporaryOverride() and just apply the value once,
+                // so the automatic engine would silently start drifting away from it on the very
+                // next check cycle - despite the message below claiming it's "permanent until
+                // reload". Register it as a non-expiring override instead, so checkWorld() keeps
+                // re-applying it every cycle until /vdt reload actually clears it.
+                engine.setTemporaryOverride(w.getName(), s, v, Long.MAX_VALUE);
             }
             engine.applyDistances(w, s, v, true);
         }

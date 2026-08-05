@@ -1,6 +1,6 @@
 package de.empireblocks.viewDistanceTweaks.integration;
 
-import org.bukkit.Bukkit;
+import de.empireblocks.viewDistanceTweaks.util.SchedulerAdapter;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.BufferedReader;
@@ -11,14 +11,16 @@ import java.net.URL;
 // polls Modrinth for the latest version. checkForUpdates() blocks, call it via runTaskAsynchronously
 public final class UpdateChecker {
 
-    private final JavaPlugin plugin;
-    private final String     modrinthProjectId;
+    private final JavaPlugin       plugin;
+    private final String           modrinthProjectId;
+    private final SchedulerAdapter scheduler;
 
     private volatile String latestVersion = null; // null = not checked yet
 
-    public UpdateChecker(JavaPlugin plugin, String modrinthProjectId) {
+    public UpdateChecker(JavaPlugin plugin, String modrinthProjectId, SchedulerAdapter scheduler) {
         this.plugin = plugin;
         this.modrinthProjectId = modrinthProjectId;
+        this.scheduler = scheduler;
     }
 
     public String getLatestVersion() {
@@ -55,7 +57,7 @@ public final class UpdateChecker {
             String current = plugin.getDescription().getVersion();
 
             // Log on the main thread
-            Bukkit.getScheduler().runTask(plugin, () -> {
+            scheduler.runGlobal(() -> {
                 if (!latestVersion.equals(current)) {
                     plugin.getLogger().warning("=====================================");
                     plugin.getLogger().warning("Update available: " + current + " -> " + latestVersion);

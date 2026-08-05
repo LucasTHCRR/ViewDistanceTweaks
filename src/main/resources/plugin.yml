@@ -1,5 +1,5 @@
 name: ViewDistanceTweaks
-version: '2.5-RELEASE'
+version: '2.6-RELEASE'
 main: de.empireblocks.viewDistanceTweaks.ViewDistanceTweaks
 api-version: '1.21'
 description: Dynamic view & simulation distance adjustment per world — automatic, MSPT-aware.
@@ -7,10 +7,15 @@ author: LucasTHCR
 website: https://dc.gg/paperstream
 softdepend: [PlaceholderAPI]
 
+# NEW in 2.6: Folia refuses to load any plugin that doesn't explicitly declare this.
+# Removing this single line is all it takes to hold Folia support back — the
+# SchedulerAdapter code stays harmless on Paper either way.
+folia-supported: true
+
 commands:
   vdt:
     description: ViewDistanceTweaks main command
-    usage: /vdt <reload|status|simulate|simulationdistance|viewdistance|enable|disable|mspt|preset|update>
+    usage: /vdt <reload|status|history|simulate|simulationdistance|viewdistance|enable|disable|mspt|preset|update>
     permission: viewdistancetweaks.command.vdt
 
 permissions:
@@ -52,4 +57,12 @@ permissions:
   # per-player-fixed-view-distance.enabled: true in config.yml.
   viewdistancetweaks.fixed.*:
     description: Placeholder documenting the viewdistancetweaks.fixed.<value> permission family
+    default: false
+
+  # Per-player fixed SIMULATION distance, same scheme:
+  # "viewdistancetweaks.simfixed.<value>", e.g. viewdistancetweaks.simfixed.8.
+  # Requires per-player-fixed-simulation-distance.enabled: true in config.yml.
+  # Note this one actually costs server performance — hand it out sparingly.
+  viewdistancetweaks.simfixed.*:
+    description: Placeholder documenting the viewdistancetweaks.simfixed.<value> permission family
     default: false

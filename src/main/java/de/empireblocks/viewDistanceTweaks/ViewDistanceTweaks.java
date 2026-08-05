@@ -1,6 +1,7 @@
 package de.empireblocks.viewDistanceTweaks;
 
 import de.empireblocks.viewDistanceTweaks.command.VdtCommand;
+import de.empireblocks.viewDistanceTweaks.config.Messages;
 import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
 import de.empireblocks.viewDistanceTweaks.engine.DistanceEngine;
 import de.empireblocks.viewDistanceTweaks.engine.FixedViewListener;
@@ -8,9 +9,9 @@ import de.empireblocks.viewDistanceTweaks.engine.MsptTracker;
 import de.empireblocks.viewDistanceTweaks.integration.UpdateChecker;
 import de.empireblocks.viewDistanceTweaks.integration.VdtPlaceholderExpansion;
 import de.empireblocks.viewDistanceTweaks.metrics.BStatsSetup;
+import de.empireblocks.viewDistanceTweaks.util.SchedulerAdapter;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.util.Objects;
 
@@ -23,21 +24,26 @@ public final class ViewDistanceTweaks extends JavaPlugin {
     // Modrinth project ID for update checking
     public static final String MODRINTH_PROJECT_ID = "X7x1kZUF";
 
-    private final VdtConfig config = new VdtConfig();
+    private final VdtConfig config   = new VdtConfig();
+    private final Messages  messages = new Messages();
 
-    private MsptTracker    msptTracker;
-    private DistanceEngine engine;
-    private UpdateChecker  updateChecker;
-
-    private BukkitTask tickTask;
+    private MsptTracker      msptTracker;
+    private DistanceEngine   engine;
+    private UpdateChecker    updateChecker;
+    private SchedulerAdapter scheduler;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
 
+        // FEATURE: folia-support — Folia removed the classic Bukkit scheduler's task
+        // methods, so runTaskTimer() below used to throw UnsupportedOperationException and
+        // the plugin never started there at all. SchedulerAdapter picks the right scheduler
+        // and is a no-op wrapper on plain Paper.
+        scheduler     = new SchedulerAdapter(this);
         msptTracker   = new MsptTracker(config);
-        engine        = new DistanceEngine(this, config, msptTracker);
-        updateChecker = new UpdateChecker(this, MODRINTH_PROJECT_ID);
+        engine        = new DistanceEngine(this, config, msptTracker, scheduler);
+        updateChecker = new UpdateChecker(this, MODRINTH_PROJECT_ID, scheduler);
 
         reloadConfiguration();
 
@@ -45,7 +51,7 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         // collection-period window, expires temporary overrides, and dispatches each
         // world's own check according to its effective interval (global default or
         // its own world-settings override). See DistanceEngine#tick().
-        tickTask = Bukkit.getScheduler().runTaskTimer(this, engine::tick, 0L, 1L);
+        scheduler.runRepeating(engine::tick, 1L, 1L);
 
         if (config.pluginEnabled && config.startupGraceEnabled) {
             engine.applyStartupGrace();
@@ -56,13 +62,13 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         }
 
         // Register commands
-        VdtCommand commandHandler = new VdtCommand(this, config, msptTracker, engine, updateChecker);
+        VdtCommand commandHandler = new VdtCommand(this, config, messages, msptTracker, engine, updateChecker);
         Objects.requireNonNull(getCommand("vdt")).setExecutor(commandHandler);
         Objects.requireNonNull(getCommand("vdt")).setTabCompleter(commandHandler);
 
         // FIX: keep per-player-fixed-view-distance correct immediately on join/world-change
         // instead of waiting for the next scheduled global check cycle — see FixedViewListener.
-        Bukkit.getPluginManager().registerEvents(new FixedViewListener(this, engine), this);
+        Bukkit.getPluginManager().registerEvents(new FixedViewListener(scheduler, engine), this);
 
         // PlaceholderAPI
         if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
@@ -77,22 +83,29 @@ public final class ViewDistanceTweaks extends JavaPlugin {
 
         // Update checker (async, doesn't block server startup)
         if (config.updateCheckerEnabled) {
-            Bukkit.getScheduler().runTaskAsynchronously(this, updateChecker::checkForUpdates);
+            scheduler.runAsync(updateChecker::checkForUpdates);
         }
 
         getLogger().info("ViewDistanceTweaks started. Mode: " + config.adjustmentMode
-                + " | Plugin active: " + config.pluginEnabled);
+                + " | Plugin active: " + config.pluginEnabled
+                + " | Platform: " + scheduler.platformName());
     }
 
     @Override
     public void onDisable() {
-        if (tickTask != null) tickTask.cancel();
+        if (scheduler != null) scheduler.cancelAll();
         getLogger().info("ViewDistanceTweaks disabled.");
     }
 
-    // re-reads config.yml into the shared config instance
+    /** The scheduler abstraction — Bukkit's main-thread scheduler, or Folia's regionized ones. */
+    public SchedulerAdapter scheduler() {
+        return scheduler;
+    }
+
+    // re-reads config.yml and messages.yml into the shared instances
     public void reloadConfiguration() {
         reloadConfig();
         config.load(getConfig(), getLogger());
+        messages.load(this);
     }
 }

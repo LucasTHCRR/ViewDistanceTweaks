@@ -2,6 +2,7 @@ package de.empireblocks.viewDistanceTweaks.engine;
 
 import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
 import de.empireblocks.viewDistanceTweaks.config.WorldSettings;
+import de.empireblocks.viewDistanceTweaks.util.SchedulerAdapter;
 import static de.empireblocks.viewDistanceTweaks.util.TextUtil.colorize;
 import static de.empireblocks.viewDistanceTweaks.util.TextUtil.parseInt;
 import org.bukkit.Bukkit;
@@ -11,12 +12,18 @@ import org.bukkit.permissions.PermissionAttachmentInfo;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.ObjIntConsumer;
+import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 
 // works out target sim/view distance per world and applies it, subject to confirmation
 // delays, step caps, MSPT prediction and variance overload. computePlan() is the same
@@ -26,20 +33,24 @@ import java.util.UUID;
 // interval in refreshGlobalSnapshot() and gets cached for whichever world checks next
 public final class DistanceEngine {
 
-    // Bounds Minecraft accepts for a per-player view distance. Anything outside this
-    // range makes Player#setViewDistance throw, which used to be swallowed silently.
-    private static final int MIN_PLAYER_VIEW_DISTANCE = 2;
-    private static final int MAX_PLAYER_VIEW_DISTANCE = 32;
+    // Bounds Minecraft accepts for a per-player view/simulation distance. Anything
+    // outside this range makes the setter throw, which used to be swallowed silently.
+    private static final int MIN_PLAYER_DISTANCE = 2;
+    private static final int MAX_PLAYER_DISTANCE = 32;
 
-    // How often the per-player fixed-view sweep re-evaluates permissions (in ticks).
-    // Only needed to catch permissions granted/revoked mid-session — join, world change
-    // and world-view-distance changes all re-apply immediately via their own hooks — so
-    // 5s is frequent enough to feel instant without scanning permissions every tick.
+    // How often the per-player override sweep re-evaluates permissions (in ticks).
+    // Only needed to catch permissions granted/revoked mid-session — join, respawn,
+    // world change and world-distance changes all re-apply immediately via their own
+    // hooks — so 5s feels instant without scanning permissions every tick.
     private static final int FIXED_VIEW_CHECK_INTERVAL = 100;
+
+    // How many applied changes /vdt history keeps.
+    private static final int HISTORY_SIZE = 20;
 
     private final JavaPlugin plugin;
     private final VdtConfig config;
     private final MsptTracker msptTracker;
+    private final SchedulerAdapter scheduler;
 
     private final Map<String, Integer> increaseCounters = new HashMap<>();
     private final Map<String, Integer> decreaseCounters = new HashMap<>();
@@ -74,19 +85,16 @@ public final class DistanceEngine {
     // and startup-grace, which the fixed-view feature must not wait for.
     private int fixedViewCycleCounter = 0;
 
-    // Last per-player view distance WE pushed to each player. Needed for two things the old
-    // code got wrong: knowing that an override is really in place (Player#getViewDistance()
-    // falls back to the world value, so it can't tell "override set to 12" from "no override,
-    // world happens to be at 12"), and knowing whom to hand back to the world default once
-    // they stop qualifying. Entries survive that release — there is no API to make Paper
-    // simply forget a per-player override, so a released player stays tracked and keeps
-    // mirroring their world's view distance, which is behaviourally identical to having no
-    // override and survives later world-distance changes. Dropped when the player quits.
-    private final Map<UUID, Integer> appliedFixedView = new HashMap<>();
+    // The two permission-driven per-player overrides. See PerPlayerOverride at the
+    // bottom of this class for why they need to remember what they applied.
+    // Built in the constructor, not here: their suppliers read `config`, which a field
+    // initializer would capture before the constructor has assigned it.
+    private final PerPlayerOverride fixedView;
+    private final PerPlayerOverride fixedSim;
 
-    // Set once if Player#setViewDistance isn't usable on this server jar, so the warning
-    // is logged a single time instead of the failure being swallowed silently forever.
-    private boolean fixedViewApiUnavailable = false;
+    // Ring buffer behind /vdt history — the last HISTORY_SIZE applied changes, so an
+    // admin can answer "why is my view distance 6 right now?" after the fact.
+    private final LinkedList<HistoryEntry> history = new LinkedList<>();
 
     // Cached shared aggregates, refreshed on the global interval and reused by whichever
     // world's own interval fires in between refreshes.
@@ -100,10 +108,26 @@ public final class DistanceEngine {
     // volatile: written on the main thread in checkWorld(), read by bStats' own timer thread
     private volatile int revertEventCount = 0;
 
-    public DistanceEngine(JavaPlugin plugin, VdtConfig config, MsptTracker msptTracker) {
+    public DistanceEngine(JavaPlugin plugin, VdtConfig config, MsptTracker msptTracker,
+                          SchedulerAdapter scheduler) {
         this.plugin = plugin;
         this.config = config;
         this.msptTracker = msptTracker;
+        this.scheduler = scheduler;
+
+        this.fixedView = new PerPlayerOverride(
+                "per-player-fixed-view-distance", "Player#setViewDistance",
+                () -> config.perPlayerFixedViewEnabled,
+                () -> config.perPlayerFixedViewPermPrefix,
+                World::getViewDistance,
+                Player::setViewDistance);
+
+        this.fixedSim = new PerPlayerOverride(
+                "per-player-fixed-simulation-distance", "Player#setSimulationDistance",
+                () -> config.perPlayerFixedSimEnabled,
+                () -> config.perPlayerFixedSimPermPrefix,
+                World::getSimulationDistance,
+                Player::setSimulationDistance);
     }
 
     // -------------------------------------------------------------------------
@@ -125,18 +149,18 @@ public final class DistanceEngine {
             temporaryOverrides.entrySet().removeIf(e -> tickCounter >= e.getValue()[2]);
         }
 
-        // FIX: per-player-fixed-view-distance is a client-side override that has nothing to
-        // do with the world-management engine, but it used to sit at the BOTTOM of tick(),
-        // behind the plugin-enabled / start-delay / startup-grace returns below. With the
-        // default config that meant it did nothing for the first ~7 minutes after a restart
-        // (start-delay 2400 + startup-grace 6000 ticks), and nothing at all while the plugin
-        // itself was disabled — which is exactly the "permission does nothing" report.
-        // It also piggybacked on globalCycleCounter, which only advances past those returns.
-        // Runs on its own counter, before the returns, now.
-        if (config.perPlayerFixedViewEnabled || !appliedFixedView.isEmpty()) {
+        // FIX: the per-player overrides are client-side and have nothing to do with the
+        // world-management engine, but they used to sit at the BOTTOM of tick(), behind the
+        // plugin-enabled / start-delay / startup-grace returns below. With the default config
+        // that meant they did nothing for the first ~7 minutes after a restart (start-delay
+        // 2400 + startup-grace 6000 ticks), and nothing at all while the plugin itself was
+        // disabled — which is exactly the "permission does nothing" report. They also
+        // piggybacked on globalCycleCounter, which only advances past those returns.
+        // Own counter, before the returns, now.
+        if (config.perPlayerFixedViewEnabled || config.perPlayerFixedSimEnabled || hasPerPlayerOverrides()) {
             if (++fixedViewCycleCounter >= FIXED_VIEW_CHECK_INTERVAL) {
                 fixedViewCycleCounter = 0;
-                applyPerPlayerFixedView();
+                applyPerPlayerOverrides();
             }
         }
 
@@ -211,7 +235,7 @@ public final class DistanceEngine {
             WorldSettings ws = config.getSettings(world.getName());
             int sim  = ws.excludeSimulation ? world.getSimulationDistance() : Math.min(config.startupGraceSim,  ws.maxSimDistance);
             int view = ws.excludeView       ? world.getViewDistance()       : Math.max(sim, Math.min(config.startupGraceView, ws.maxViewDistance));
-            applyDistances(world, sim, view, true);
+            applyDistances(world, sim, view, true, "startup grace period");
         }
         plugin.getLogger().info("Startup grace active: sim=" + config.startupGraceSim + ", view=" + config.startupGraceView
                 + " for " + config.startupGraceDurationTicks + " ticks.");
@@ -538,7 +562,7 @@ public final class DistanceEngine {
         // Apply temporary override
         if (temporaryOverrides.containsKey(world.getName())) {
             long[] ov = temporaryOverrides.get(world.getName());
-            applyDistances(world, (int) ov[0], (int) ov[1], false);
+            applyDistances(world, (int) ov[0], (int) ov[1], false, "temporary override active");
             return;
         }
 
@@ -564,7 +588,8 @@ public final class DistanceEngine {
         if (config.revertIncreaseIfOverloaded && pendingIncreaseRevert.containsKey(key)) {
             int[] preIncrease = pendingIncreaseRevert.remove(key);
             if (currentMspt > config.decreaseMsptThreshold || varianceOverload) {
-                applyDistances(world, preIncrease[0], preIncrease[1], true);
+                applyDistances(world, preIncrease[0], preIncrease[1], true, String.format(
+                        "reverted last increase (mspt=%.1f%s)", currentMspt, varianceOverload ? ", high variance" : ""));
                 increaseCounters.put(key, 0);
                 decreaseCounters.put(key, 0);
                 revertEventCount++;
@@ -601,7 +626,9 @@ public final class DistanceEngine {
             if (decreaseCounters.get(key) >= config.passedChecksForDecrease) {
                 int applySim  = simIncreasing  ? currentSim  : targetSim;
                 int applyView = viewIncreasing ? currentView : targetView;
-                applyDistances(world, applySim, applyView, true);
+                applyDistances(world, applySim, applyView, true, String.format(
+                        "decrease (mspt=%.1f%s, mode=%s)", currentMspt,
+                        varianceOverload ? ", high variance" : "", config.adjustmentMode));
                 decreaseCounters.put(key, 0);
             }
         } else if (anyIncrease) {
@@ -614,7 +641,8 @@ public final class DistanceEngine {
                     if (config.revertIncreaseIfOverloaded) {
                         pendingIncreaseRevert.put(key, new int[]{currentSim, currentView});
                     }
-                    applyDistances(world, targetSim, targetView, true);
+                    applyDistances(world, targetSim, targetView, true, String.format(
+                            "increase (mspt=%.1f, mode=%s)", currentMspt, config.adjustmentMode));
                     increaseCounters.put(key, 0);
                 }
             }
@@ -625,110 +653,202 @@ public final class DistanceEngine {
     }
 
     // -------------------------------------------------------------------------
-    // Per-player fixed view distance (permission-based)
+    // Per-player fixed distances (permission-based)
     // -------------------------------------------------------------------------
 
-    // FEATURE: lets specific players (mods, streamers, etc.) keep a fixed client-side
-    // view distance regardless of the world's globally-managed view distance. Uses
-    // Paper's per-player Player#setViewDistance, which only affects that player's
-    // client-sent chunks — it does NOT change World#getViewDistance or the server-side
-    // ticking/chunk-loading budget the rest of this plugin manages. Permission format:
+    // FEATURE: lets specific players (mods, streamers, etc.) keep a fixed view and/or
+    // simulation distance regardless of what the plugin sets for their world. Uses
+    // Paper's per-player Player#setViewDistance / Player#setSimulationDistance, which
+    // only affect that individual player — they do NOT change World#getViewDistance or
+    // the server-side chunk budget the rest of this plugin manages. Permission format:
     // "<permission-prefix><value>", e.g. "viewdistancetweaks.fixed.20" -> view distance 20.
     // If a player holds several such permissions, the highest value wins.
-    public void applyPerPlayerFixedView() {
-        for (Player player : Bukkit.getOnlinePlayers()) {
-            applyPerPlayerFixedView(player, false);
-        }
+
+    /** Re-evaluates both per-player overrides for every online player. */
+    public void applyPerPlayerOverrides() {
+        fixedView.applyAll();
+        fixedSim.applyAll();
     }
 
     // FIX: World#setViewDistance (called from applyDistances()) resets EVERY player in
-    // that world back to the world's own view distance — including players who hold a
-    // fixed-view permission — so a fixed-view player's client visibly flashes to the new
-    // world distance until the next scheduled applyPerPlayerFixedView() call re-corrects
-    // it (previously up to ticks-per-check, ~30s, later). Callers that change a world's
-    // view distance, or that observe a player entering a freshly-managed context (join,
-    // world change), should call this immediately afterwards instead of waiting.
-    public void applyPerPlayerFixedView(Player player) {
-        applyPerPlayerFixedView(player, false);
+    // that world back to the world's own distance — including players who hold a fixed
+    // permission — so their client visibly flashes to the new world distance until the
+    // next scheduled sweep re-corrects it (previously up to ticks-per-check, ~30s,
+    // later). Callers that change a world's distance, or that observe a player entering
+    // a freshly-managed context (join, respawn, world change), call this straight away.
+    public void applyPerPlayerOverrides(Player player) {
+        applyPerPlayerOverrides(player, false);
     }
 
-    // force = the server just reset this player's view distance out from under us (world
-    // view distance changed, player joined, player switched worlds), so the value has to be
-    // re-sent even when appliedFixedView already records it as applied.
-    public void applyPerPlayerFixedView(Player player, boolean force) {
-        if (fixedViewApiUnavailable) return;
-
-        UUID id = player.getUniqueId();
-        int fixedView = config.perPlayerFixedViewEnabled ? resolveFixedView(player) : -1;
-
-        int desired;
-        if (fixedView >= MIN_PLAYER_VIEW_DISTANCE) {
-            desired = fixedView;
-        } else if (appliedFixedView.containsKey(id)) {
-            // FIX: nothing ever released a player from their override. Losing the permission,
-            // dropping to a lower value, or turning the feature off in config + /vdt reload
-            // all left the client pinned to the old fixed distance until relog. Hand them
-            // back to whatever their world currently uses — but only if WE put them there.
-            desired = player.getWorld().getViewDistance();
-        } else {
-            return; // never overrode this player, nothing to undo
-        }
-
-        // FIX: the old code guarded with `if (player.getViewDistance() != fixedView)`, but
-        // Player#getViewDistance() reports the world's view distance when no per-player
-        // override is set. Whenever the world happened to already sit at the permission's
-        // value, that guard read "already applied" and skipped the call — so no override was
-        // ever installed, and the player silently followed the world on the next change.
-        // That's why the feature appeared to work sometimes and not others. Track what we
-        // actually applied instead of asking the server what it currently reports.
-        Integer already = appliedFixedView.get(id);
-        if (!force && already != null && already == desired) return;
-
-        if (setViewDistanceSafely(player, desired)) {
-            appliedFixedView.put(id, desired);
-        }
+    // force = the server just reset this player's distances out from under us (world
+    // distance changed, player joined, player switched worlds), so the values have to be
+    // re-sent even when our cache still records them as applied.
+    public void applyPerPlayerOverrides(Player player, boolean force) {
+        fixedView.apply(player, force);
+        fixedSim.apply(player, force);
     }
 
-    /** Highest value across all "<prefix><number>" permissions the player effectively has, or -1. */
-    private int resolveFixedView(Player player) {
-        // FIX: Bukkit stores permission nodes lowercased, so a permission-prefix configured
-        // with any uppercase letter never matched a single node.
-        String prefix = config.perPlayerFixedViewPermPrefix.toLowerCase(Locale.ROOT);
-        int best = -1;
-        for (PermissionAttachmentInfo info : player.getEffectivePermissions()) {
-            if (!info.getValue()) continue;
-            String perm = info.getPermission().toLowerCase(Locale.ROOT);
-            if (!perm.startsWith(prefix)) continue;
-            int value = parseInt(perm.substring(prefix.length()), -1);
-            // FIX: clamp instead of letting an out-of-range permission (e.g. ".64") throw
-            // inside setViewDistance and take the whole feature down via the catch below.
-            if (value >= MIN_PLAYER_VIEW_DISTANCE) {
-                best = Math.max(best, Math.min(value, MAX_PLAYER_VIEW_DISTANCE));
+    /** True while at least one player is being tracked by either override. */
+    public boolean hasPerPlayerOverrides() {
+        return fixedView.isTracking() || fixedSim.isTracking();
+    }
+
+    /** Drops a disconnected player's tracked overrides so the maps don't grow unbounded. */
+    public void forgetPlayer(UUID id) {
+        fixedView.forget(id);
+        fixedSim.forget(id);
+    }
+
+    /** Snapshot for /vdt status --fixed: what we currently hold for each player. */
+    public List<FixedOverrideInfo> getActiveFixedOverrides() {
+        List<FixedOverrideInfo> out = new ArrayList<>();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            Integer view = fixedView.appliedValueIfOverridden(player);
+            Integer sim  = fixedSim.appliedValueIfOverridden(player);
+            if (view == null && sim == null) continue;
+            out.add(new FixedOverrideInfo(
+                    player.getName(),
+                    player.getWorld().getName(),
+                    view, sim,
+                    player.getWorld().getViewDistance(),
+                    player.getWorld().getSimulationDistance()));
+        }
+        return out;
+    }
+
+    /** One row of /vdt status --fixed. A null value means "not overridden". */
+    public record FixedOverrideInfo(String playerName, String worldName,
+                                    Integer fixedView, Integer fixedSim,
+                                    int worldView, int worldSim) {}
+
+    // Shared implementation behind both permission-driven overrides. View and
+    // simulation distance need byte-for-byte the same bookkeeping — remember what we
+    // applied, release players who lose the permission, survive an unsupported server
+    // jar — so it lives here once instead of being duplicated per dimension.
+    private final class PerPlayerOverride {
+
+        private final String label;                        // used in log output
+        // Concurrent because on Folia the actual setter call — and therefore this map's
+        // write — happens on each player's own region thread, not the global one.
+        private final Map<UUID, Integer> applied = new ConcurrentHashMap<>();
+        private volatile boolean apiUnavailable = false;
+
+        private final BooleanSupplier         enabled;
+        private final Supplier<String>        permissionPrefix;
+        private final ToIntFunction<World>    worldValue;   // what to hand a released player back to
+        private final ObjIntConsumer<Player>  setter;
+        private final String                  apiName;
+
+        PerPlayerOverride(String label, String apiName,
+                          BooleanSupplier enabled, Supplier<String> permissionPrefix,
+                          ToIntFunction<World> worldValue, ObjIntConsumer<Player> setter) {
+            this.label = label;
+            this.apiName = apiName;
+            this.enabled = enabled;
+            this.permissionPrefix = permissionPrefix;
+            this.worldValue = worldValue;
+            this.setter = setter;
+        }
+
+        boolean isTracking() {
+            return !applied.isEmpty();
+        }
+
+        /** The value we hold for this player, or null if they currently have no override. */
+        Integer appliedValueIfOverridden(Player player) {
+            if (!enabled.getAsBoolean() || apiUnavailable) return null;
+            int resolved = resolve(player);
+            return resolved >= MIN_PLAYER_DISTANCE ? resolved : null;
+        }
+
+        void applyAll() {
+            if (!enabled.getAsBoolean() && applied.isEmpty()) return;
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                apply(player, false);
             }
         }
-        return best;
-    }
 
-    /** @return true if the value was applied; false if the API isn't usable on this server. */
-    private boolean setViewDistanceSafely(Player player, int viewDistance) {
-        int clamped = Math.max(MIN_PLAYER_VIEW_DISTANCE, Math.min(MAX_PLAYER_VIEW_DISTANCE, viewDistance));
-        try {
-            player.setViewDistance(clamped);
-            return true;
-        } catch (Throwable t) {
-            // FIX: this used to be an empty catch, so an unsupported server jar looked
-            // exactly like a mis-configured permission — no console output either way.
-            fixedViewApiUnavailable = true;
-            appliedFixedView.clear();
-            plugin.getLogger().warning("per-player-fixed-view-distance: Player#setViewDistance is not usable on this "
-                    + "server (" + t + ") — the feature is disabled for this session. Paper (or a fork) is required.");
-            return false;
+        void apply(Player player, boolean force) {
+            if (apiUnavailable) return;
+
+            UUID id = player.getUniqueId();
+            int fixed = enabled.getAsBoolean() ? resolve(player) : -1;
+
+            int desired;
+            if (fixed >= MIN_PLAYER_DISTANCE) {
+                desired = fixed;
+            } else if (applied.containsKey(id)) {
+                // FIX: nothing ever released a player from their override. Losing the
+                // permission, dropping to a lower value, or turning the feature off in
+                // config + /vdt reload all left the client pinned to the old value until
+                // relog. Hand them back to their world's current value — but only if WE
+                // put them there. The entry deliberately stays in the map afterwards:
+                // there is no API to make Paper forget a per-player override, so we keep
+                // mirroring the world for the rest of the session (behaviourally identical
+                // to having none, and it survives later world-distance changes).
+                desired = worldValue.applyAsInt(player.getWorld());
+            } else {
+                return; // never overrode this player, nothing to undo
+            }
+
+            // FIX: the old code guarded with `if (player.getViewDistance() != fixed)`, but
+            // Player#getViewDistance() reports the WORLD's value when no per-player override
+            // is set. Whenever the world happened to already sit at the permission's value,
+            // that guard read "already applied" and skipped the call — so no override was
+            // ever installed and the player silently followed the world on the next change.
+            // That's why the feature appeared to work for some players and not others.
+            // Track what we actually applied instead of asking the server what it reports.
+            Integer already = applied.get(id);
+            if (!force && already != null && already == desired) return;
+
+            setAndRecord(player, desired, id);
         }
-    }
 
-    /** Drops a disconnected player's tracked override so the map doesn't grow unbounded. */
-    public void forgetPlayer(UUID id) {
-        appliedFixedView.remove(id);
+        /** Highest value across all "<prefix><number>" permissions the player has, or -1. */
+        int resolve(Player player) {
+            // FIX: Bukkit stores permission nodes lowercased, so a permission-prefix
+            // configured with any uppercase letter never matched a single node.
+            String prefix = permissionPrefix.get().toLowerCase(Locale.ROOT);
+            int best = -1;
+            for (PermissionAttachmentInfo info : player.getEffectivePermissions()) {
+                if (!info.getValue()) continue;
+                String perm = info.getPermission().toLowerCase(Locale.ROOT);
+                if (!perm.startsWith(prefix)) continue;
+                int value = parseInt(perm.substring(prefix.length()), -1);
+                // FIX: clamp instead of letting an out-of-range permission (e.g. ".64")
+                // throw inside the setter and take the whole feature down via the catch.
+                if (value >= MIN_PLAYER_DISTANCE) {
+                    best = Math.max(best, Math.min(value, MAX_PLAYER_DISTANCE));
+                }
+            }
+            return best;
+        }
+
+        /**
+         * Applies the value and records it. On Paper this runs inline (unchanged
+         * behaviour); on Folia it is dispatched to the player's own region thread, which
+         * is why `applied` is only written inside the task rather than by the caller.
+         */
+        private void setAndRecord(Player player, int value, UUID id) {
+            int clamped = Math.max(MIN_PLAYER_DISTANCE, Math.min(MAX_PLAYER_DISTANCE, value));
+            scheduler.runForPlayerNow(player, () -> {
+                try {
+                    setter.accept(player, clamped);
+                    applied.put(id, clamped);
+                } catch (Throwable t) {
+                    // FIX: this used to be an empty catch, so an unsupported server jar
+                    // looked exactly like a mis-configured permission — no output either way.
+                    apiUnavailable = true;
+                    applied.clear();
+                    plugin.getLogger().warning(label + ": " + apiName + " is not usable on this server ("
+                            + t + ") — the feature is disabled for this session. Paper (or a fork) is required.");
+                }
+            });
+        }
+
+        void forget(UUID id) {
+            applied.remove(id);
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -741,7 +861,16 @@ public final class DistanceEngine {
     private int calcProactiveSimDist(World world, WorldSettings ws, double weightSum) {
         if (ws.excludeSimulation) return world.getSimulationDistance();
         int inWorld = world.getPlayers().size();
-        if (inWorld == 0) return ws.maxSimDistance;
+        // FIX: an empty world used to be driven to its MAXIMUM. No chunks tick without
+        // players so that costs nothing while it's empty, but the first player to walk in
+        // lands on a fully maxed-out world and the step cap can only walk it back down one
+        // notch per check — exactly the load spike startup-grace exists to avoid. Now
+        // configurable via proactive-mode-settings.empty-world-target, defaulting to "min".
+        if (inWorld == 0) return switch (config.emptyWorldTarget) {
+            case "max"  -> ws.maxSimDistance;
+            case "keep" -> world.getSimulationDistance();
+            default     -> ws.minSimDistance;
+        };
 
         double myWeight   = ws.chunkWeight * (ws.priorityWorld ? 1.5 : 1.0);
         // This world's share of the global budget, proportional to its own weight
@@ -755,7 +884,13 @@ public final class DistanceEngine {
     private int calcProactiveViewDist(World world, WorldSettings ws, double weightSum, int simDist) {
         if (ws.excludeView) return world.getViewDistance();
         int inWorld = world.getPlayers().size();
-        if (inWorld == 0) return ws.maxViewDistance;
+        // See calcProactiveSimDist: empty worlds no longer default to maximum.
+        // Still never below simDist, so the view >= sim invariant holds here too.
+        if (inWorld == 0) return switch (config.emptyWorldTarget) {
+            case "max"  -> ws.maxViewDistance;
+            case "keep" -> Math.max(world.getViewDistance(), simDist);
+            default     -> Math.max(ws.minViewDistance, simDist);
+        };
 
         double myWeight          = ws.chunkWeight * (ws.priorityWorld ? 1.5 : 1.0);
         int    allowedNonTicking = (int) (config.globalNonTickingChunkTarget * myWeight / weightSum);
@@ -844,7 +979,23 @@ public final class DistanceEngine {
     // Applying distances
     // -------------------------------------------------------------------------
 
+    /** One recorded distance change, surfaced by /vdt history. */
+    public record HistoryEntry(long timestamp, String world,
+                               int oldSim, int newSim, int oldView, int newView,
+                               String reason) {}
+
+    /** Most recent change first. */
+    public List<HistoryEntry> getHistory() {
+        List<HistoryEntry> out = new ArrayList<>(history);
+        Collections.reverse(out);
+        return out;
+    }
+
     public void applyDistances(World world, int simDist, int viewDist, boolean log) {
+        applyDistances(world, simDist, viewDist, log, "unspecified");
+    }
+
+    public void applyDistances(World world, int simDist, int viewDist, boolean log, String reason) {
         int     oldSim  = world.getSimulationDistance();
         int     oldView = world.getViewDistance();
         boolean changed = false;
@@ -862,14 +1013,20 @@ public final class DistanceEngine {
         }
         if (!changed) return;
 
-        // FIX: re-apply fixed-view overrides right away instead of waiting for the next
-        // scheduled cycle — World#setViewDistance() above just reset every player in this
-        // world (including fixed-view ones) back to the world's new default. force=true
+        // Record before the side effects below, so /vdt history reflects exactly the
+        // changes that were actually applied to the world.
+        history.addLast(new HistoryEntry(System.currentTimeMillis(), world.getName(),
+                oldSim, world.getSimulationDistance(), oldView, world.getViewDistance(), reason));
+        while (history.size() > HISTORY_SIZE) history.pollFirst();
+
+        // FIX: re-apply per-player overrides right away instead of waiting for the next
+        // scheduled sweep — World#setViewDistance() above just reset every player in this
+        // world (including overridden ones) back to the world's new default. force=true
         // because that reset happened server-side without going through us, so our
-        // appliedFixedView cache still believes the override is in place.
-        if (viewChanged && (config.perPlayerFixedViewEnabled || !appliedFixedView.isEmpty())) {
+        // cache still believes the override is in place.
+        if (viewChanged || hasPerPlayerOverrides()) {
             for (Player player : world.getPlayers()) {
-                applyPerPlayerFixedView(player, true);
+                applyPerPlayerOverrides(player, true);
             }
         }
 

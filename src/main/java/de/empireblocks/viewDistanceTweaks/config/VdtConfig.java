@@ -52,6 +52,15 @@ public final class VdtConfig {
     public boolean perPlayerFixedViewEnabled;
     public String  perPlayerFixedViewPermPrefix;
 
+    // Per-player fixed SIMULATION distance (permission-based) — same idea as the
+    // fixed view distance above, but for Paper's Player#setSimulationDistance.
+    public boolean perPlayerFixedSimEnabled;
+    public String  perPlayerFixedSimPermPrefix;
+
+    // What a world with zero players should be driven to in proactive mode:
+    // "min" (default), "max" (pre-2.6 behavior) or "keep".
+    public String emptyWorldTarget;
+
     // Startup grace period
     public boolean startupGraceEnabled;
     public int     startupGraceSim;
@@ -116,6 +125,17 @@ public final class VdtConfig {
         if (perPlayerFixedViewPermPrefix.isEmpty()) perPlayerFixedViewPermPrefix = "viewdistancetweaks.fixed.";
         if (!perPlayerFixedViewPermPrefix.endsWith(".")) perPlayerFixedViewPermPrefix += ".";
 
+        // Per-player fixed simulation distance — same normalization rules as the view prefix.
+        perPlayerFixedSimEnabled    = cfg.getBoolean("per-player-fixed-simulation-distance.enabled", false);
+        perPlayerFixedSimPermPrefix = cfg.getString("per-player-fixed-simulation-distance.permission-prefix", "viewdistancetweaks.simfixed.")
+                .trim().toLowerCase(Locale.ROOT);
+        if (perPlayerFixedSimPermPrefix.isEmpty()) perPlayerFixedSimPermPrefix = "viewdistancetweaks.simfixed.";
+        if (!perPlayerFixedSimPermPrefix.endsWith(".")) perPlayerFixedSimPermPrefix += ".";
+
+        // Empty-world behavior in proactive mode.
+        emptyWorldTarget = cfg.getString("proactive-mode-settings.empty-world-target", "min")
+                .trim().toLowerCase(Locale.ROOT);
+
         // Startup grace
         startupGraceEnabled       = cfg.getBoolean("startup-grace.enabled", false);
         // FIX: grace sim must never exceed grace view (view >= sim invariant, same rule as everywhere else)
@@ -161,6 +181,17 @@ public final class VdtConfig {
         if (!adjustmentMode.equals("proactive") && !adjustmentMode.equals("reactive") && !adjustmentMode.equals("mixed")) {
             logger.warning("Unknown adjustment-mode '" + adjustmentMode + "' — falling back to 'mixed'. Valid values: proactive, reactive, mixed.");
             adjustmentMode = "mixed";
+        }
+        if (!emptyWorldTarget.equals("min") && !emptyWorldTarget.equals("max") && !emptyWorldTarget.equals("keep")) {
+            logger.warning("Unknown proactive-mode-settings.empty-world-target '" + emptyWorldTarget
+                    + "' — falling back to 'min'. Valid values: min, max, keep.");
+            emptyWorldTarget = "min";
+        }
+        if (perPlayerFixedViewEnabled && perPlayerFixedSimEnabled
+                && perPlayerFixedViewPermPrefix.equals(perPlayerFixedSimPermPrefix)) {
+            logger.warning("per-player-fixed-view-distance and per-player-fixed-simulation-distance use the same "
+                    + "permission-prefix ('" + perPlayerFixedViewPermPrefix + "') — every permission would set BOTH "
+                    + "values. Give them different prefixes.");
         }
         if (increaseMsptThreshold >= decreaseMsptThreshold) {
             logger.warning(String.format(

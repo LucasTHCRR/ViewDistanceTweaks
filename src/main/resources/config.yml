@@ -65,6 +65,16 @@ proactive-mode-settings:
   # Example: 20 players, View 12, Sim 8 → (625 - 289) * 20 = 6720
   global-non-ticking-chunk-count-target: 6720
 
+  # NEW in 2.6: what a world with ZERO players should be driven to.
+  #   min  – drop it to its configured minimum (recommended, default)
+  #   max  – drive it to its configured maximum (behaviour before 2.6)
+  #   keep – leave whatever it currently has
+  # No chunks tick while a world is empty, so "max" costs nothing right up until
+  # someone walks in — at which point they land on a fully maxed-out world and
+  # max-decrease-step can only walk it back down one notch per check. That is the
+  # exact load spike startup-grace exists to prevent, hence "min" as the default.
+  empty-world-target: min
+
 # ============================================================
 #   REACTIVE MODE
 # ============================================================
@@ -180,6 +190,28 @@ per-player-fixed-view-distance:
   enabled: false
   # Must be lowercase-safe; a trailing "." is added automatically if missing.
   permission-prefix: "viewdistancetweaks.fixed."
+
+# ============================================================
+#   PER-PLAYER FIXED SIMULATION DISTANCE (optional, NEW in 2.6)
+# ============================================================
+# Exactly the same idea as the fixed view distance above, but for simulation
+# distance (Paper's Player#setSimulationDistance). Simulation distance controls
+# how far around that player the world actually TICKS — mobs, redstone, crops.
+#
+# Careful: unlike view distance this genuinely costs server performance, so
+# handing it out widely will hurt. It is meant for a handful of staff members,
+# not for a donor rank.
+#
+#   viewdistancetweaks.simfixed.8   -> that player always gets simulation distance 8
+#
+# Valid values are 2-32; anything higher is clamped to 32. If a player holds
+# several such permissions, the highest value is used. Taking the permission
+# away hands the player back to their world's normal distance — no relog needed.
+# Use a DIFFERENT permission-prefix than the view-distance feature above,
+# otherwise a single permission would set both values at once.
+per-player-fixed-simulation-distance:
+  enabled: false
+  permission-prefix: "viewdistancetweaks.simfixed."
 
 # ============================================================
 #   STARTUP GRACE PERIOD (optional)

@@ -1,0 +1,115 @@
+# ============================================================
+#   ViewDistanceTweaks – Messages
+# ============================================================
+# Every message the plugin sends can be changed here.
+# Colours use & codes (&a green, &c red, &7 grey, ...).
+# {placeholders} are filled in by the plugin — keep them intact,
+# but you may reorder or omit them freely.
+#
+# You can safely delete any key: the plugin falls back to its
+# built-in English text for anything missing. Delete the whole
+# file to regenerate a complete, up-to-date copy on next start.
+
+# Prepended to every message. Leave empty for no prefix.
+# Example: "&8[&bVDT&8] &r"
+prefix: ""
+
+# --- Generic ------------------------------------------------
+no-permission: "&cNo permission."
+world-not-found: "&cWorld not found: {world}"
+invalid-value: "&cInvalid value (minimum {min})."
+
+reloaded: "&aConfiguration reloaded."
+enabled: "&aPlugin enabled."
+disabled: "&cPlugin disabled."
+
+# --- /vdt status --------------------------------------------
+status:
+  header: "&6=== ViewDistanceTweaks Status ==="
+  summary: "&7Mode: &f{mode} &7| MSPT: &f{mspt} &7| TPS: &f{tps} &7| Active: &f{active}"
+  variance: "&7MSPT variance (stddev): {color}{stddev}ms &7(threshold: &f{threshold}ms&7){warning}"
+  variance-unstable: " &c⚠ unstable"
+  variance-no-samples: "&7MSPT variance: &8not enough samples yet"
+  grace: "&e⏳ Startup grace active: &f{seconds}s remaining &7(sim={sim}, view={view})"
+  update: "&eUpdate available: &f{version} &e→ modrinth.com/project/{project}"
+  world: "&e{world} &7| Sim: &f{sim} &7| View: &f{view} &7| Ticking: &f{ticking} &7| Non-Ticking: &f{nonticking}"
+  world-weight: " &7| Weight: &f{weight}"
+  world-next-check: " &7| Next check: &f{seconds}s"
+  world-next-check-override: " &8(override: {interval}t)"
+
+  # /vdt status --fixed
+  fixed:
+    header: "&6=== Active per-player overrides ==="
+    none: "&7No player currently has a fixed view or simulation distance."
+    disabled: "&7Both per-player override features are disabled in config.yml."
+    entry: "&e{player} &7in &f{world}"
+    view: "  &7View: &a{value} &8(world: {worldValue})"
+    sim: "  &7Sim:  &a{value} &8(world: {worldValue})"
+    hint: "&8Grant &7{viewPrefix}<2-32> &8or &7{simPrefix}<2-32>&8; highest value wins."
+
+# --- /vdt history -------------------------------------------
+history:
+  header: "&6=== Last {count} distance changes ==="
+  empty: "&7No distance changes recorded yet since the last restart."
+  entry: "&8{ago} &e{world} &7Sim: &f{oldSim}&7→&a{newSim} &7View: &f{oldView}&7→&a{newView}"
+  reason: "  &8{reason}"
+
+# --- /vdt simulate ------------------------------------------
+simulate:
+  disabled: "&cPlugin is disabled — enable it first (/vdt enable) to simulate a check."
+  header: "&6=== /vdt simulate {world} ==="
+  note: "&7This shows what the NEXT check would compute. Nothing is applied."
+  mspt: "&7Current MSPT: &f{mspt} &7| stddev: &f{stddev}"
+  empty: "&7Nothing to simulate (no worlds matched)."
+  entry: "&e{world} &7| Sim: &f{currentSim} {arrow} {color}{targetSim} &7| View: &f{currentView} {arrow} {color}{targetView}"
+  reason: "  &8{reason}{verdict}"
+  would-apply: " &a[would apply]"
+  would-not-apply: " &8[not yet / no change]"
+
+# --- /vdt simulationdistance & /vdt viewdistance ------------
+override:
+  usage-sim: "&cUsage: /vdt simulationdistance <value> [world] [--duration <min>]"
+  usage-view: "&cUsage: /vdt viewdistance <value> [world] [--duration <min>]"
+  view-below-sim: "&e{world}: requested view distance {view} is below simulation distance {sim} — using {sim} instead (view must be >= sim)."
+  applied-temporary: "&a{label} set for {minutes} min."
+  applied-permanent: "&a{label} set (permanent until reload)."
+  label-sim: "Simulation distance"
+  label-view: "View distance"
+
+# --- /vdt mspt ----------------------------------------------
+mspt:
+  avg: "&7MSPT (avg): &f{mspt}"
+  tps: "&7TPS:        &f{tps}"
+  stddev: "&7MSPT stddev: &f{stddev} &7(threshold: &f{threshold}&7)"
+  samples: "&7Samples: &f{count} &7(source: Paper getTickTimes)"
+  minmax: "&7Min: &f{min} &7Max: &f{max}"
+  last10: "&7Last 10: &f{values}"
+  unavailable: "&cgetTickTimes() unavailable on this server jar: {error}"
+
+# --- /vdt update --------------------------------------------
+update:
+  checking: "&7Running update check..."
+  failed: "&cUpdate check failed."
+  up-to-date: "&aPlugin is up to date ({version})."
+  available: "&eUpdate available: &f{version}"
+  link: "&7modrinth.com/project/{project}"
+
+# --- /vdt preset --------------------------------------------
+preset:
+  usage: "&cUsage: /vdt preset <{presets}>"
+  unknown: "&cUnknown preset: {preset} &7(available: {presets})"
+  applied: "&aApplied preset &f{preset}&a ({count} values changed). Config reloaded — fine-tune further as needed."
+
+# --- Help ---------------------------------------------------
+help:
+  header: "&6--- VDT Commands ---"
+  reload: "&e/vdt reload                              &7- Reload configuration"
+  status: "&e/vdt status [--weight|--fixed]           &7- Show status"
+  simulate: "&e/vdt simulate [world]                    &7- Preview next check without applying it"
+  history: "&e/vdt history                             &7- Show recent distance changes"
+  simulationdistance: "&e/vdt simulationdistance <value> [world] [--duration <min>]"
+  viewdistance: "&e/vdt viewdistance <value> [world] [--duration <min>]"
+  toggle: "&e/vdt enable / disable                    &7- Toggle the plugin"
+  mspt: "&e/vdt mspt                                &7- Show MSPT, TPS & variance"
+  preset: "&e/vdt preset <{presets}>"
+  update: "&e/vdt update                              &7- Check for updates"

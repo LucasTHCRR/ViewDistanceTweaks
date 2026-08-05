@@ -1,5 +1,5 @@
 name: ViewDistanceTweaks
-version: '2.4-RELEASE'
+version: '2.5-RELEASE'
 main: de.empireblocks.viewDistanceTweaks.ViewDistanceTweaks
 api-version: '1.21'
 description: Dynamic view & simulation distance adjustment per world — automatic, MSPT-aware.
@@ -45,3 +45,11 @@ permissions:
   viewdistancetweaks.notify:
     description: Receives in-chat messages on distance changes (if enabled)
     default: op
+
+  # Per-player fixed view distance. Not granted directly — grant the numeric node
+  # "viewdistancetweaks.fixed.<value>" instead, e.g. viewdistancetweaks.fixed.20
+  # (valid range 2-32; highest value wins if a player holds several). Requires
+  # per-player-fixed-view-distance.enabled: true in config.yml.
+  viewdistancetweaks.fixed.*:
+    description: Placeholder documenting the viewdistancetweaks.fixed.<value> permission family
+    default: false

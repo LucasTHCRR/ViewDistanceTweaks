@@ -14,7 +14,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 // works out target sim/view distance per world and applies it, subject to confirmation
 // delays, step caps, MSPT prediction and variance overload. computePlan() is the same
@@ -23,6 +25,17 @@ import java.util.Map;
 // the shared stuff (avg MSPT, variance, chunk-budget weights) only refreshes on the global
 // interval in refreshGlobalSnapshot() and gets cached for whichever world checks next
 public final class DistanceEngine {
+
+    // Bounds Minecraft accepts for a per-player view distance. Anything outside this
+    // range makes Player#setViewDistance throw, which used to be swallowed silently.
+    private static final int MIN_PLAYER_VIEW_DISTANCE = 2;
+    private static final int MAX_PLAYER_VIEW_DISTANCE = 32;
+
+    // How often the per-player fixed-view sweep re-evaluates permissions (in ticks).
+    // Only needed to catch permissions granted/revoked mid-session — join, world change
+    // and world-view-distance changes all re-apply immediately via their own hooks — so
+    // 5s is frequent enough to feel instant without scanning permissions every tick.
+    private static final int FIXED_VIEW_CHECK_INTERVAL = 100;
 
     private final JavaPlugin plugin;
     private final VdtConfig config;
@@ -55,6 +68,25 @@ public final class DistanceEngine {
 
     // Ticks since the last refreshGlobalSnapshot() call.
     private long globalCycleCounter = 0;
+
+    // Ticks since the last per-player fixed-view sweep. Deliberately separate from
+    // globalCycleCounter: that one only advances once the engine is past start-delay
+    // and startup-grace, which the fixed-view feature must not wait for.
+    private int fixedViewCycleCounter = 0;
+
+    // Last per-player view distance WE pushed to each player. Needed for two things the old
+    // code got wrong: knowing that an override is really in place (Player#getViewDistance()
+    // falls back to the world value, so it can't tell "override set to 12" from "no override,
+    // world happens to be at 12"), and knowing whom to hand back to the world default once
+    // they stop qualifying. Entries survive that release — there is no API to make Paper
+    // simply forget a per-player override, so a released player stays tracked and keeps
+    // mirroring their world's view distance, which is behaviourally identical to having no
+    // override and survives later world-distance changes. Dropped when the player quits.
+    private final Map<UUID, Integer> appliedFixedView = new HashMap<>();
+
+    // Set once if Player#setViewDistance isn't usable on this server jar, so the warning
+    // is logged a single time instead of the failure being swallowed silently forever.
+    private boolean fixedViewApiUnavailable = false;
 
     // Cached shared aggregates, refreshed on the global interval and reused by whichever
     // world's own interval fires in between refreshes.
@@ -93,6 +125,21 @@ public final class DistanceEngine {
             temporaryOverrides.entrySet().removeIf(e -> tickCounter >= e.getValue()[2]);
         }
 
+        // FIX: per-player-fixed-view-distance is a client-side override that has nothing to
+        // do with the world-management engine, but it used to sit at the BOTTOM of tick(),
+        // behind the plugin-enabled / start-delay / startup-grace returns below. With the
+        // default config that meant it did nothing for the first ~7 minutes after a restart
+        // (start-delay 2400 + startup-grace 6000 ticks), and nothing at all while the plugin
+        // itself was disabled — which is exactly the "permission does nothing" report.
+        // It also piggybacked on globalCycleCounter, which only advances past those returns.
+        // Runs on its own counter, before the returns, now.
+        if (config.perPlayerFixedViewEnabled || !appliedFixedView.isEmpty()) {
+            if (++fixedViewCycleCounter >= FIXED_VIEW_CHECK_INTERVAL) {
+                fixedViewCycleCounter = 0;
+                applyPerPlayerFixedView();
+            }
+        }
+
         if (!config.pluginEnabled) return;
         if (tickCounter - enableTick < config.startDelay) return;
 
@@ -118,13 +165,6 @@ public final class DistanceEngine {
                 worldCheckCounters.put(world.getName(), 0);
                 checkWorld(world, ws);
             }
-        }
-
-        // FEATURE: per-player-fixed-view-distance — runs on the same cadence as the
-        // global snapshot refresh, so it also catches players who join or get/lose the
-        // permission mid-session without needing its own dedicated timer.
-        if (config.perPlayerFixedViewEnabled && globalCycleCounter == 0) {
-            applyPerPlayerFixedView();
         }
     }
 
@@ -597,7 +637,7 @@ public final class DistanceEngine {
     // If a player holds several such permissions, the highest value wins.
     public void applyPerPlayerFixedView() {
         for (Player player : Bukkit.getOnlinePlayers()) {
-            applyPerPlayerFixedView(player);
+            applyPerPlayerFixedView(player, false);
         }
     }
 
@@ -609,25 +649,86 @@ public final class DistanceEngine {
     // view distance, or that observe a player entering a freshly-managed context (join,
     // world change), should call this immediately afterwards instead of waiting.
     public void applyPerPlayerFixedView(Player player) {
-        if (!config.perPlayerFixedViewEnabled) return;
-        int fixedView = -1;
+        applyPerPlayerFixedView(player, false);
+    }
+
+    // force = the server just reset this player's view distance out from under us (world
+    // view distance changed, player joined, player switched worlds), so the value has to be
+    // re-sent even when appliedFixedView already records it as applied.
+    public void applyPerPlayerFixedView(Player player, boolean force) {
+        if (fixedViewApiUnavailable) return;
+
+        UUID id = player.getUniqueId();
+        int fixedView = config.perPlayerFixedViewEnabled ? resolveFixedView(player) : -1;
+
+        int desired;
+        if (fixedView >= MIN_PLAYER_VIEW_DISTANCE) {
+            desired = fixedView;
+        } else if (appliedFixedView.containsKey(id)) {
+            // FIX: nothing ever released a player from their override. Losing the permission,
+            // dropping to a lower value, or turning the feature off in config + /vdt reload
+            // all left the client pinned to the old fixed distance until relog. Hand them
+            // back to whatever their world currently uses — but only if WE put them there.
+            desired = player.getWorld().getViewDistance();
+        } else {
+            return; // never overrode this player, nothing to undo
+        }
+
+        // FIX: the old code guarded with `if (player.getViewDistance() != fixedView)`, but
+        // Player#getViewDistance() reports the world's view distance when no per-player
+        // override is set. Whenever the world happened to already sit at the permission's
+        // value, that guard read "already applied" and skipped the call — so no override was
+        // ever installed, and the player silently followed the world on the next change.
+        // That's why the feature appeared to work sometimes and not others. Track what we
+        // actually applied instead of asking the server what it currently reports.
+        Integer already = appliedFixedView.get(id);
+        if (!force && already != null && already == desired) return;
+
+        if (setViewDistanceSafely(player, desired)) {
+            appliedFixedView.put(id, desired);
+        }
+    }
+
+    /** Highest value across all "<prefix><number>" permissions the player effectively has, or -1. */
+    private int resolveFixedView(Player player) {
+        // FIX: Bukkit stores permission nodes lowercased, so a permission-prefix configured
+        // with any uppercase letter never matched a single node.
+        String prefix = config.perPlayerFixedViewPermPrefix.toLowerCase(Locale.ROOT);
+        int best = -1;
         for (PermissionAttachmentInfo info : player.getEffectivePermissions()) {
             if (!info.getValue()) continue;
-            String perm = info.getPermission();
-            if (!perm.startsWith(config.perPlayerFixedViewPermPrefix)) continue;
-            String suffix = perm.substring(config.perPlayerFixedViewPermPrefix.length());
-            int value = parseInt(suffix, -1);
-            if (value >= 2) fixedView = Math.max(fixedView, value);
-        }
-        if (fixedView >= 2) {
-            try {
-                if (player.getViewDistance() != fixedView) {
-                    player.setViewDistance(fixedView);
-                }
-            } catch (Throwable ignored) {
-                // Player#setViewDistance not available on this server jar/version — skip silently
+            String perm = info.getPermission().toLowerCase(Locale.ROOT);
+            if (!perm.startsWith(prefix)) continue;
+            int value = parseInt(perm.substring(prefix.length()), -1);
+            // FIX: clamp instead of letting an out-of-range permission (e.g. ".64") throw
+            // inside setViewDistance and take the whole feature down via the catch below.
+            if (value >= MIN_PLAYER_VIEW_DISTANCE) {
+                best = Math.max(best, Math.min(value, MAX_PLAYER_VIEW_DISTANCE));
             }
         }
+        return best;
+    }
+
+    /** @return true if the value was applied; false if the API isn't usable on this server. */
+    private boolean setViewDistanceSafely(Player player, int viewDistance) {
+        int clamped = Math.max(MIN_PLAYER_VIEW_DISTANCE, Math.min(MAX_PLAYER_VIEW_DISTANCE, viewDistance));
+        try {
+            player.setViewDistance(clamped);
+            return true;
+        } catch (Throwable t) {
+            // FIX: this used to be an empty catch, so an unsupported server jar looked
+            // exactly like a mis-configured permission — no console output either way.
+            fixedViewApiUnavailable = true;
+            appliedFixedView.clear();
+            plugin.getLogger().warning("per-player-fixed-view-distance: Player#setViewDistance is not usable on this "
+                    + "server (" + t + ") — the feature is disabled for this session. Paper (or a fork) is required.");
+            return false;
+        }
+    }
+
+    /** Drops a disconnected player's tracked override so the map doesn't grow unbounded. */
+    public void forgetPlayer(UUID id) {
+        appliedFixedView.remove(id);
     }
 
     // -------------------------------------------------------------------------
@@ -763,10 +864,12 @@ public final class DistanceEngine {
 
         // FIX: re-apply fixed-view overrides right away instead of waiting for the next
         // scheduled cycle — World#setViewDistance() above just reset every player in this
-        // world (including fixed-view ones) back to the world's new default.
-        if (viewChanged && config.perPlayerFixedViewEnabled) {
+        // world (including fixed-view ones) back to the world's new default. force=true
+        // because that reset happened server-side without going through us, so our
+        // appliedFixedView cache still believes the override is in place.
+        if (viewChanged && (config.perPlayerFixedViewEnabled || !appliedFixedView.isEmpty())) {
             for (Player player : world.getPlayers()) {
-                applyPerPlayerFixedView(player);
+                applyPerPlayerFixedView(player, true);
             }
         }
 

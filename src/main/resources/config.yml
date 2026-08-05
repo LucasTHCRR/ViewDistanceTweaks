@@ -6,9 +6,10 @@
 # Plugin version – DO NOT CHANGE
 version: 1
 
-# Set to true to enable the plugin.
-# Leave it false until you have finished configuring the config!
-enabled: false
+# Master switch. The plugin manages sim/view distance out of the box with the
+# defaults below; set this to false if you want to configure everything first
+# (or use /vdt disable in-game).
+enabled: true
 
 # Adjustment mode:
 #   proactive – Adjusts distances before performance suffers
@@ -169,8 +170,15 @@ reactive-mode-settings:
 # view distance, e.g. with permission-prefix "viewdistancetweaks.fixed." :
 #   viewdistancetweaks.fixed.20   -> that player always gets view distance 20
 # If a player has multiple such permissions, the highest value is used.
+# Valid values are 2-32; anything higher is clamped to 32. Note that a player
+# never sees more chunks than their own client render-distance setting allows.
+# Taking the permission away again hands the player back to their world's
+# normal, plugin-managed view distance — no relog needed.
 per-player-fixed-view-distance:
+  # Must be true for the viewdistancetweaks.fixed.<value> permissions to do
+  # anything. Works independently of the "enabled" master switch at the top.
   enabled: false
+  # Must be lowercase-safe; a trailing "." is added automatically if missing.
   permission-prefix: "viewdistancetweaks.fixed."
 
 # ============================================================

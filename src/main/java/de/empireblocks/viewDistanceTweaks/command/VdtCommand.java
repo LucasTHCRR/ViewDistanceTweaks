@@ -51,6 +51,10 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                 plugin.reloadConfiguration();
                 engine.clearAllTemporaryOverrides();
                 if (config.pluginEnabled) engine.armSchedule();
+                // FIX: apply the reloaded per-player-fixed-view settings straight away —
+                // enabling/disabling the feature or changing permission-prefix used to only
+                // take effect on the next sweep, which made reload look like it did nothing.
+                engine.applyPerPlayerFixedView();
                 sender.sendMessage(colorize("&aConfiguration reloaded."));
             }
             case "status" -> {

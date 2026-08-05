@@ -4,6 +4,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.logging.Logger;
 
@@ -60,7 +61,7 @@ public final class VdtConfig {
     public final Map<String, WorldSettings> worldSettingsMap = new LinkedHashMap<>();
 
     public void load(FileConfiguration cfg, Logger logger) {
-        pluginEnabled           = cfg.getBoolean("enabled", false);
+        pluginEnabled           = cfg.getBoolean("enabled", true);
         adjustmentMode          = cfg.getString("adjustment-mode", "mixed").toLowerCase();
         startDelay              = Math.max(cfg.getInt("start-delay", 2400), 0);
         // FIX: ticksPerCheck minimum 20 (1 second), otherwise division-by-zero in the prediction buffer
@@ -107,7 +108,12 @@ public final class VdtConfig {
 
         // Per-player fixed view distance
         perPlayerFixedViewEnabled    = cfg.getBoolean("per-player-fixed-view-distance.enabled", false);
-        perPlayerFixedViewPermPrefix = cfg.getString("per-player-fixed-view-distance.permission-prefix", "viewdistancetweaks.fixed.");
+        // FIX: normalize to lowercase — Bukkit stores every permission node lowercased, so a
+        // prefix configured with capitals (e.g. "ViewDistanceTweaks.fixed.") matched nothing.
+        // Trailing whitespace from the YAML would break the prefix match the same way.
+        perPlayerFixedViewPermPrefix = cfg.getString("per-player-fixed-view-distance.permission-prefix", "viewdistancetweaks.fixed.")
+                .trim().toLowerCase(Locale.ROOT);
+        if (perPlayerFixedViewPermPrefix.isEmpty()) perPlayerFixedViewPermPrefix = "viewdistancetweaks.fixed.";
         if (!perPlayerFixedViewPermPrefix.endsWith(".")) perPlayerFixedViewPermPrefix += ".";
 
         // Startup grace

@@ -374,3 +374,24 @@ Requires [PlaceholderAPI](https://modrinth.com/plugin/placeholderapi) to be inst
 | **LucasTHCR** | Creator & maintainer |
 
 Discord: [dc.gg/paperstream](https://dc.gg/paperstream)
+
+---
+
+## 📄 License
+
+Copyright (C) 2026 LucasTHCR
+
+ViewDistanceTweaks is free software: you can redistribute it and/or modify it
+under the terms of the **GNU General Public License version 3** as published by
+the Free Software Foundation.
+
+This program is distributed in the hope that it will be useful, but **WITHOUT ANY
+WARRANTY**; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the [GNU General Public License](LICENSE) for details.
+
+In short: you may use, study, modify and redistribute this plugin, but any
+distributed derivative work must also be released under the GPLv3 and ship its
+source code.
+
+Releases up to and including 2.6-RELEASE were published under the MIT License;
+copies obtained under those terms remain governed by them.

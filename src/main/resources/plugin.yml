@@ -1,5 +1,5 @@
 name: ViewDistanceTweaks
-version: '2.6-RELEASE'
+version: '2.7-RELEASE'
 main: de.empireblocks.viewDistanceTweaks.ViewDistanceTweaks
 api-version: '1.21'
 description: Dynamic view & simulation distance adjustment per world — automatic, MSPT-aware.
@@ -15,7 +15,7 @@ folia-supported: true
 commands:
   vdt:
     description: ViewDistanceTweaks main command
-    usage: /vdt <reload|status|history|simulate|simulationdistance|viewdistance|enable|disable|mspt|preset|update>
+    usage: /vdt <reload|profile|status|history|simulate|simulationdistance|viewdistance|enable|disable|mspt|preset|update>
     permission: viewdistancetweaks.command.vdt
 
 permissions:

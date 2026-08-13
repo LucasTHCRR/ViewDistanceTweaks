@@ -61,6 +61,49 @@ public final class VdtConfig {
     // "min" (default), "max" (pre-2.6 behavior) or "keep".
     public String emptyWorldTarget;
 
+    // AFK player throttling
+    public boolean afkThrottleEnabled;
+    public int     afkTimeMinutes;
+    public int     afkSimDistance;
+    public int     afkViewDistance;
+    public boolean afkUseEssentials;
+
+    // Chunk generation safeguard
+    public boolean chunkGenSafeguardEnabled;
+    public int     chunkGenPerSecondThreshold;
+    public boolean chunkGenLockIncrease;
+    public int     chunkGenEmergencyViewDistance;
+
+    // Density-based (cluster) scaling
+    public boolean densityScalingEnabled;
+    public int     densityClusterRadius;
+    public int     densityClusterPlayerThreshold;
+    public int     densityMaxBonus;
+
+    // Emergency relief (weather / daylight cycle)
+    public boolean reliefEnabled;
+    public boolean reliefClearWeather;
+    public boolean reliefFreezeTime;
+    public double  reliefRecoverMspt;
+
+    // Memory safeguard
+    public boolean memorySafeguardEnabled;
+    public double  memoryMinFreePercent;
+
+    // Chunk complexity weighting
+    public boolean               complexityWeightingEnabled;
+    public int                   complexitySampleChunks;
+    public double                complexityDefaultWeight;
+    public Map<String, Double>   complexityWeights = new LinkedHashMap<>();
+
+    // Named profiles that overlay selected values. profiles.<name>.<key> = value
+    public String                            activeProfile = "normal";
+    public Map<String, Map<String, Object>>  profiles      = new LinkedHashMap<>();
+
+    // Hard cap applied by the active profile (-1 = none). Applied after every other rule.
+    public int profileMaxViewCap = -1;
+    public int profileMaxSimCap  = -1;
+
     // Startup grace period
     public boolean startupGraceEnabled;
     public int     startupGraceSim;
@@ -135,6 +178,74 @@ public final class VdtConfig {
         // Empty-world behavior in proactive mode.
         emptyWorldTarget = cfg.getString("proactive-mode-settings.empty-world-target", "min")
                 .trim().toLowerCase(Locale.ROOT);
+
+        // FEATURE: afk-player-throttling — an idle player at spawn doesn't need the same
+        // distances as someone flying an elytra. Frees chunk budget for active players.
+        afkThrottleEnabled = cfg.getBoolean("afk-player-throttling.enabled", false);
+        afkTimeMinutes     = Math.max(cfg.getInt("afk-player-throttling.afk-time-minutes", 5), 1);
+        afkSimDistance     = clampDistance(cfg.getInt("afk-player-throttling.afk-simulation-distance", 4));
+        afkViewDistance    = Math.max(clampDistance(cfg.getInt("afk-player-throttling.afk-view-distance", 6)), afkSimDistance);
+        afkUseEssentials   = cfg.getBoolean("afk-player-throttling.use-essentials-if-present", true);
+
+        // FEATURE: chunk-generation-safeguard — mspt-variance notices the stutter that
+        // terrain generation causes but not the cause. Counting genuinely NEW chunks
+        // lets us react to the cause directly instead of to its symptom.
+        chunkGenSafeguardEnabled      = cfg.getBoolean("chunk-generation-safeguard.enabled", false);
+        chunkGenPerSecondThreshold    = Math.max(cfg.getInt("chunk-generation-safeguard.chunks-per-second-threshold", 15), 1);
+        chunkGenLockIncrease          = cfg.getBoolean("chunk-generation-safeguard.lock-increase-during-gen", true);
+        chunkGenEmergencyViewDistance = cfg.getInt("chunk-generation-safeguard.emergency-view-distance", -1);
+        if (chunkGenEmergencyViewDistance > 0) chunkGenEmergencyViewDistance = clampDistance(chunkGenEmergencyViewDistance);
+
+        // FEATURE: density-based-scaling — 20 players standing together load largely the
+        // SAME chunks, 20 scattered players do not. The flat (2d+1)^2 * players formula
+        // can't tell those apart and under-estimates what a clustered world can afford.
+        densityScalingEnabled         = cfg.getBoolean("density-based-scaling.enabled", false);
+        densityClusterRadius          = Math.max(cfg.getInt("density-based-scaling.cluster-radius", 8), 1);
+        densityClusterPlayerThreshold = Math.max(cfg.getInt("density-based-scaling.cluster-player-threshold", 5), 2);
+        densityMaxBonus               = Math.max(cfg.getInt("density-based-scaling.max-bonus", 4), 0);
+
+        // FEATURE: emergency-relief — last resort before the server gives up: once a world
+        // sits at its minimum distance and is STILL overloaded, there is nothing left to
+        // take away from distances, so shed weather and daylight-cycle load instead.
+        reliefEnabled      = cfg.getBoolean("emergency-relief.enabled", false);
+        reliefClearWeather = cfg.getBoolean("emergency-relief.clear-weather", true);
+        reliefFreezeTime   = cfg.getBoolean("emergency-relief.freeze-time", true);
+        reliefRecoverMspt  = cfg.getDouble("emergency-relief.recover-below-mspt", 40.0);
+
+        // FEATURE: memory-safeguard — distances fill the heap with loaded chunks. A server
+        // can sit at a perfect 20ms MSPT and still be one increase away from GC death.
+        memorySafeguardEnabled = cfg.getBoolean("memory-safeguard.enabled", true);
+        memoryMinFreePercent   = Math.min(Math.max(cfg.getDouble("memory-safeguard.min-free-percent", 15.0), 0.0), 95.0);
+
+        // FEATURE: complexity-weighting — an ocean chunk costs almost nothing, a chunk with
+        // 500 hoppers melts the server. Weigh chunks by their tile entities instead of
+        // counting them all the same.
+        complexityWeightingEnabled = cfg.getBoolean("proactive-mode-settings.use-complexity-weighting", false);
+        complexitySampleChunks     = Math.max(cfg.getInt("proactive-mode-settings.complexity-sample-chunks", 40), 1);
+        complexityDefaultWeight    = Math.max(cfg.getDouble("proactive-mode-settings.complexity-default-weight", 1.0), 0.0);
+        complexityWeights.clear();
+        ConfigurationSection cw = cfg.getConfigurationSection("proactive-mode-settings.complexity-weights");
+        if (cw != null) {
+            for (String key : cw.getKeys(false)) {
+                complexityWeights.put(key.trim().toUpperCase(Locale.ROOT), Math.max(cw.getDouble(key), 0.0));
+            }
+        }
+
+        // FEATURE: profiles — swap a handful of values wholesale for events/peak hours.
+        profiles.clear();
+        ConfigurationSection profileSection = cfg.getConfigurationSection("profiles");
+        if (profileSection != null) {
+            for (String name : profileSection.getKeys(false)) {
+                ConfigurationSection p = profileSection.getConfigurationSection(name);
+                if (p == null) continue;
+                Map<String, Object> values = new LinkedHashMap<>();
+                for (String key : p.getKeys(true)) {
+                    if (p.isConfigurationSection(key)) continue;
+                    values.put(key, p.get(key));
+                }
+                profiles.put(name.toLowerCase(Locale.ROOT), values);
+            }
+        }
 
         // Startup grace
         startupGraceEnabled       = cfg.getBoolean("startup-grace.enabled", false);
@@ -211,6 +322,55 @@ public final class VdtConfig {
                         + ") — view distance will be forced down to match simulation distance, wasting the configured simulation-distance capacity.");
             }
         }
+    }
+
+    private static int clampDistance(int value) {
+        return Math.min(Math.max(value, 2), 32);
+    }
+
+    /**
+     * Overlays a named profile's values on top of the already-loaded config.
+     *
+     * Deliberately a post-load overlay rather than a second config source: everything
+     * is validated and clamped normally first, and the profile then moves individual
+     * knobs. Switching back is just a reload.
+     *
+     * @return false if no such profile exists (the config is then left untouched)
+     */
+    public boolean applyProfile(String name, Logger logger) {
+        String key = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
+        profileMaxViewCap = -1;
+        profileMaxSimCap  = -1;
+
+        if (key.equals("normal") || key.isEmpty()) {
+            activeProfile = "normal";
+            return true;
+        }
+        Map<String, Object> values = profiles.get(key);
+        if (values == null) return false;
+
+        for (Map.Entry<String, Object> e : values.entrySet()) {
+            Object v = e.getValue();
+            switch (e.getKey()) {
+                case "decrease-mspt-threshold" -> decreaseMsptThreshold = toDouble(v, decreaseMsptThreshold);
+                case "increase-mspt-threshold" -> increaseMsptThreshold = toDouble(v, increaseMsptThreshold);
+                case "max-increase-step"       -> maxIncreaseStep = Math.max((int) toDouble(v, maxIncreaseStep), 1);
+                case "max-decrease-step"       -> maxDecreaseStep = Math.max((int) toDouble(v, maxDecreaseStep), 1);
+                case "passed-checks-for-increase" -> passedChecksForIncrease = Math.max((int) toDouble(v, passedChecksForIncrease), 1);
+                case "passed-checks-for-decrease" -> passedChecksForDecrease = Math.max((int) toDouble(v, passedChecksForDecrease), 1);
+                case "max-view-distance-cap"   -> profileMaxViewCap = clampDistance((int) toDouble(v, 32));
+                case "max-simulation-distance-cap" -> profileMaxSimCap = clampDistance((int) toDouble(v, 32));
+                case "global-ticking-chunk-count-target"     -> globalTickingChunkTarget = (int) toDouble(v, globalTickingChunkTarget);
+                case "global-non-ticking-chunk-count-target" -> globalNonTickingChunkTarget = (int) toDouble(v, globalNonTickingChunkTarget);
+                default -> logger.warning("profiles." + key + ": unknown key '" + e.getKey() + "' — ignored.");
+            }
+        }
+        activeProfile = key;
+        return true;
+    }
+
+    private static double toDouble(Object o, double fallback) {
+        return o instanceof Number n ? n.doubleValue() : fallback;
     }
 
     // just stages the preset's values into cfg, caller still has to save + reload

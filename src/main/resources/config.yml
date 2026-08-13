@@ -75,6 +75,41 @@ proactive-mode-settings:
   # exact load spike startup-grace exists to prevent, hence "min" as the default.
   empty-world-target: min
 
+  # NEW in 2.7: weigh chunks by what is actually IN them instead of counting
+  # them all the same. An ocean chunk costs almost nothing; a chunk holding a
+  # 500-hopper sorting system can dominate a tick on its own — yet the plain
+  # (2*d+1)^2 formula treats both as one unit, so a redstone-heavy world gets
+  # the same budget as a world full of water.
+  #
+  # Inspecting chunks is itself work, so this SAMPLES a bounded number of
+  # loaded chunks per world (round-robin) and derives an average multiplier,
+  # refreshed once per ticks-per-check. It never scans every chunk.
+  use-complexity-weighting: false
+
+  # How many loaded chunks to sample per world per refresh. Higher = more
+  # accurate but more work. 40 is plenty for a stable average.
+  complexity-sample-chunks: 40
+
+  # Base cost of an ordinary chunk before any tile entities are counted.
+  complexity-default-weight: 1.0
+
+  # Surcharge per tile entity of that material. Names are Bukkit Material
+  # names. Anything not listed adds nothing.
+  complexity-weights:
+    HOPPER: 0.5
+    SPAWNER: 2.0
+    CHEST: 0.05
+    TRAPPED_CHEST: 0.05
+    BARREL: 0.05
+    FURNACE: 0.1
+    BLAST_FURNACE: 0.1
+    SMOKER: 0.1
+    BREWING_STAND: 0.1
+    BEACON: 0.5
+    CONDUIT: 0.5
+    PISTON: 0.1
+    STICKY_PISTON: 0.1
+
 # ============================================================
 #   REACTIVE MODE
 # ============================================================
@@ -212,6 +247,134 @@ per-player-fixed-view-distance:
 per-player-fixed-simulation-distance:
   enabled: false
   permission-prefix: "viewdistancetweaks.simfixed."
+
+# ============================================================
+#   AFK PLAYER THROTTLING (optional, NEW in 2.7)
+# ============================================================
+# A player standing still at spawn does not need the same distances as one
+# flying an elytra. When they go AFK their personal distances drop to the
+# values below, and the chunks they free up go straight back into the global
+# budget for players who are actually playing.
+#
+# AFK state comes from Paper's own idle timer. If EssentialsX is installed its
+# AFK state is used instead, so someone who typed /afk counts immediately
+# instead of having to wait out afk-time-minutes.
+#
+# Note: an explicit viewdistancetweaks.fixed.<n> permission WINS over this
+# throttle. If you want staff throttled while AFK too, don't give them that
+# permission.
+afk-player-throttling:
+  enabled: false
+  afk-time-minutes: 5
+  afk-simulation-distance: 4
+  afk-view-distance: 6
+  use-essentials-if-present: true
+
+# ============================================================
+#   CHUNK GENERATION SAFEGUARD (optional, NEW in 2.7)
+# ============================================================
+# mspt-variance notices the stutter that terrain generation causes, but not the
+# cause. This counts chunks that are genuinely being GENERATED (not merely read
+# from disk) and reacts to the cause directly.
+#
+# Generating a chunk runs the whole terrain pipeline and is what actually
+# freezes the main thread when someone crosses unexplored terrain at speed.
+chunk-generation-safeguard:
+  enabled: false
+
+  # Newly generated chunks per second, per world, above which the safeguard trips.
+  chunks-per-second-threshold: 15
+
+  # Block distance increases while generation is running. Growing view distance
+  # mid-generation feeds the exact thing that is stalling the server and causes
+  # the rubber-banding this is meant to avoid.
+  lock-increase-during-gen: true
+
+  # Additionally clamp view distance to this value while generating.
+  # -1 disables the hard clamp and only uses lock-increase-during-gen above.
+  emergency-view-distance: -1
+
+# ============================================================
+#   DENSITY-BASED SCALING (optional, NEW in 2.7)
+# ============================================================
+# 20 players scattered across a world load 20 separate rings of chunks.
+# 20 players standing around the same community farm load almost the SAME
+# chunks. The proactive formula assumes the first case and therefore starves a
+# clustered world of view distance it could easily afford.
+#
+# When enough players sit within cluster-radius chunks of each other, this
+# grants bonus distance proportional to how much of the world's population is
+# in that cluster.
+density-based-scaling:
+  enabled: false
+  # Radius in chunks within which players count as "together"
+  cluster-radius: 8
+  # Minimum players in one cluster before any bonus is granted
+  cluster-player-threshold: 5
+  # Maximum bonus distance, reached when everybody is in the same cluster
+  max-bonus: 4
+
+# ============================================================
+#   EMERGENCY RELIEF (optional, NEW in 2.7)
+# ============================================================
+# Last resort. When a world already sits at its MINIMUM simulation and view
+# distance and the server is STILL over decrease-mspt-threshold, there is
+# nothing left to take away from distances. Rather than let the server keep
+# sinking, shed two cheaper-to-lose sources of load instead: thunderstorms
+# (extra light and weather updates) and the day/night cycle.
+#
+# Both are restored automatically once MSPT drops below recover-below-mspt,
+# and on plugin disable. The world's ORIGINAL weather and doDaylightCycle
+# setting are remembered, so a world that deliberately had the cycle off
+# keeps it off afterwards.
+emergency-relief:
+  enabled: false
+  clear-weather: true
+  freeze-time: true
+  # Deliberately lower than decrease-mspt-threshold, otherwise relief would
+  # flap on and off around the same value that triggered it.
+  recover-below-mspt: 40.0
+
+# ============================================================
+#   MEMORY SAFEGUARD (NEW in 2.7)
+# ============================================================
+# Distances don't only cost CPU — every extra ring of chunks stays resident in
+# the heap. A server can sit at a perfect 20ms MSPT and still be one increase
+# away from spending every tick in garbage collection, at which point MSPT
+# reacts far too late to be useful as the only signal.
+#
+# While free heap is below min-free-percent, ALL increases are blocked
+# regardless of MSPT. Decreases always stay allowed.
+# Measured against the -Xmx ceiling, not the currently allocated heap.
+memory-safeguard:
+  enabled: true
+  min-free-percent: 15.0
+
+# ============================================================
+#   PROFILES (optional, NEW in 2.7)
+# ============================================================
+# Named overlays for a handful of tuning values, switchable in-game with
+# /vdt profile <name> — no config editing mid-event. "normal" is always
+# available and means "the values configured above".
+#
+# Supported keys inside a profile:
+#   decrease-mspt-threshold, increase-mspt-threshold,
+#   max-increase-step, max-decrease-step,
+#   passed-checks-for-increase, passed-checks-for-decrease,
+#   global-ticking-chunk-count-target, global-non-ticking-chunk-count-target,
+#   max-view-distance-cap, max-simulation-distance-cap
+#
+# The two *-cap keys are hard caps applied AFTER every other rule, so a cap of
+# 8 genuinely means 8 and cannot be undone by never-reduce-below-players.
+profiles:
+  event-mode:
+    decrease-mspt-threshold: 42.0   # react to load much earlier
+    max-view-distance-cap: 8        # hard ceiling for the duration of the event
+    passed-checks-for-increase: 20  # and be very reluctant to grow again
+
+  night-mode:
+    increase-mspt-threshold: 45.0   # be generous while the server is quiet
+    max-increase-step: 2
 
 # ============================================================
 #   STARTUP GRACE PERIOD (optional)

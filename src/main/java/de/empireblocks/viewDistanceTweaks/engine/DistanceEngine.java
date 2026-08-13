@@ -2,6 +2,7 @@ package de.empireblocks.viewDistanceTweaks.engine;
 
 import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
 import de.empireblocks.viewDistanceTweaks.config.WorldSettings;
+import de.empireblocks.viewDistanceTweaks.util.MemoryMonitor;
 import de.empireblocks.viewDistanceTweaks.util.SchedulerAdapter;
 import static de.empireblocks.viewDistanceTweaks.util.TextUtil.colorize;
 import static de.empireblocks.viewDistanceTweaks.util.TextUtil.parseInt;
@@ -21,6 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.IntSupplier;
 import java.util.function.ObjIntConsumer;
 import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
@@ -51,6 +53,16 @@ public final class DistanceEngine {
     private final VdtConfig config;
     private final MsptTracker msptTracker;
     private final SchedulerAdapter scheduler;
+
+    // 2.7 subsystems. Each answers one narrow question the core loop then acts on.
+    private final AfkTracker        afkTracker;
+    private final ChunkGenTracker   chunkGenTracker;
+    private final ClusterAnalyzer   clusterAnalyzer;
+    private final EmergencyRelief   emergencyRelief;
+    private final ComplexityWeigher complexityWeigher;
+
+    // Cached once per global refresh so every world's check sees the same figure.
+    private double cachedFreeMemoryPercent = 100.0;
 
     private final Map<String, Integer> increaseCounters = new HashMap<>();
     private final Map<String, Integer> decreaseCounters = new HashMap<>();
@@ -115,19 +127,27 @@ public final class DistanceEngine {
         this.msptTracker = msptTracker;
         this.scheduler = scheduler;
 
+        this.afkTracker        = new AfkTracker(plugin, config);
+        this.chunkGenTracker   = new ChunkGenTracker(config);
+        this.clusterAnalyzer   = new ClusterAnalyzer(config);
+        this.emergencyRelief   = new EmergencyRelief(plugin, config);
+        this.complexityWeigher = new ComplexityWeigher(config);
+
         this.fixedView = new PerPlayerOverride(
                 "per-player-fixed-view-distance", "Player#setViewDistance",
                 () -> config.perPlayerFixedViewEnabled,
                 () -> config.perPlayerFixedViewPermPrefix,
                 World::getViewDistance,
-                Player::setViewDistance);
+                Player::setViewDistance,
+                () -> config.afkViewDistance);
 
         this.fixedSim = new PerPlayerOverride(
                 "per-player-fixed-simulation-distance", "Player#setSimulationDistance",
                 () -> config.perPlayerFixedSimEnabled,
                 () -> config.perPlayerFixedSimPermPrefix,
                 World::getSimulationDistance,
-                Player::setSimulationDistance);
+                Player::setSimulationDistance,
+                () -> config.afkSimDistance);
     }
 
     // -------------------------------------------------------------------------
@@ -145,6 +165,7 @@ public final class DistanceEngine {
     public void tick() {
         tickCounter++;
         msptTracker.sampleTick();
+        chunkGenTracker.tick();
         if (!temporaryOverrides.isEmpty()) {
             temporaryOverrides.entrySet().removeIf(e -> tickCounter >= e.getValue()[2]);
         }
@@ -378,6 +399,11 @@ public final class DistanceEngine {
     private void refreshGlobalSnapshot() {
         cachedMspt = msptTracker.getAverageMspt();
         cachedMsptStdDev = msptTracker.getMsptStdDev();
+        // FEATURE: memory-safeguard — sampled here so every world's check in this cycle
+        // sees one consistent figure instead of each re-reading a drifting value.
+        cachedFreeMemoryPercent = MemoryMonitor.freePercent();
+        // FEATURE: complexity-weighting — re-sample chunk complexity on the same cadence.
+        complexityWeigher.refresh(Bukkit.getWorlds());
         // FEATURE: mspt-variance — a server can look fine on average but still be
         // stuttering tick-to-tick. When enabled and stddev of recent tick times
         // exceeds variance-threshold, treat the server as overloaded for decrease
@@ -405,7 +431,10 @@ public final class DistanceEngine {
             totalTicking    += (int) (counts[0] * ws.chunkWeight);
             totalNonTicking += (int) (counts[1] * ws.chunkWeight);
             if (!world.getPlayers().isEmpty()) {
-                totalWeight += ws.chunkWeight * (ws.priorityWorld ? 1.5 : 1.0);
+                // FEATURE: complexity-weighting — a world full of hoppers claims a bigger
+                // share of the global budget than an equally-sized ocean world.
+                totalWeight += ws.chunkWeight * (ws.priorityWorld ? 1.5 : 1.0)
+                        * complexityWeigher.multiplierFor(world.getName());
             }
         }
         cachedWeightSum = Math.max(totalWeight, 0.0001); // avoid division by zero
@@ -547,6 +576,27 @@ public final class DistanceEngine {
             }
         }
 
+        // FEATURE: profiles — a profile's hard cap is deliberately the LAST word, applied
+        // after every other rule, so "max-view-distance-cap: 8" during an event genuinely
+        // means 8 and can't be undone by never-reduce-below-players or the view>=sim rule.
+        if (config.profileMaxSimCap > 0 && !ws.excludeSimulation) {
+            targetSim = Math.min(targetSim, config.profileMaxSimCap);
+        }
+        if (config.profileMaxViewCap > 0 && !ws.excludeView) {
+            targetView = Math.min(targetView, config.profileMaxViewCap);
+            targetSim  = Math.min(targetSim, targetView); // keep view >= sim intact
+        }
+
+        // FEATURE: chunk-generation-safeguard — while this world is actively generating
+        // terrain faster than the threshold, clamp view distance hard. Generation is the
+        // one load source that can freeze the main thread outright, and it is caused by
+        // exactly the players whose view distance we control.
+        if (chunkGenTracker.isGenerating(world.getName())
+                && config.chunkGenEmergencyViewDistance > 0 && !ws.excludeView) {
+            targetView = Math.min(targetView, Math.max(config.chunkGenEmergencyViewDistance, ws.minViewDistance));
+            targetSim  = Math.min(targetSim, targetView);
+        }
+
         return new int[]{targetSim, targetView};
     }
 
@@ -618,6 +668,23 @@ public final class DistanceEngine {
             return;
         }
 
+        // FEATURE: memory-safeguard — MSPT can look perfect right up until the heap fills
+        // and the JVM spends every tick in GC, at which point MSPT reacts far too late.
+        // Free heap is an independent veto on growth; decreases stay allowed.
+        if (isMemoryBlocking() && anyIncrease && !anyDecrease) {
+            increaseCounters.put(key, 0);
+            return;
+        }
+
+        // FEATURE: chunk-generation-safeguard / lock-increase-during-gen — growing view
+        // distance while terrain is being generated feeds the exact thing that is
+        // stalling the server, and produces the rubber-banding this is meant to avoid.
+        if (config.chunkGenLockIncrease && chunkGenTracker.isGenerating(key)
+                && anyIncrease && !anyDecrease) {
+            increaseCounters.put(key, 0);
+            return;
+        }
+
         if (anyDecrease) {
             // A decrease anywhere takes priority and applies on its own delay,
             // but never lets an unconfirmed increase ride along with it.
@@ -649,6 +716,21 @@ public final class DistanceEngine {
         } else {
             increaseCounters.put(key, 0);
             decreaseCounters.put(key, 0);
+        }
+
+        // FEATURE: emergency-relief — evaluated last, once we know this cycle's outcome.
+        // Only fires when there is genuinely nothing left to reduce: both values already
+        // sit at their configured minimum (or are excluded) and the server is still over
+        // the threshold. Shedding weather and the daylight cycle is the cheapest load
+        // left to give up before the server starts dropping ticks outright.
+        boolean simAtFloor  = ws.excludeSimulation || world.getSimulationDistance() <= ws.minSimDistance;
+        boolean viewAtFloor = ws.excludeView       || world.getViewDistance()       <= ws.minViewDistance;
+        if (emergencyRelief.evaluate(world, simAtFloor && viewAtFloor, currentMspt)) {
+            history.addLast(new HistoryEntry(System.currentTimeMillis(), key,
+                    world.getSimulationDistance(), world.getSimulationDistance(),
+                    world.getViewDistance(), world.getViewDistance(),
+                    String.format("emergency relief engaged (mspt=%.1f, already at minimum)", currentMspt)));
+            while (history.size() > HISTORY_SIZE) history.pollFirst();
         }
     }
 
@@ -738,16 +820,19 @@ public final class DistanceEngine {
         private final ToIntFunction<World>    worldValue;   // what to hand a released player back to
         private final ObjIntConsumer<Player>  setter;
         private final String                  apiName;
+        private final IntSupplier             afkValue;     // distance to use for AFK players
 
         PerPlayerOverride(String label, String apiName,
                           BooleanSupplier enabled, Supplier<String> permissionPrefix,
-                          ToIntFunction<World> worldValue, ObjIntConsumer<Player> setter) {
+                          ToIntFunction<World> worldValue, ObjIntConsumer<Player> setter,
+                          IntSupplier afkValue) {
             this.label = label;
             this.apiName = apiName;
             this.enabled = enabled;
             this.permissionPrefix = permissionPrefix;
             this.worldValue = worldValue;
             this.setter = setter;
+            this.afkValue = afkValue;
         }
 
         boolean isTracking() {
@@ -762,7 +847,7 @@ public final class DistanceEngine {
         }
 
         void applyAll() {
-            if (!enabled.getAsBoolean() && applied.isEmpty()) return;
+            if (!enabled.getAsBoolean() && !config.afkThrottleEnabled && applied.isEmpty()) return;
             for (Player player : Bukkit.getOnlinePlayers()) {
                 apply(player, false);
             }
@@ -773,6 +858,17 @@ public final class DistanceEngine {
 
             UUID id = player.getUniqueId();
             int fixed = enabled.getAsBoolean() ? resolve(player) : -1;
+
+            // FEATURE: afk-player-throttling — an idle player at spawn does not need the
+            // same distances as someone flying an elytra, and the chunks they free up go
+            // straight back into the global budget for players who are actually playing.
+            // An explicit fixed-distance permission deliberately WINS over the throttle:
+            // if an admin pinned a value for that player, silently overriding it while
+            // they stand still would be the same class of surprise this plugin exists to
+            // avoid. Throttle them by not granting the permission instead.
+            if (fixed < MIN_PLAYER_DISTANCE && config.afkThrottleEnabled && afkTracker.isAfk(player)) {
+                fixed = afkValue.getAsInt();
+            }
 
             int desired;
             if (fixed >= MIN_PLAYER_DISTANCE) {
@@ -872,13 +968,17 @@ public final class DistanceEngine {
             default     -> ws.minSimDistance;
         };
 
-        double myWeight   = ws.chunkWeight * (ws.priorityWorld ? 1.5 : 1.0);
+        double myWeight   = ws.chunkWeight * (ws.priorityWorld ? 1.5 : 1.0)
+                * complexityWeigher.multiplierFor(world.getName());
         // This world's share of the global budget, proportional to its own weight
         int    allowedTicking = (int) (config.globalTickingChunkTarget * myWeight / weightSum);
 
         // (2d+1)^2 * inWorld = allowedTicking  =>  d = (sqrt(allowedTicking/inWorld) - 1) / 2
         double d = (Math.sqrt((double) allowedTicking / inWorld) - 1.0) / 2.0;
-        return Math.max((int) Math.round(d), ws.minSimDistance);
+        // FEATURE: density-based-scaling — clustered players share chunks, so the flat
+        // per-player assumption above under-estimates what this world can afford.
+        int result = (int) Math.round(d) + clusterAnalyzer.bonusFor(world);
+        return Math.max(result, ws.minSimDistance);
     }
 
     private int calcProactiveViewDist(World world, WorldSettings ws, double weightSum, int simDist) {
@@ -892,14 +992,16 @@ public final class DistanceEngine {
             default     -> Math.max(ws.minViewDistance, simDist);
         };
 
-        double myWeight          = ws.chunkWeight * (ws.priorityWorld ? 1.5 : 1.0);
+        double myWeight          = ws.chunkWeight * (ws.priorityWorld ? 1.5 : 1.0)
+                * complexityWeigher.multiplierFor(world.getName());
         int    allowedNonTicking = (int) (config.globalNonTickingChunkTarget * myWeight / weightSum);
 
         // ((2v+1)^2 - (2s+1)^2) * inWorld = allowedNonTicking
         double simSide = 2.0 * simDist + 1.0;
         double rhs     = (double) allowedNonTicking / inWorld + simSide * simSide;
         double v       = (Math.sqrt(Math.max(rhs, 0)) - 1.0) / 2.0;
-        return Math.max((int) Math.round(v), simDist);
+        int result     = (int) Math.round(v) + clusterAnalyzer.bonusFor(world);
+        return Math.max(result, simDist);
     }
 
     // FIX: previously always returned current +/- 1 regardless of max-increase-step /
@@ -1048,4 +1150,21 @@ public final class DistanceEngine {
         }
     }
 
+
+    // -------------------------------------------------------------------------
+    // 2.7 subsystem accessors
+    // -------------------------------------------------------------------------
+
+    public AfkTracker        afkTracker()        { return afkTracker; }
+    public ChunkGenTracker   chunkGenTracker()   { return chunkGenTracker; }
+    public ClusterAnalyzer   clusterAnalyzer()   { return clusterAnalyzer; }
+    public EmergencyRelief   emergencyRelief()   { return emergencyRelief; }
+    public ComplexityWeigher complexityWeigher() { return complexityWeigher; }
+
+    public double getFreeMemoryPercent() { return cachedFreeMemoryPercent; }
+
+    /** True while low free heap forbids any increase, regardless of MSPT. */
+    public boolean isMemoryBlocking() {
+        return config.memorySafeguardEnabled && cachedFreeMemoryPercent < config.memoryMinFreePercent;
+    }
 }

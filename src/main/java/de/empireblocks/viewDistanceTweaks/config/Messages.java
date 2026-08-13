@@ -107,6 +107,22 @@ public final class Messages {
         DEFAULTS.put("preset.unknown", "&cUnknown preset: {preset} &7(available: {presets})");
         DEFAULTS.put("preset.applied", "&aApplied preset &f{preset}&a ({count} values changed). Config reloaded — fine-tune further as needed.");
 
+        // --- 2.7 subsystems ---
+        DEFAULTS.put("status.profile", "&7Active profile: &b{profile}");
+        DEFAULTS.put("status.memory", "&7Free heap: {color}{free}% &7(min {threshold}% | {used}MB / {max}MB){warning}");
+        DEFAULTS.put("status.memory-blocking", " &c⚠ increases blocked");
+        DEFAULTS.put("status.afk", "&7AFK players throttled: &f{count} &8(via {source})");
+        DEFAULTS.put("status.relief", "&c⚠ Emergency relief active in: &f{worlds}");
+        DEFAULTS.put("status.world-complexity", " &7| Complexity: &f{multiplier}");
+        DEFAULTS.put("status.world-chunkgen", " &7| Chunk gen: {color}{rate}/s");
+        DEFAULTS.put("status.world-cluster", " &7| Cluster bonus: &a+{bonus}");
+
+        DEFAULTS.put("profile.current", "&7Active profile: &b{profile}");
+        DEFAULTS.put("profile.available", "&7Available: &f{profiles}");
+        DEFAULTS.put("profile.unknown", "&cUnknown profile: {profile} &7(available: {profiles})");
+        DEFAULTS.put("profile.applied", "&aSwitched to profile &f{profile}&a.");
+        DEFAULTS.put("help.profile", "&e/vdt profile [name]                      &7- Show or switch the active profile");
+
         // --- help ---
         DEFAULTS.put("help.header", "&6--- VDT Commands ---");
         DEFAULTS.put("help.reload", "&e/vdt reload                              &7- Reload configuration");

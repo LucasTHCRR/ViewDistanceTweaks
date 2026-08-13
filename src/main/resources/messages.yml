@@ -47,6 +47,23 @@ status:
     sim: "  &7Sim:  &a{value} &8(world: {worldValue})"
     hint: "&8Grant &7{viewPrefix}<2-32> &8or &7{simPrefix}<2-32>&8; highest value wins."
 
+  # 2.7 subsystem lines (only shown when the feature is enabled)
+  profile: "&7Active profile: &b{profile}"
+  memory: "&7Free heap: {color}{free}% &7(min {threshold}% | {used}MB / {max}MB){warning}"
+  memory-blocking: " &c⚠ increases blocked"
+  afk: "&7AFK players throttled: &f{count} &8(via {source})"
+  relief: "&c⚠ Emergency relief active in: &f{worlds}"
+  world-complexity: " &7| Complexity: &f{multiplier}"
+  world-chunkgen: " &7| Chunk gen: {color}{rate}/s"
+  world-cluster: " &7| Cluster bonus: &a+{bonus}"
+
+# --- /vdt profile -------------------------------------------
+profile:
+  current: "&7Active profile: &b{profile}"
+  available: "&7Available: &f{profiles}"
+  unknown: "&cUnknown profile: {profile} &7(available: {profiles})"
+  applied: "&aSwitched to profile &f{profile}&a."
+
 # --- /vdt history -------------------------------------------
 history:
   header: "&6=== Last {count} distance changes ==="
@@ -112,4 +129,5 @@ help:
   toggle: "&e/vdt enable / disable                    &7- Toggle the plugin"
   mspt: "&e/vdt mspt                                &7- Show MSPT, TPS & variance"
   preset: "&e/vdt preset <{presets}>"
+  profile: "&e/vdt profile [name]                      &7- Show or switch the active profile"
   update: "&e/vdt update                              &7- Check for updates"

@@ -69,6 +69,12 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         // FIX: keep per-player-fixed-view-distance correct immediately on join/world-change
         // instead of waiting for the next scheduled global check cycle — see FixedViewListener.
         Bukkit.getPluginManager().registerEvents(new FixedViewListener(scheduler, engine), this);
+        // FEATURE: chunk-generation-safeguard — needs its own listener to see chunks
+        // actually being generated rather than merely loaded off disk.
+        Bukkit.getPluginManager().registerEvents(engine.chunkGenTracker(), this);
+
+        // Resolved after every plugin is up, so an EssentialsX AFK hook can be found.
+        engine.afkTracker().hookEssentials();
 
         // PlaceholderAPI
         if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
@@ -94,6 +100,9 @@ public final class ViewDistanceTweaks extends JavaPlugin {
     @Override
     public void onDisable() {
         if (scheduler != null) scheduler.cancelAll();
+        // Never leave a world with its weather cleared and clock frozen because the
+        // plugin happened to be unloaded while emergency relief was engaged.
+        if (engine != null) engine.emergencyRelief().restoreAll();
         getLogger().info("ViewDistanceTweaks disabled.");
     }
 
@@ -106,6 +115,14 @@ public final class ViewDistanceTweaks extends JavaPlugin {
     public void reloadConfiguration() {
         reloadConfig();
         config.load(getConfig(), getLogger());
+        // A reload re-reads the base config, which wipes any profile overlay — re-apply
+        // the profile that was active so /vdt reload doesn't silently drop it.
+        String wanted = config.activeProfile;
+        if (wanted != null && !wanted.equals("normal") && !config.applyProfile(wanted, getLogger())) {
+            getLogger().warning("Active profile '" + wanted + "' no longer exists in config.yml — back to normal.");
+            config.applyProfile("normal", getLogger());
+        }
         messages.load(this);
+        if (engine != null) engine.emergencyRelief().restoreAll();
     }
 }

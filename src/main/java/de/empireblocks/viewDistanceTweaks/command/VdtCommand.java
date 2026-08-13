@@ -64,6 +64,10 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                 if (hasFlag(args, "--fixed")) { sendFixedStatus(sender); return true; }
                 sendStatus(sender, hasFlag(args, "--weight"));
             }
+            case "profile" -> {
+                if (!requirePermission(sender, "viewdistancetweaks.vdt.command.preset")) return true;
+                sendProfile(sender, args);
+            }
             case "history" -> {
                 if (!requirePermission(sender, "viewdistancetweaks.vdt.command.status")) return true;
                 sendHistory(sender);
@@ -190,6 +194,31 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                     "version", latestVersion, "project", ViewDistanceTweaks.MODRINTH_PROJECT_ID));
         }
 
+        // 2.7 subsystem lines — only shown when the relevant feature is switched on, so
+        // an admin who uses none of them sees exactly the same status output as before.
+        if (!config.activeProfile.equals("normal")) {
+            sender.sendMessage(messages.get("status.profile", "profile", config.activeProfile));
+        }
+        if (config.memorySafeguardEnabled) {
+            double freePct = engine.getFreeMemoryPercent();
+            sender.sendMessage(messages.get("status.memory",
+                    "color", engine.isMemoryBlocking() ? "&c" : "&a",
+                    "free", String.format("%.1f", freePct),
+                    "threshold", String.format("%.1f", config.memoryMinFreePercent),
+                    "used", de.empireblocks.viewDistanceTweaks.util.MemoryMonitor.usedMb(),
+                    "max", de.empireblocks.viewDistanceTweaks.util.MemoryMonitor.maxMb(),
+                    "warning", engine.isMemoryBlocking() ? messages.getRaw("status.memory-blocking") : ""));
+        }
+        if (config.afkThrottleEnabled) {
+            sender.sendMessage(messages.get("status.afk",
+                    "count", engine.afkTracker().countAfk(),
+                    "source", engine.afkTracker().isUsingEssentials() ? "EssentialsX" : "Paper idle timer"));
+        }
+        if (!engine.emergencyRelief().activeWorlds().isEmpty()) {
+            sender.sendMessage(messages.get("status.relief",
+                    "worlds", String.join(", ", engine.emergencyRelief().activeWorlds())));
+        }
+
         for (World w : Bukkit.getWorlds()) {
             WorldSettings ws = config.getSettings(w.getName());
             int[] c = engine.countChunks(w, ws);
@@ -199,7 +228,22 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                     "view", w.getViewDistance(),
                     "ticking", c[0],
                     "nonticking", c[1]));
-            if (showWeight) line.append(messages.getRaw("status.world-weight", "weight", ws.chunkWeight));
+            if (showWeight) {
+                line.append(messages.getRaw("status.world-weight", "weight", ws.chunkWeight));
+                if (config.complexityWeightingEnabled) {
+                    line.append(messages.getRaw("status.world-complexity",
+                            "multiplier", engine.complexityWeigher().describe(w.getName())));
+                }
+            }
+            if (config.chunkGenSafeguardEnabled && engine.chunkGenTracker().getRate(w.getName()) > 0) {
+                line.append(messages.getRaw("status.world-chunkgen",
+                        "color", engine.chunkGenTracker().isGenerating(w.getName()) ? "&c" : "&7",
+                        "rate", engine.chunkGenTracker().getRate(w.getName())));
+            }
+            if (config.densityScalingEnabled) {
+                int bonus = engine.clusterAnalyzer().bonusFor(w);
+                if (bonus > 0) line.append(messages.getRaw("status.world-cluster", "bonus", bonus));
+            }
             long ticksUntil = engine.getTicksUntilNextCheck(w.getName());
             if (ticksUntil >= 0) {
                 line.append(messages.getRaw("status.world-next-check", "seconds", ticksUntil / 20));
@@ -244,6 +288,28 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(messages.get("status.fixed.hint",
                 "viewPrefix", config.perPlayerFixedViewPermPrefix,
                 "simPrefix", config.perPlayerFixedSimPermPrefix));
+    }
+
+    // FEATURE: profiles — swap a handful of tuning values wholesale for events or peak
+    // hours without hand-editing config.yml mid-event.
+    private void sendProfile(CommandSender sender, String[] args) {
+        java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        names.add("normal");
+        names.addAll(config.profiles.keySet());
+        String available = String.join(", ", names);
+
+        if (args.length < 2) {
+            sender.sendMessage(messages.get("profile.current", "profile", config.activeProfile));
+            sender.sendMessage(messages.get("profile.available", "profiles", available));
+            return;
+        }
+        String wanted = args[1].toLowerCase();
+        if (!config.applyProfile(wanted, plugin.getLogger())) {
+            sender.sendMessage(messages.get("profile.unknown", "profile", args[1], "profiles", available));
+            return;
+        }
+        if (config.pluginEnabled) engine.armSchedule();
+        sender.sendMessage(messages.get("profile.applied", "profile", config.activeProfile));
     }
 
     // FEATURE: answers "why is my view distance 6 right now?" after the fact, from the
@@ -387,6 +453,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         s.sendMessage(messages.get("help.toggle"));
         s.sendMessage(messages.get("help.mspt"));
         s.sendMessage(messages.get("help.preset", "presets", String.join("|", ConfigPresets.PRESETS.keySet())));
+        s.sendMessage(messages.get("help.profile"));
         s.sendMessage(messages.get("help.update"));
     }
 
@@ -411,7 +478,13 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1)
-            return filterStart(args[0], "reload","status","history","simulate","simulationdistance","viewdistance","enable","disable","mspt","preset","update");
+            return filterStart(args[0], "reload","status","history","simulate","simulationdistance","viewdistance","enable","disable","mspt","preset","profile","update");
+        if (args.length == 2 && args[0].equalsIgnoreCase("profile")) {
+            List<String> names = new ArrayList<>();
+            names.add("normal");
+            names.addAll(config.profiles.keySet());
+            return filterStart(args[1], names.toArray(new String[0]));
+        }
         if (args.length == 2 && args[0].equalsIgnoreCase("preset"))
             return filterStart(args[1], ConfigPresets.PRESETS.keySet().toArray(new String[0]));
         if (args.length == 2 && (args[0].equalsIgnoreCase("simulationdistance") || args[0].equalsIgnoreCase("viewdistance")))

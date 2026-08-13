@@ -56,8 +56,10 @@ public final class Messages {
         DEFAULTS.put("status.fixed.none", "&7No player currently has a fixed view or simulation distance.");
         DEFAULTS.put("status.fixed.disabled", "&7Both per-player override features are disabled in config.yml.");
         DEFAULTS.put("status.fixed.entry", "&e{player} &7in &f{world}");
-        DEFAULTS.put("status.fixed.view", "  &7View: &a{value} &8(world: {worldValue})");
-        DEFAULTS.put("status.fixed.sim", "  &7Sim:  &a{value} &8(world: {worldValue})");
+        DEFAULTS.put("status.fixed.view", "  &7View: &a{value} &8(world: {worldValue}) {source}");
+        DEFAULTS.put("status.fixed.sim", "  &7Sim:  &a{value} &8(world: {worldValue}) {source}");
+        DEFAULTS.put("status.fixed.source-afk", "&6[AFK]");
+        DEFAULTS.put("status.fixed.source-permission", "&8[permission]");
         DEFAULTS.put("status.fixed.hint", "&8Grant &7{viewPrefix}<2-32> &8or &7{simPrefix}<2-32>&8; highest value wins.");
 
         // --- history ---

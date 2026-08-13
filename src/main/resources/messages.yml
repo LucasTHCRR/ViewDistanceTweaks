@@ -43,8 +43,10 @@ status:
     none: "&7No player currently has a fixed view or simulation distance."
     disabled: "&7Both per-player override features are disabled in config.yml."
     entry: "&e{player} &7in &f{world}"
-    view: "  &7View: &a{value} &8(world: {worldValue})"
-    sim: "  &7Sim:  &a{value} &8(world: {worldValue})"
+    view: "  &7View: &a{value} &8(world: {worldValue}) {source}"
+    sim: "  &7Sim:  &a{value} &8(world: {worldValue}) {source}"
+    source-afk: "&6[AFK]"
+    source-permission: "&8[permission]"
     hint: "&8Grant &7{viewPrefix}<2-32> &8or &7{simPrefix}<2-32>&8; highest value wins."
 
   # 2.7 subsystem lines (only shown when the feature is enabled)

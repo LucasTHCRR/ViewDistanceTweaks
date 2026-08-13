@@ -41,6 +41,10 @@ public final class EmergencyRelief {
         return active.contains(worldName);
     }
 
+    public boolean hasActive() {
+        return !active.isEmpty();
+    }
+
     public Set<String> activeWorlds() {
         return Set.copyOf(active);
     }

@@ -7,8 +7,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.ChunkPopulateEvent;
 
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -28,9 +28,12 @@ public final class ChunkGenTracker implements Listener {
 
     private final VdtConfig config;
 
-    // Counters are incremented from chunk-loading threads on Folia, so they must be atomic.
-    private final Map<String, AtomicInteger> currentWindow = new HashMap<>();
-    private final Map<String, Integer>       lastRate      = new HashMap<>();
+    // FIX (2.7.1): the VALUES were atomic but the maps themselves were plain HashMaps.
+    // On Folia chunk events fire on region threads, so concurrent computeIfAbsent could
+    // corrupt the map or spin, and tick() iterating entrySet() while an event inserted
+    // could throw ConcurrentModificationException. Both maps are concurrent now.
+    private final Map<String, AtomicInteger> currentWindow = new ConcurrentHashMap<>();
+    private final Map<String, Integer>       lastRate      = new ConcurrentHashMap<>();
 
     private int ticksInWindow = 0;
 
@@ -73,13 +76,6 @@ public final class ChunkGenTracker implements Listener {
     /** Newly generated chunks per second in this world, from the last completed second. */
     public int getRate(String worldName) {
         return lastRate.getOrDefault(worldName, 0);
-    }
-
-    /** Highest generation rate across all worlds. */
-    public int getPeakRate() {
-        int peak = 0;
-        for (int v : lastRate.values()) peak = Math.max(peak, v);
-        return peak;
     }
 
     /** True while this world is generating terrain faster than the configured threshold. */

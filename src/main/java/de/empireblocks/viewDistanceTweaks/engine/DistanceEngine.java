@@ -64,6 +64,11 @@ public final class DistanceEngine {
     // Cached once per global refresh so every world's check sees the same figure.
     private double cachedFreeMemoryPercent = 100.0;
 
+    // FIX (2.7.1): the cluster bonus was recomputed on every call — twice per world per
+    // check (sim formula and view formula) plus once per /vdt status — and each call runs
+    // O(n^2) clustering over that world's players. Computed once per cycle now, like MSPT.
+    private final Map<String, Integer> cachedClusterBonus = new HashMap<>();
+
     private final Map<String, Integer> increaseCounters = new HashMap<>();
     private final Map<String, Integer> decreaseCounters = new HashMap<>();
     // FIX/FEATURE: revert-increase-if-overloaded — tracks worlds where an increase
@@ -178,11 +183,24 @@ public final class DistanceEngine {
         // disabled — which is exactly the "permission does nothing" report. They also
         // piggybacked on globalCycleCounter, which only advances past those returns.
         // Own counter, before the returns, now.
-        if (config.perPlayerFixedViewEnabled || config.perPlayerFixedSimEnabled || hasPerPlayerOverrides()) {
+        // FIX (2.7.1): afkThrottleEnabled was missing from this gate, so a server that
+        // enabled ONLY afk-player-throttling — with both per-player-fixed features left at
+        // their default false — never ran the sweep and the throttle silently did nothing.
+        // Same failure shape as the 2.5 fixed-view bug: a feature gated on an unrelated flag.
+        if (config.perPlayerFixedViewEnabled || config.perPlayerFixedSimEnabled
+                || config.afkThrottleEnabled || hasPerPlayerOverrides()) {
             if (++fixedViewCycleCounter >= FIXED_VIEW_CHECK_INTERVAL) {
                 fixedViewCycleCounter = 0;
                 applyPerPlayerOverrides();
             }
+        }
+
+        // FIX (2.7.1): emergency relief used to be evaluated only inside checkWorld(),
+        // which sits behind the returns below. Running /vdt disable while relief was
+        // engaged therefore left the world's weather cleared and its daylight cycle
+        // frozen indefinitely — only a reload or restart brought them back.
+        if (!config.pluginEnabled && emergencyRelief.hasActive()) {
+            emergencyRelief.restoreAll();
         }
 
         if (!config.pluginEnabled) return;
@@ -404,6 +422,14 @@ public final class DistanceEngine {
         cachedFreeMemoryPercent = MemoryMonitor.freePercent();
         // FEATURE: complexity-weighting — re-sample chunk complexity on the same cadence.
         complexityWeigher.refresh(Bukkit.getWorlds());
+        // FEATURE: density-based-scaling — same cadence, same reason: one consistent
+        // figure per cycle instead of an O(n^2) recount per formula call.
+        cachedClusterBonus.clear();
+        if (config.densityScalingEnabled) {
+            for (World w : Bukkit.getWorlds()) {
+                cachedClusterBonus.put(w.getName(), clusterAnalyzer.bonusFor(w));
+            }
+        }
         // FEATURE: mspt-variance — a server can look fine on average but still be
         // stuttering tick-to-tick. When enabled and stddev of recent tick times
         // exceeds variance-threshold, treat the server as overloaded for decrease
@@ -431,10 +457,7 @@ public final class DistanceEngine {
             totalTicking    += (int) (counts[0] * ws.chunkWeight);
             totalNonTicking += (int) (counts[1] * ws.chunkWeight);
             if (!world.getPlayers().isEmpty()) {
-                // FEATURE: complexity-weighting — a world full of hoppers claims a bigger
-                // share of the global budget than an equally-sized ocean world.
-                totalWeight += ws.chunkWeight * (ws.priorityWorld ? 1.5 : 1.0)
-                        * complexityWeigher.multiplierFor(world.getName());
+                totalWeight += weightOf(world, ws);
             }
         }
         cachedWeightSum = Math.max(totalWeight, 0.0001); // avoid division by zero
@@ -793,7 +816,9 @@ public final class DistanceEngine {
                     player.getWorld().getName(),
                     view, sim,
                     player.getWorld().getViewDistance(),
-                    player.getWorld().getSimulationDistance()));
+                    player.getWorld().getSimulationDistance(),
+                    view != null && fixedView.isFromAfk(player),
+                    sim  != null && fixedSim.isFromAfk(player)));
         }
         return out;
     }
@@ -801,7 +826,8 @@ public final class DistanceEngine {
     /** One row of /vdt status --fixed. A null value means "not overridden". */
     public record FixedOverrideInfo(String playerName, String worldName,
                                     Integer fixedView, Integer fixedSim,
-                                    int worldView, int worldSim) {}
+                                    int worldView, int worldSim,
+                                    boolean viewFromAfk, boolean simFromAfk) {}
 
     // Shared implementation behind both permission-driven overrides. View and
     // simulation distance need byte-for-byte the same bookkeeping — remember what we
@@ -841,9 +867,23 @@ public final class DistanceEngine {
 
         /** The value we hold for this player, or null if they currently have no override. */
         Integer appliedValueIfOverridden(Player player) {
-            if (!enabled.getAsBoolean() || apiUnavailable) return null;
-            int resolved = resolve(player);
+            if (apiUnavailable) return null;
+            // FIX (2.7.1): this only consulted the permission, so a player the plugin was
+            // actively throttling for being AFK did not show up in /vdt status --fixed —
+            // the one command whose entire job is making active overrides visible.
+            // Mirrors the same resolution order apply() uses.
+            int resolved = enabled.getAsBoolean() ? resolve(player) : -1;
+            if (resolved < MIN_PLAYER_DISTANCE && config.afkThrottleEnabled && afkTracker.isAfk(player)) {
+                resolved = afkValue.getAsInt();
+            }
             return resolved >= MIN_PLAYER_DISTANCE ? resolved : null;
+        }
+
+        /** True if this player's override comes from the AFK throttle, not a permission. */
+        boolean isFromAfk(Player player) {
+            if (apiUnavailable || !config.afkThrottleEnabled) return false;
+            int fromPermission = enabled.getAsBoolean() ? resolve(player) : -1;
+            return fromPermission < MIN_PLAYER_DISTANCE && afkTracker.isAfk(player);
         }
 
         void applyAll() {
@@ -951,6 +991,21 @@ public final class DistanceEngine {
     // Calculations
     // -------------------------------------------------------------------------
 
+    /**
+     * This world's share weight in the global chunk budget.
+     *
+     * FIX (2.7.1): complexity was multiplied in here, which had it exactly backwards.
+     * myWeight decides how many chunks this world is ALLOWED, so multiplying by a 2.0x
+     * cost multiplier handed an expensive world twice the chunks — roughly four times the
+     * real cost — and starved the cheap world that could actually have afforded them.
+     * Expensive chunks must mean FEWER of them, so the multiplier divides.
+     */
+    private double weightOf(World world, WorldSettings ws) {
+        double base = ws.chunkWeight * (ws.priorityWorld ? 1.5 : 1.0);
+        double complexity = Math.max(complexityWeigher.multiplierFor(world.getName()), 0.01);
+        return base / complexity;
+    }
+
     // FIX: chunkWeight now actually determines this world's share of the global budget,
     // instead of being computed into an unused "totalTicking" sum. weightSum is the sum
     // of (chunkWeight * priorityMultiplier) across all worlds that currently have players.
@@ -968,8 +1023,7 @@ public final class DistanceEngine {
             default     -> ws.minSimDistance;
         };
 
-        double myWeight   = ws.chunkWeight * (ws.priorityWorld ? 1.5 : 1.0)
-                * complexityWeigher.multiplierFor(world.getName());
+        double myWeight   = weightOf(world, ws);
         // This world's share of the global budget, proportional to its own weight
         int    allowedTicking = (int) (config.globalTickingChunkTarget * myWeight / weightSum);
 
@@ -977,7 +1031,7 @@ public final class DistanceEngine {
         double d = (Math.sqrt((double) allowedTicking / inWorld) - 1.0) / 2.0;
         // FEATURE: density-based-scaling — clustered players share chunks, so the flat
         // per-player assumption above under-estimates what this world can afford.
-        int result = (int) Math.round(d) + clusterAnalyzer.bonusFor(world);
+        int result = (int) Math.round(d) + clusterBonusFor(world);
         return Math.max(result, ws.minSimDistance);
     }
 
@@ -992,15 +1046,14 @@ public final class DistanceEngine {
             default     -> Math.max(ws.minViewDistance, simDist);
         };
 
-        double myWeight          = ws.chunkWeight * (ws.priorityWorld ? 1.5 : 1.0)
-                * complexityWeigher.multiplierFor(world.getName());
+        double myWeight          = weightOf(world, ws);
         int    allowedNonTicking = (int) (config.globalNonTickingChunkTarget * myWeight / weightSum);
 
         // ((2v+1)^2 - (2s+1)^2) * inWorld = allowedNonTicking
         double simSide = 2.0 * simDist + 1.0;
         double rhs     = (double) allowedNonTicking / inWorld + simSide * simSide;
         double v       = (Math.sqrt(Math.max(rhs, 0)) - 1.0) / 2.0;
-        int result     = (int) Math.round(v) + clusterAnalyzer.bonusFor(world);
+        int result     = (int) Math.round(v) + clusterBonusFor(world);
         return Math.max(result, simDist);
     }
 
@@ -1162,6 +1215,12 @@ public final class DistanceEngine {
     public ComplexityWeigher complexityWeigher() { return complexityWeigher; }
 
     public double getFreeMemoryPercent() { return cachedFreeMemoryPercent; }
+
+    /** Cached cluster bonus for this world, refreshed on the global interval. */
+    public int clusterBonusFor(World world) {
+        if (!config.densityScalingEnabled) return 0;
+        return cachedClusterBonus.getOrDefault(world.getName(), 0);
+    }
 
     /** True while low free heap forbids any increase, regardless of MSPT. */
     public boolean isMemoryBlocking() {

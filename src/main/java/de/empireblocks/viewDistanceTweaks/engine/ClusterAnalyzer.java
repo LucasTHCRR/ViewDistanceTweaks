@@ -17,9 +17,9 @@ import java.util.Set;
  * farm share almost the same chunks — the formula then massively over-estimates the real
  * load and needlessly starves the world of view distance.
  *
- * Rather than guessing at a dispersion metric, this counts the ACTUAL number of distinct
- * chunks the players occupy. overlapRatio = 1 - (distinctChunks / players) is then a
- * direct measure of how much they share, and the bonus scales with it.
+ * Rather than guessing at a dispersion metric, this finds the largest group of players
+ * that are actually within cluster-radius of each other and scales the bonus by what
+ * share of the world's population that group holds.
  */
 public final class ClusterAnalyzer {
 
@@ -98,18 +98,5 @@ public final class ClusterAnalyzer {
             largest = Math.max(largest, group.size());
         }
         return largest;
-    }
-
-    /**
-     * Distinct chunks occupied by this world's players, for /vdt status. A value well
-     * below the player count means heavy overlap.
-     */
-    public int distinctOccupiedChunks(World world) {
-        Set<Long> chunks = new HashSet<>();
-        for (Player p : world.getPlayers()) {
-            Chunk c = p.getLocation().getChunk();
-            chunks.add(((long) c.getX() << 32) ^ (c.getZ() & 0xffffffffL));
-        }
-        return chunks.size();
     }
 }

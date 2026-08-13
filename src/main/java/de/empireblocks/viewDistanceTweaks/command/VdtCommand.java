@@ -241,7 +241,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                         "rate", engine.chunkGenTracker().getRate(w.getName())));
             }
             if (config.densityScalingEnabled) {
-                int bonus = engine.clusterAnalyzer().bonusFor(w);
+                int bonus = engine.clusterBonusFor(w);
                 if (bonus > 0) line.append(messages.getRaw("status.world-cluster", "bonus", bonus));
             }
             long ticksUntil = engine.getTicksUntilNextCheck(w.getName());
@@ -276,11 +276,15 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                         "player", info.playerName(), "world", info.worldName()));
                 if (info.fixedView() != null) {
                     sender.sendMessage(messages.get("status.fixed.view",
-                            "value", info.fixedView(), "worldValue", info.worldView()));
+                            "value", info.fixedView(), "worldValue", info.worldView(),
+                            "source", messages.getRaw(info.viewFromAfk()
+                                    ? "status.fixed.source-afk" : "status.fixed.source-permission")));
                 }
                 if (info.fixedSim() != null) {
                     sender.sendMessage(messages.get("status.fixed.sim",
-                            "value", info.fixedSim(), "worldValue", info.worldSim()));
+                            "value", info.fixedSim(), "worldValue", info.worldSim(),
+                            "source", messages.getRaw(info.simFromAfk()
+                                    ? "status.fixed.source-afk" : "status.fixed.source-permission")));
                 }
             }
         }

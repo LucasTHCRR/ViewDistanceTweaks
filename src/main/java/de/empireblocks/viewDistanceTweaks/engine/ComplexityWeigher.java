@@ -4,8 +4,10 @@ import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
 import org.bukkit.Chunk;
 import org.bukkit.World;
 import org.bukkit.block.BlockState;
+import org.bukkit.entity.Player;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -55,24 +57,44 @@ public final class ComplexityWeigher {
         }
 
         for (World world : worlds) {
-            Chunk[] loaded = world.getLoadedChunks();
-            if (loaded.length == 0) {
+            List<Player> players = world.getPlayers();
+            if (players.isEmpty()) {
                 multipliers.put(world.getName(), 1.0);
                 continue;
             }
 
-            int sampleSize = Math.min(config.complexitySampleChunks, loaded.length);
+            // FIX (2.7.1): this used to call world.getLoadedChunks(), which allocates an
+            // array of EVERY loaded chunk — 15k+ entries on a busy server — just to read 40
+            // of them. Sampling a ring around each player avoids that allocation entirely
+            // and is the better sample anyway: the chunks that cost tick time are the ones
+            // near players, not whatever happens to sit at the front of a global array.
+            int budget = config.complexitySampleChunks;
+            int perPlayer = Math.max(1, budget / players.size());
             int cursor = sampleCursor.getOrDefault(world.getName(), 0);
 
             double total = 0.0;
             int counted = 0;
-            for (int i = 0; i < sampleSize; i++) {
-                Chunk chunk = loaded[(cursor + i) % loaded.length];
-                total += weightOf(chunk);
-                counted++;
+
+            for (Player player : players) {
+                Chunk origin = player.getLocation().getChunk();
+                for (int i = 0; i < perPlayer && counted < budget; i++) {
+                    // Walk outwards in a small square spiral, offset by the cursor so
+                    // repeated refreshes don't keep measuring the exact same chunks.
+                    int step = cursor + i;
+                    int ring = (int) Math.sqrt(step);
+                    int dx = (step % (2 * ring + 1)) - ring;
+                    int dz = ring - Math.abs(dx);
+
+                    int cx = origin.getX() + dx;
+                    int cz = origin.getZ() + dz;
+                    if (!world.isChunkLoaded(cx, cz)) continue;
+
+                    total += weightOf(world.getChunkAt(cx, cz));
+                    counted++;
+                }
             }
 
-            sampleCursor.put(world.getName(), (cursor + sampleSize) % loaded.length);
+            sampleCursor.put(world.getName(), (cursor + perPlayer) % 64);
             multipliers.put(world.getName(), counted == 0 ? 1.0 : total / counted);
         }
     }
@@ -89,7 +111,7 @@ public final class ComplexityWeigher {
                 if (extra != null) weight += extra;
             }
         } catch (Throwable t) {
-            // A chunk can be unloaded between getLoadedChunks() and here; that's normal
+            // A chunk can be unloaded between the isChunkLoaded check and here; that is normal
             // and simply means this sample contributes its base weight.
         }
         return weight;

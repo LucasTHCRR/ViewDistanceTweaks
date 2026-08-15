@@ -50,6 +50,11 @@ announce-changes-in-chat: false
 # Colours with & are supported.
 announce-format: "&7[VDT] &f{world}: Sim &e{oldSim}&7→&a{newSim} &f| View &e{oldView}&7→&a{newView}"
 
+# Check Modrinth for a newer release on startup? The check is a single async
+# request and never blocks the server. Turn it off if the machine has no
+# outbound internet access. /vdt update always checks on demand regardless.
+update-checker: true
+
 # ============================================================
 #   PROACTIVE MODE
 # ============================================================

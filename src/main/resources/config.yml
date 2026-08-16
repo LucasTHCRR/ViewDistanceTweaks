@@ -11,6 +11,47 @@ version: 1
 # (or use /vdt disable in-game).
 enabled: true
 
+# ============================================================
+#   UPDATES
+# ============================================================
+# Check Modrinth for a newer release on startup? The check is a single async
+# request and never blocks the server. Turn it off if the machine has no
+# outbound internet access. /vdt update always checks on demand regardless.
+update-checker: true
+
+# Keeps the plugin up to date on its own. ON by default — set enabled to false
+# below if you would rather decide every update yourself.
+#
+# This only ever touches ViewDistanceTweaks. No other plugin is looked at, let
+# alone replaced: the only file it can write is named after this plugin's own
+# jar.
+#
+# The running jar is never modified. The download goes into Bukkit's update
+# folder (plugins/update/ by default, see update-folder in bukkit.yml) and the
+# server installs it on the next START. So: downloaded now, active after your
+# next restart. No plugin can safely swap its own jar underneath a running
+# server, and this one does not pretend otherwise.
+#
+# Before anything is written, the download is verified against the SHA-512 hash
+# Modrinth publishes for that file. On a mismatch it is discarded, not installed.
+#
+# Needs update-checker above to stay true, since this acts on its result.
+auto-update:
+  enabled: true
+
+  # Only accept releases that list the Minecraft version this server runs.
+  # Leaving this true is strongly recommended. false lets the plugin install a
+  # build that was never tested against your server version.
+  require-matching-game-version: true
+
+  # Which Modrinth release channels may be installed: release, beta, alpha.
+  # Add "beta" if you want fixes early and accept the risk that comes with it.
+  accepted-release-types:
+    - release
+
+# ============================================================
+#   ADJUSTMENT
+# ============================================================
 # Adjustment mode:
 #   proactive – Adjusts distances before performance suffers
 #               (based on chunk count targets)
@@ -49,11 +90,6 @@ announce-changes-in-chat: false
 #   {newView} – new view distance
 # Colours with & are supported.
 announce-format: "&7[VDT] &f{world}: Sim &e{oldSim}&7→&a{newSim} &f| View &e{oldView}&7→&a{newView}"
-
-# Check Modrinth for a newer release on startup? The check is a single async
-# request and never blocks the server. Turn it off if the machine has no
-# outbound internet access. /vdt update always checks on demand regardless.
-update-checker: true
 
 # ============================================================
 #   PROACTIVE MODE

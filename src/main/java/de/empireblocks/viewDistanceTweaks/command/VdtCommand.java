@@ -8,6 +8,7 @@ import de.empireblocks.viewDistanceTweaks.config.WorldSettings;
 import de.empireblocks.viewDistanceTweaks.engine.DistanceEngine;
 import de.empireblocks.viewDistanceTweaks.engine.MsptTracker;
 import de.empireblocks.viewDistanceTweaks.engine.PlanEntry;
+import de.empireblocks.viewDistanceTweaks.integration.AutoUpdater;
 import de.empireblocks.viewDistanceTweaks.integration.UpdateChecker;
 import static de.empireblocks.viewDistanceTweaks.util.TextUtil.parseInt;
 import org.bukkit.Bukkit;
@@ -31,15 +32,18 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
     private final MsptTracker        msptTracker;
     private final DistanceEngine     engine;
     private final UpdateChecker      updateChecker;
+    private final AutoUpdater        autoUpdater;
 
     public VdtCommand(ViewDistanceTweaks plugin, VdtConfig config, Messages messages,
-                      MsptTracker msptTracker, DistanceEngine engine, UpdateChecker updateChecker) {
+                      MsptTracker msptTracker, DistanceEngine engine,
+                      UpdateChecker updateChecker, AutoUpdater autoUpdater) {
         this.plugin = plugin;
         this.config = config;
         this.messages = messages;
         this.msptTracker = msptTracker;
         this.engine = engine;
         this.updateChecker = updateChecker;
+        this.autoUpdater = autoUpdater;
     }
 
     @Override
@@ -115,20 +119,46 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
             case "mspt" -> sendMspt(sender, args);
             case "update" -> {
                 if (!requirePermission(sender, "viewdistancetweaks.vdt.command.reload")) return true;
+                // "download" stages the new jar right away, even with auto-update switched
+                // off — otherwise the only way to test the feature would be to edit the
+                // config and restart, which is exactly what it exists to avoid.
+                boolean forceDownload = args.length > 1 && args[1].equalsIgnoreCase("download");
                 sender.sendMessage(messages.get("update.checking"));
                 plugin.scheduler().runAsync(() -> {
                     updateChecker.checkForUpdates();
+                    String latestVersion = updateChecker.getLatestVersion();
+
+                    if (latestVersion == null) {
+                        plugin.scheduler().runGlobal(() -> sender.sendMessage(messages.get("update.failed")));
+                        return;
+                    }
+                    if (!updateChecker.isNewerAvailable()) {
+                        plugin.scheduler().runGlobal(() ->
+                                sender.sendMessage(messages.get("update.up-to-date", "version", latestVersion)));
+                        return;
+                    }
+
                     plugin.scheduler().runGlobal(() -> {
-                        String latestVersion = updateChecker.getLatestVersion();
-                        if (latestVersion == null) {
-                            sender.sendMessage(messages.get("update.failed"));
-                        } else if (latestVersion.equals(plugin.getDescription().getVersion())) {
-                            sender.sendMessage(messages.get("update.up-to-date", "version", latestVersion));
-                        } else {
-                            sender.sendMessage(messages.get("update.available", "version", latestVersion));
-                            sender.sendMessage(messages.get("update.link", "project", ViewDistanceTweaks.MODRINTH_PROJECT_ID));
+                        sender.sendMessage(messages.get("update.available", "version", latestVersion));
+                        sender.sendMessage(messages.get("update.link", "project", ViewDistanceTweaks.MODRINTH_PROJECT_ID));
+                        if (!forceDownload && !config.autoUpdateEnabled) {
+                            sender.sendMessage(messages.get("update.auto-disabled"));
                         }
                     });
+
+                    if (!forceDownload && !config.autoUpdateEnabled) return;
+
+                    // Still on the async thread — the download must never touch the main one.
+                    plugin.scheduler().runGlobal(() ->
+                            sender.sendMessage(messages.get("update.downloading", "version", latestVersion)));
+                    AutoUpdater.Result result = autoUpdater.run(plugin.pluginJar());
+                    autoUpdater.logResult(result);
+                    plugin.scheduler().runGlobal(() -> sender.sendMessage(switch (result.status()) {
+                        case STAGED         -> messages.get("update.staged", "version", result.version());
+                        case ALREADY_STAGED -> messages.get("update.already-staged", "version", result.version());
+                        case UP_TO_DATE     -> messages.get("update.up-to-date", "version", result.version());
+                        default             -> messages.get("update.download-failed", "reason", String.valueOf(result.detail()));
+                    }));
                 });
             }
             case "preset" -> {
@@ -501,6 +531,8 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("status"))
             return filterStart(args[1], "--weight", "--fixed");
+        if (args.length == 2 && args[0].equalsIgnoreCase("update"))
+            return filterStart(args[1], "download");
         if (args.length == 2 && args[0].equalsIgnoreCase("simulate")) {
             List<String> worlds = new ArrayList<>();
             Bukkit.getWorlds().forEach(w -> worlds.add(w.getName()));

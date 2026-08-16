@@ -6,6 +6,7 @@ import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
 import de.empireblocks.viewDistanceTweaks.engine.DistanceEngine;
 import de.empireblocks.viewDistanceTweaks.engine.FixedViewListener;
 import de.empireblocks.viewDistanceTweaks.engine.MsptTracker;
+import de.empireblocks.viewDistanceTweaks.integration.AutoUpdater;
 import de.empireblocks.viewDistanceTweaks.integration.UpdateChecker;
 import de.empireblocks.viewDistanceTweaks.integration.VdtPlaceholderExpansion;
 import de.empireblocks.viewDistanceTweaks.metrics.BStatsSetup;
@@ -30,6 +31,7 @@ public final class ViewDistanceTweaks extends JavaPlugin {
     private MsptTracker      msptTracker;
     private DistanceEngine   engine;
     private UpdateChecker    updateChecker;
+    private AutoUpdater      autoUpdater;
     private SchedulerAdapter scheduler;
 
     @Override
@@ -43,7 +45,8 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         scheduler     = new SchedulerAdapter(this);
         msptTracker   = new MsptTracker(config);
         engine        = new DistanceEngine(this, config, msptTracker, scheduler);
-        updateChecker = new UpdateChecker(this, MODRINTH_PROJECT_ID, scheduler);
+        updateChecker = new UpdateChecker(this, config, MODRINTH_PROJECT_ID, scheduler);
+        autoUpdater   = new AutoUpdater(this, updateChecker);
 
         reloadConfiguration();
 
@@ -62,7 +65,7 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         }
 
         // Register commands
-        VdtCommand commandHandler = new VdtCommand(this, config, messages, msptTracker, engine, updateChecker);
+        VdtCommand commandHandler = new VdtCommand(this, config, messages, msptTracker, engine, updateChecker, autoUpdater);
         Objects.requireNonNull(getCommand("vdt")).setExecutor(commandHandler);
         Objects.requireNonNull(getCommand("vdt")).setTabCompleter(commandHandler);
 
@@ -89,7 +92,16 @@ public final class ViewDistanceTweaks extends JavaPlugin {
 
         // Update checker (async, doesn't block server startup)
         if (config.updateCheckerEnabled) {
-            scheduler.runAsync(updateChecker::checkForUpdates);
+            scheduler.runAsync(() -> {
+                updateChecker.checkForUpdates();
+                // FEATURE: auto-update — runs inside the same async task so the download
+                // only starts once the check that justifies it has actually finished, and
+                // so neither ever touches the main thread. The new jar goes to Bukkit's
+                // update folder and is installed on the next start; see AutoUpdater.
+                if (config.autoUpdateEnabled && updateChecker.isNewerAvailable()) {
+                    autoUpdater.logResult(autoUpdater.run(getFile()));
+                }
+            });
         }
 
         getLogger().info("ViewDistanceTweaks started. Mode: " + config.adjustmentMode
@@ -109,6 +121,14 @@ public final class ViewDistanceTweaks extends JavaPlugin {
     /** The scheduler abstraction — Bukkit's main-thread scheduler, or Folia's regionized ones. */
     public SchedulerAdapter scheduler() {
         return scheduler;
+    }
+
+    /**
+     * This plugin's own jar. JavaPlugin#getFile() is protected, so the auto-updater —
+     * which needs the exact file name to stage a replacement under — gets it through here.
+     */
+    public java.io.File pluginJar() {
+        return getFile();
     }
 
     // re-reads config.yml and messages.yml into the shared instances

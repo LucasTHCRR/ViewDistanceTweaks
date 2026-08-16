@@ -4,6 +4,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.logging.Logger;
@@ -21,6 +22,11 @@ public final class VdtConfig {
     public boolean announceChangesInChat;
     public String  announceFormat;
     public boolean updateCheckerEnabled;
+
+    // Auto-update: downloads a newer release into Bukkit's update folder, applied on restart
+    public boolean      autoUpdateEnabled;
+    public boolean      autoUpdateRequireMatchingGameVersion;
+    public List<String> autoUpdateAcceptedTypes;
 
     // Proactive
     public int globalTickingChunkTarget;
@@ -125,6 +131,14 @@ public final class VdtConfig {
         announceFormat          = cfg.getString("announce-format",
                 "&7[VDT] &f{world}: Sim &e{oldSim}&7→&a{newSim} &f| View &e{oldView}&7→&a{newView}");
         updateCheckerEnabled    = cfg.getBoolean("update-checker", true);
+
+        autoUpdateEnabled = cfg.getBoolean("auto-update.enabled", true);
+        autoUpdateRequireMatchingGameVersion =
+                cfg.getBoolean("auto-update.require-matching-game-version", true);
+        // Lower-cased once here so the hot path can compare against Modrinth's value directly.
+        List<String> types = cfg.getStringList("auto-update.accepted-release-types");
+        if (types.isEmpty()) types = List.of("release");
+        autoUpdateAcceptedTypes = types.stream().map(s -> s.toLowerCase(Locale.ROOT)).toList();
 
         globalTickingChunkTarget    = cfg.getInt("proactive-mode-settings.global-ticking-chunk-count-target", 5780);
         globalNonTickingChunkTarget = cfg.getInt("proactive-mode-settings.global-non-ticking-chunk-count-target", 6720);

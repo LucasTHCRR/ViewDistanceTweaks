@@ -103,6 +103,11 @@ public final class Messages {
         DEFAULTS.put("update.up-to-date", "&aPlugin is up to date ({version}).");
         DEFAULTS.put("update.available", "&eUpdate available: &f{version}");
         DEFAULTS.put("update.link", "&7modrinth.com/project/{project}");
+        DEFAULTS.put("update.downloading", "&7Downloading {version}...");
+        DEFAULTS.put("update.staged", "&aDownloaded {version}. &7It will be installed on the next server restart.");
+        DEFAULTS.put("update.already-staged", "&a{version} is already waiting in the update folder. &7Restart to apply it.");
+        DEFAULTS.put("update.download-failed", "&cDownload failed: &7{reason}");
+        DEFAULTS.put("update.auto-disabled", "&7Auto-update is off. Enable auto-update.enabled in config.yml, or run &f/vdt update download&7.");
 
         // --- presets ---
         DEFAULTS.put("preset.usage", "&cUsage: /vdt preset <{presets}>");
@@ -136,7 +141,7 @@ public final class Messages {
         DEFAULTS.put("help.toggle", "&e/vdt enable / disable                    &7- Toggle the plugin");
         DEFAULTS.put("help.mspt", "&e/vdt mspt                                &7- Show MSPT, TPS & variance");
         DEFAULTS.put("help.preset", "&e/vdt preset <{presets}>");
-        DEFAULTS.put("help.update", "&e/vdt update                              &7- Check for updates");
+        DEFAULTS.put("help.update", "&e/vdt update [download]                   &7- Check for updates, or download one now");
     }
 
     private final Map<String, String> messages = new LinkedHashMap<>(DEFAULTS);

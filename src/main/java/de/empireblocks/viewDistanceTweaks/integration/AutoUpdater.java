@@ -68,7 +68,19 @@ public final class AutoUpdater {
         }
 
         try {
-            Path updateDir = Bukkit.getUpdateFolderFile().toPath();
+            Path updateDir = Bukkit.getUpdateFolderFile().toPath().toAbsolutePath().normalize();
+            Path jarDir    = ownJar.getAbsoluteFile().toPath().normalize().getParent();
+
+            // An empty settings.update-folder in bukkit.yml resolves to the plugins folder
+            // itself. Staging under our own file name would then land ON the running jar
+            // instead of beside it — replacing a jar whose classes are still being loaded,
+            // which is precisely what the update folder exists to avoid. Refuse instead.
+            if (jarDir != null && updateDir.equals(jarDir)) {
+                return new Result(Status.FAILED, target.versionNumber(),
+                        "the update folder resolves to the plugins folder itself — check "
+                        + "settings.update-folder in bukkit.yml; refusing to overwrite the running jar");
+            }
+
             Files.createDirectories(updateDir);
 
             // Must match the installed jar's name — that is how Bukkit pairs the two.

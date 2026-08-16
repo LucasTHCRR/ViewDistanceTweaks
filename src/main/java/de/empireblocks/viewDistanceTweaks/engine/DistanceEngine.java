@@ -587,15 +587,28 @@ public final class DistanceEngine {
         // excludeView == true, which forces target = current a few lines above) could still
         // get bumped up here based on player count — silently reintroducing management for
         // a value the admin explicitly excluded. Only applies to non-excluded values now.
+        // FIX: this used to raise the target to the raw player count, running after
+        // clampStep and after the min/max clamp, so it escaped both. A world with 20
+        // players jumped from 4 to its maximum in a single cycle — with max-increase-step
+        // at 1 — and did so even at 120ms MSPT, in every mode, because nothing downstream
+        // could pull it back. The option is documented as "never lower the distance below
+        // the current player count" and advertised for small servers, but as written it
+        // forced distances UP, and the more players a world held the harder it pushed:
+        // exactly backwards from what an overloaded server needs.
+        //
+        // It is a floor now, never a lift. The bound can never exceed the current value,
+        // so it can only hold a decrease back — it cannot manufacture an increase, and
+        // since the result always lies between target and current the step caps above
+        // stay intact by construction.
         if (ws.neverReduceBelowPlayers) {
             int inWorld = world.getPlayers().size();
             if (!ws.excludeSimulation) {
-                targetSim = Math.max(targetSim, inWorld);
-                targetSim = Math.min(targetSim, ws.maxSimDistance);
+                int floor = Math.min(Math.min(inWorld, currentSim), ws.maxSimDistance);
+                targetSim = Math.max(targetSim, floor);
             }
             if (!ws.excludeView) {
-                targetView = Math.max(targetView, inWorld);
-                targetView = Math.min(targetView, ws.maxViewDistance);
+                int floor = Math.min(Math.min(inWorld, currentView), ws.maxViewDistance);
+                targetView = Math.max(targetView, floor);
             }
         }
 

@@ -222,10 +222,15 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                     "seconds", remaining, "sim", config.startupGraceSim, "view", config.startupGraceView));
         }
 
-        String latestVersion = updateChecker.getLatestVersion();
-        if (latestVersion != null && !latestVersion.equals(plugin.getDescription().getVersion())) {
+        // FIX: this compared version strings with equals, which was left behind when 2.8
+        // moved everything else to a numeric comparison. Since then getLatestVersion()
+        // returns the newest COMPATIBLE version rather than the newest overall, so any
+        // difference — including an older one — was announced as an update. A server on a
+        // beta build with accepted-release-types left at "release" was told to "update" to
+        // the older release it had already moved past.
+        if (updateChecker.isNewerAvailable()) {
             sender.sendMessage(messages.get("status.update",
-                    "version", latestVersion, "project", ViewDistanceTweaks.MODRINTH_PROJECT_ID));
+                    "version", updateChecker.getLatestVersion(), "project", ViewDistanceTweaks.MODRINTH_PROJECT_ID));
         }
 
         // 2.7 subsystem lines — only shown when the relevant feature is switched on, so

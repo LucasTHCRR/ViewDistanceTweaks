@@ -78,15 +78,12 @@ public final class ComplexityWeigher {
             for (Player player : players) {
                 Chunk origin = player.getLocation().getChunk();
                 for (int i = 0; i < perPlayer && counted < budget; i++) {
-                    // Walk outwards in a small square spiral, offset by the cursor so
-                    // repeated refreshes don't keep measuring the exact same chunks.
-                    int step = cursor + i;
-                    int ring = (int) Math.sqrt(step);
-                    int dx = (step % (2 * ring + 1)) - ring;
-                    int dz = ring - Math.abs(dx);
+                    // Walk outwards in a square spiral, offset by the cursor so repeated
+                    // refreshes don't keep measuring the exact same chunks.
+                    int[] offset = spiralOffset(cursor + i);
 
-                    int cx = origin.getX() + dx;
-                    int cz = origin.getZ() + dz;
+                    int cx = origin.getX() + offset[0];
+                    int cz = origin.getZ() + offset[1];
                     if (!world.isChunkLoaded(cx, cz)) continue;
 
                     total += weightOf(world.getChunkAt(cx, cz));
@@ -97,6 +94,33 @@ public final class ComplexityWeigher {
             sampleCursor.put(world.getName(), (cursor + perPlayer) % 64);
             multipliers.put(world.getName(), counted == 0 ? 1.0 : total / counted);
         }
+    }
+
+    /**
+     * Chunk offset number {@code i} of a square spiral around the origin.
+     *
+     * FIX: the previous formula derived dz as {@code ring - abs(dx)}, which is never
+     * negative — so every sample landed in the same half-plane and the whole world's cost
+     * multiplier was measured from one side of each player. A hopper array a single chunk
+     * in the opposite direction was invisible, and with use-complexity-weighting on that
+     * multiplier moves real chunk budget between worlds.
+     *
+     * Ring r holds the 8r chunks with {@code max(|x|,|z|) == r}, walked edge by edge, so
+     * successive indices cover a complete square around the player: index 0..80 is exactly
+     * the 9x9 block centred on them, with all four quadrants equally represented.
+     */
+    static int[] spiralOffset(int i) {
+        if (i <= 0) return new int[]{0, 0};
+        int ring    = (int) Math.ceil((Math.sqrt(i + 1.0) - 1.0) / 2.0);
+        int prev    = (2 * ring - 1) * (2 * ring - 1); // chunks in all smaller rings
+        int idx     = i - prev;                        // 0 .. 8*ring-1 within this ring
+        int sideLen = 2 * ring;
+        return switch (idx / sideLen) {
+            case 0  -> new int[]{ ring,            -ring + 1 + idx % sideLen };
+            case 1  -> new int[]{ ring - 1 - idx % sideLen,  ring };
+            case 2  -> new int[]{-ring,             ring - 1 - idx % sideLen };
+            default -> new int[]{-ring + 1 + idx % sideLen, -ring };
+        };
     }
 
     /** Base cost of one chunk plus the configured surcharge for each tile entity in it. */

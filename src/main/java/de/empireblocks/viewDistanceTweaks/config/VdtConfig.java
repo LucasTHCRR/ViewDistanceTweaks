@@ -298,6 +298,9 @@ public final class VdtConfig {
         }
 
         validate(logger);
+        // After validate(), so the snapshot holds the clamped values a profile should
+        // fall back to — not whatever unchecked number happened to be in the file.
+        snapshotProfileBase();
     }
 
     // Catches config mistakes that aren't simply clamped to a safe value elsewhere,
@@ -342,6 +345,37 @@ public final class VdtConfig {
         return Math.min(Math.max(value, 2), 32);
     }
 
+    // The config.yml values of everything a profile may overwrite, captured at the end of
+    // load(). Profiles are an overlay, so they need something to be an overlay ON.
+    private double baseDecreaseMspt, baseIncreaseMspt;
+    private int    baseMaxIncreaseStep, baseMaxDecreaseStep;
+    private int    basePassedIncrease, basePassedDecrease;
+    private int    baseTickingTarget, baseNonTickingTarget;
+
+    /** Called at the end of load(), once the file's own values are in place. */
+    private void snapshotProfileBase() {
+        baseDecreaseMspt     = decreaseMsptThreshold;
+        baseIncreaseMspt     = increaseMsptThreshold;
+        baseMaxIncreaseStep  = maxIncreaseStep;
+        baseMaxDecreaseStep  = maxDecreaseStep;
+        basePassedIncrease   = passedChecksForIncrease;
+        basePassedDecrease   = passedChecksForDecrease;
+        baseTickingTarget    = globalTickingChunkTarget;
+        baseNonTickingTarget = globalNonTickingChunkTarget;
+    }
+
+    /** Undoes any profile overlay, back to what config.yml actually says. */
+    private void restoreProfileBase() {
+        decreaseMsptThreshold       = baseDecreaseMspt;
+        increaseMsptThreshold       = baseIncreaseMspt;
+        maxIncreaseStep             = baseMaxIncreaseStep;
+        maxDecreaseStep             = baseMaxDecreaseStep;
+        passedChecksForIncrease     = basePassedIncrease;
+        passedChecksForDecrease     = basePassedDecrease;
+        globalTickingChunkTarget    = baseTickingTarget;
+        globalNonTickingChunkTarget = baseNonTickingTarget;
+    }
+
     /**
      * Overlays a named profile's values on top of the already-loaded config.
      *
@@ -355,6 +389,16 @@ public final class VdtConfig {
         String key = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
         profileMaxViewCap = -1;
         profileMaxSimCap  = -1;
+
+        // FIX: a profile overwrote these fields in place and nothing ever put them back.
+        // Switching event-mode -> night-mode kept event-mode's thresholds for every key the
+        // second profile did not happen to mention, and "normal" reset nothing but the two
+        // caps — so a server stayed on its event settings indefinitely after the event, with
+        // no way to tell. Only /vdt reload recovered, because that re-reads the file. Every
+        // profile-writable field is restored from the values load() saw before the overlay
+        // is applied, which makes profile switching stateless and "normal" mean what both
+        // the config and the command claim it means.
+        restoreProfileBase();
 
         if (key.equals("normal") || key.isEmpty()) {
             activeProfile = "normal";

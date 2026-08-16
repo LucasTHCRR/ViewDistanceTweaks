@@ -69,7 +69,11 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                 sendStatus(sender, hasFlag(args, "--weight"));
             }
             case "profile" -> {
-                if (!requirePermission(sender, "viewdistancetweaks.vdt.command.preset")) return true;
+                // FIX: this used to require the preset permission. The two are not the same
+                // level of trust — /vdt preset rewrites config.yml on disk, /vdt profile only
+                // lays a temporary overlay that "normal" undoes — so handing someone the
+                // in-event switch also handed them the config file. Own node now.
+                if (!requirePermission(sender, "viewdistancetweaks.vdt.command.profile")) return true;
                 sendProfile(sender, args);
             }
             case "history" -> {

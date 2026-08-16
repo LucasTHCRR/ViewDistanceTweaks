@@ -1,6 +1,7 @@
 package de.empireblocks.viewDistanceTweaks.engine;
 
 import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
+import org.bukkit.Chunk;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -8,6 +9,7 @@ import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.ChunkPopulateEvent;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -35,6 +37,16 @@ public final class ChunkGenTracker implements Listener {
     private final Map<String, AtomicInteger> currentWindow = new ConcurrentHashMap<>();
     private final Map<String, Integer>       lastRate      = new ConcurrentHashMap<>();
 
+    // FIX: a freshly generated chunk fires ChunkPopulateEvent AND ChunkLoadEvent with
+    // isNewChunk() == true, and both handlers below counted it. Every rate was therefore
+    // roughly double the truth, so chunks-per-second-threshold: 15 actually tripped at
+    // around 7 real chunks per second and /vdt status reported inflated numbers. Keeping
+    // the second listener is still right — it covers paths where populate does not fire —
+    // but the pair has to be de-duplicated. This holds the chunk keys already counted in
+    // the current one-second window; it is cleared with the window, so it stays as small
+    // as the generation rate itself.
+    private final Set<Long> countedThisWindow = ConcurrentHashMap.newKeySet();
+
     private int ticksInWindow = 0;
 
     public ChunkGenTracker(VdtConfig config) {
@@ -46,18 +58,30 @@ public final class ChunkGenTracker implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = false)
     public void onChunkPopulate(ChunkPopulateEvent event) {
         if (!config.chunkGenSafeguardEnabled) return;
-        count(event.getChunk().getWorld().getName());
+        count(event.getChunk());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = false)
     public void onChunkLoad(ChunkLoadEvent event) {
         if (!config.chunkGenSafeguardEnabled) return;
         if (!event.isNewChunk()) return; // an existing chunk read from disk is not generation
-        count(event.getChunk().getWorld().getName());
+        count(event.getChunk());
     }
 
-    private void count(String world) {
-        currentWindow.computeIfAbsent(world, k -> new AtomicInteger()).incrementAndGet();
+    /** Counts a chunk once per window, whichever of the two events reaches us first. */
+    private void count(Chunk chunk) {
+        if (!countedThisWindow.add(key(chunk))) return;
+        currentWindow.computeIfAbsent(chunk.getWorld().getName(), k -> new AtomicInteger()).incrementAndGet();
+    }
+
+    /**
+     * Identifies a chunk within the current window. The world name is folded in via its
+     * hash because two worlds can hold the same coordinates, and a collision would only
+     * ever drop a single count from a one-second sample.
+     */
+    private static long key(Chunk chunk) {
+        long coords = ((long) chunk.getX() << 32) ^ (chunk.getZ() & 0xffffffffL);
+        return coords * 31 + chunk.getWorld().getName().hashCode();
     }
 
     /**
@@ -71,6 +95,7 @@ public final class ChunkGenTracker implements Listener {
         for (Map.Entry<String, AtomicInteger> e : currentWindow.entrySet()) {
             lastRate.put(e.getKey(), e.getValue().getAndSet(0));
         }
+        countedThisWindow.clear();
     }
 
     /** Newly generated chunks per second in this world, from the last completed second. */
@@ -87,6 +112,7 @@ public final class ChunkGenTracker implements Listener {
     public void reset() {
         currentWindow.clear();
         lastRate.clear();
+        countedThisWindow.clear();
         ticksInWindow = 0;
     }
 }

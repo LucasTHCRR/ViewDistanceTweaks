@@ -44,7 +44,11 @@ permissions:
     default: op
 
   viewdistancetweaks.vdt.command.preset:
-    description: /vdt preset
+    description: /vdt preset (writes config.yml)
+    default: op
+
+  viewdistancetweaks.vdt.command.profile:
+    description: /vdt profile (temporary overlay, nothing written to disk)
     default: op
 
   viewdistancetweaks.notify:

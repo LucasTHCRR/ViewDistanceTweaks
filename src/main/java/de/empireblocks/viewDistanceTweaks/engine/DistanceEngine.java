@@ -162,8 +162,15 @@ public final class DistanceEngine {
     /** (Re)arms the check schedule: start-delay counts from now, per-world phase resets. */
     public void armSchedule() {
         enableTick = tickCounter;
-        globalCycleCounter = 0;
         worldCheckCounters.clear();
+        // FIX: starting this at 0 meant the shared snapshot (MSPT, weightSum, variance) was
+        // only refreshed one full ticks-per-check AFTER the start delay. A world configured
+        // with its own, shorter ticks-per-check fired its first check before that and ran on
+        // the initial placeholders — cachedMspt 50.0, which is above the default decrease
+        // threshold, so it "helpfully" cut distances on a server that was perfectly fine, with
+        // a weightSum of 0.0001 feeding the proactive formula on top. Priming the counter makes
+        // the first eligible tick refresh before any world check runs.
+        globalCycleCounter = config.ticksPerCheck;
     }
 
     /** Called once per server tick. Advances the clock, expires overrides, dispatches checks. */
@@ -314,11 +321,16 @@ public final class DistanceEngine {
                 && msptStdDev > config.msptVarianceThreshold
                 && currentMspt >= config.msptVarianceMinAvgMspt;
 
+        // FIX: this used to inline "chunkWeight * (priorityWorld ? 1.5 : 1)" while the live
+        // path in refreshGlobalSnapshot() uses weightOf(), which additionally divides by the
+        // complexity multiplier. With use-complexity-weighting on, the preview therefore
+        // computed a different weightSum than the engine and showed targets that never
+        // happened — the exact drift sharing computeTarget() is supposed to rule out.
         double totalWeight = 0.0;
         for (World world : Bukkit.getWorlds()) {
             WorldSettings ws = config.getSettings(world.getName());
             if (!world.getPlayers().isEmpty()) {
-                totalWeight += ws.chunkWeight * (ws.priorityWorld ? 1.5 : 1.0);
+                totalWeight += weightOf(world, ws);
             }
         }
         final double weightSum = Math.max(totalWeight, 0.0001);

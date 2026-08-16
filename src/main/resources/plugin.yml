@@ -1,5 +1,5 @@
 name: ViewDistanceTweaks
-version: '2.7.1-RELEASE'
+version: '2.8-RELEASE'
 main: de.empireblocks.viewDistanceTweaks.ViewDistanceTweaks
 api-version: '1.21'
 description: Dynamic view & simulation distance adjustment per world — automatic, MSPT-aware.

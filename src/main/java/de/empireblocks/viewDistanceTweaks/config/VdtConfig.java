@@ -130,9 +130,15 @@ public final class VdtConfig {
         announceChangesInChat   = cfg.getBoolean("announce-changes-in-chat", false);
         announceFormat          = cfg.getString("announce-format",
                 "&7[VDT] &f{world}: Sim &e{oldSim}&7→&a{newSim} &f| View &e{oldView}&7→&a{newView}");
-        updateCheckerEnabled    = cfg.getBoolean("update-checker", true);
+        // "update-checker" was renamed to "update-notify" in 2.8.3 because it says what it
+        // does: it tells you, it does not install anything. The old key is still read as a
+        // fallback — dropping it would silently switch notifications back ON for everyone
+        // who had deliberately turned them off.
+        updateCheckerEnabled    = cfg.getBoolean("update-notify", cfg.getBoolean("update-checker", true));
 
-        autoUpdateEnabled = cfg.getBoolean("auto-update.enabled", true);
+        // Off by default: installing a new version unattended is a decision an admin should
+        // make deliberately, not inherit from a default.
+        autoUpdateEnabled = cfg.getBoolean("auto-update.enabled", false);
         autoUpdateRequireMatchingGameVersion =
                 cfg.getBoolean("auto-update.require-matching-game-version", true);
         // Lower-cased once here so the hot path can compare against Modrinth's value directly.

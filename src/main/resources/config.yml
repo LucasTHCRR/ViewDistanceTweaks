@@ -14,13 +14,14 @@ enabled: true
 # ============================================================
 #   UPDATES
 # ============================================================
-# Check Modrinth for a newer release on startup? The check is a single async
-# request and never blocks the server. Turn it off if the machine has no
-# outbound internet access. /vdt update always checks on demand regardless.
-update-checker: true
+# Tell you when a newer release exists? One async request on startup, it never
+# blocks the server, and nothing is downloaded. Turn it off if the machine has
+# no outbound internet access. /vdt update always checks on demand regardless.
+# (This was called update-checker before 2.8.3; the old name still works.)
+update-notify: true
 
-# Keeps the plugin up to date on its own. ON by default — set enabled to false
-# below if you would rather decide every update yourself.
+# Installs new releases on its own. OFF by default — you decide each update.
+# Set enabled to true if you would rather not think about it again.
 #
 # This only ever touches ViewDistanceTweaks. No other plugin is looked at, let
 # alone replaced: the only file it can write is named after this plugin's own
@@ -35,9 +36,11 @@ update-checker: true
 # Before anything is written, the download is verified against the SHA-512 hash
 # Modrinth publishes for that file. On a mismatch it is discarded, not installed.
 #
-# Needs update-checker above to stay true, since this acts on its result.
+# Needs update-notify above to stay true, since this acts on its result.
+# You can always fetch an update on demand with /vdt update download, whatever
+# this is set to.
 auto-update:
-  enabled: true
+  enabled: false
 
   # Only accept releases that list the Minecraft version this server runs.
   # Leaving this true is strongly recommended. false lets the plugin install a

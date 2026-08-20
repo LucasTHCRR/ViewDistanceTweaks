@@ -175,7 +175,10 @@ public final class PreGenerator {
 
     /** Called once per server tick from {@link DistanceEngine#tick()}. */
     public void tick() {
-        if (!config.pregenEnabled) return;
+        // The config flag governs the AUTOMATIC trigger, not the feature as a whole. An
+        // operator who typed /vdt pregen start has already made the decision, and stopping
+        // their run because a config key is false would just be the plugin overruling them.
+        if (!running && !config.pregenEnabled) return;
 
         // Work happens on an interval, not every tick: chunk generation is asynchronous and
         // submitting on every tick would just pile up requests faster than they complete.
@@ -186,7 +189,7 @@ public final class PreGenerator {
         tickCounter = 0;
 
         if (!running) {
-            if (config.pregenAutoStart) maybeAutoStart();
+            if (config.pregenEnabled && config.pregenAutoStart) maybeAutoStart();
             if (!running) return;
         }
 

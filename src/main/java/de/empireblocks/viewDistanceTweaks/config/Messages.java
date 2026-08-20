@@ -108,7 +108,7 @@ public final class Messages {
         DEFAULTS.put("update.already-staged", "&a{version} is already waiting in the update folder. &7Restart to apply it.");
         DEFAULTS.put("update.download-failed", "&cDownload failed: &7{reason}");
         // --- pre-generation ---
-        DEFAULTS.put("pregen.disabled", "&7Pre-generation is off. Enable idle-pregeneration.enabled in config.yml.");
+        DEFAULTS.put("pregen.auto-disabled", "&7Note: automatic pre-generation is off, so this run will not restart by itself. &8(idle-pregeneration.enabled in config.yml)");
         DEFAULTS.put("pregen.usage-start", "&cUsage: &f/vdt pregen start <world> [radius] [--here]");
         DEFAULTS.put("pregen.start-failed", "&cCould not start: &7{reason}");
         DEFAULTS.put("pregen.started", "&aPre-generation started for &f{world}&a: radius {radius} chunks, {chunks} chunks total.");

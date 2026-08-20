@@ -496,11 +496,14 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
     private void handlePregen(CommandSender sender, String[] args) {
         PreGenerator pregen = engine.preGenerator();
 
-        if (!config.pregenEnabled) {
-            sender.sendMessage(messages.get("pregen.disabled"));
-            return;
-        }
         String sub = args.length > 1 ? args[1].toLowerCase() : "status";
+
+        // idle-pregeneration.enabled only controls whether runs start on their own. Refusing
+        // an explicit command because of it would mean the plugin second-guessing an operator
+        // who already said what they wanted; the hint is enough.
+        if (!config.pregenEnabled && sub.equals("start")) {
+            sender.sendMessage(messages.get("pregen.auto-disabled"));
+        }
 
         switch (sub) {
             case "start" -> {

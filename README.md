@@ -1,9 +1,21 @@
 <div align="center">
   <img src="icon.png" alt="ViewDistanceTweaks" width="128" height="128">
 
-  <a href="https://dc.gg/paperstream">
-    <img src="https://img.shields.io/badge/Discord-dc.gg%2Fpaperstream-5865F2?style=for-the-badge&logo=discord" alt="Discord" />
-  </a>
+  <p>
+    <a href="https://dc.gg/paperstream"><img alt="Discord" src="https://img.shields.io/badge/Discord-dc.gg%2Fpaperstream-5865F2?style=flat-square&logo=discord&logoColor=white"></a>
+    <a href="https://modrinth.com/plugin/viewdistancetweaks/versions"><img alt="Release" src="https://img.shields.io/modrinth/v/viewdistancetweaks?style=flat-square&label=release&color=00AF5C"></a>
+    <a href="https://modrinth.com/plugin/viewdistancetweaks"><img alt="Downloads" src="https://img.shields.io/modrinth/dt/viewdistancetweaks?style=flat-square&label=downloads&color=00AF5C"></a>
+    <a href="https://bstats.org/plugin/bukkit/ViewDistance-Tweaks/32343"><img alt="Servers" src="https://img.shields.io/badge/bStats-servers-1E90FF?style=flat-square"></a>
+    <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square">
+  </p>
+
+  <p>
+    <img alt="Built with Java 21" height="56" src="https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/built-with/java21_vector.svg">
+    <img alt="Available for Paper" height="56" src="https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/supported/paper_vector.svg">
+    <img alt="Available for Purpur" height="56" src="https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/supported/purpur_vector.svg">
+    <img alt="Available for Spigot" height="56" src="https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/supported/spigot_vector.svg">
+    <img alt="Available for Bukkit" height="56" src="https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/supported/bukkit_vector.svg">
+  </p>
 </div>
 
 [![bStats](https://bstats.org/signatures/bukkit/ViewDistance-Tweaks.svg)](https://bstats.org/plugin/bukkit/ViewDistance-Tweaks/32343)

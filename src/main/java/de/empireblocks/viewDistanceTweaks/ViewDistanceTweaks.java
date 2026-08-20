@@ -82,7 +82,9 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         // FEATURE: idle-pregeneration — pick up a run that a crash or a scheduled reboot
         // interrupted. Without this the progress file would sit on disk unread and the run
         // would silently restart from the beginning the next time the server emptied.
-        if (config.pregenEnabled && engine.preGenerator().loadState()) {
+        // Not gated on the config flag: a progress file only exists because a run was
+        // genuinely in progress, and a manually started one deserves to survive a restart.
+        if (engine.preGenerator().loadState()) {
             getLogger().info("Resumed interrupted pre-generation for "
                     + engine.preGenerator().world() + " at "
                     + engine.preGenerator().processedCount() + "/"

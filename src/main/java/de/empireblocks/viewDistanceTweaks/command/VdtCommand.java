@@ -99,7 +99,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                 if (!requirePermission(sender, "viewdistancetweaks.vdt.command.simulationdistance")) return true;
                 if (args.length < 2) { sender.sendMessage(messages.get("override.usage-sim")); return true; }
                 int dist = parseInt(args[1], -1);
-                if (dist < 2) { sender.sendMessage(messages.get("invalid-value", "min", 2)); return true; }
+                if (!validDistance(sender, args[1], dist)) return true;
                 String worldName = args.length > 2 && !args[2].startsWith("--") ? args[2] : null;
                 applyOverride(sender, worldName, dist, -1, parseDuration(args), messages.getRaw("override.label-sim"));
             }
@@ -107,7 +107,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                 if (!requirePermission(sender, "viewdistancetweaks.vdt.command.viewdistance")) return true;
                 if (args.length < 2) { sender.sendMessage(messages.get("override.usage-view")); return true; }
                 int dist = parseInt(args[1], -1);
-                if (dist < 2) { sender.sendMessage(messages.get("invalid-value", "min", 2)); return true; }
+                if (!validDistance(sender, args[1], dist)) return true;
                 String worldName = args.length > 2 && !args[2].startsWith("--") ? args[2] : null;
                 applyOverride(sender, worldName, -1, dist, parseDuration(args), messages.getRaw("override.label-view"));
             }
@@ -451,8 +451,31 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         return false;
     }
 
+    /**
+     * Checks a distance typed by an admin against the range Minecraft accepts.
+     *
+     * FIX: only the lower bound was checked, so /vdt viewdistance 53 reached
+     * World#setViewDistance and threw. Reports the value back because the old message
+     * ("Invalid value (minimum 2)") also answered an unparseable argument, which told
+     * someone who typed "53#" the opposite of what was wrong with it.
+     */
+    private boolean validDistance(CommandSender sender, String raw, int parsed) {
+        if (parsed >= DistanceEngine.MIN_DISTANCE && parsed <= DistanceEngine.MAX_DISTANCE) return true;
+        sender.sendMessage(messages.get("invalid-range",
+                "value", raw,
+                "min", DistanceEngine.MIN_DISTANCE,
+                "max", DistanceEngine.MAX_DISTANCE));
+        return false;
+    }
+
     private void applyOverride(CommandSender sender, String worldName,
                                int simDist, int viewDist, int durationMinutes, String label) {
+        // Nothing below may run with an out-of-range value: applyOverride() registers the
+        // override BEFORE applying it, so a value the Bukkit setter rejects does not just
+        // fail once — it stays in the map and checkWorld() throws on it again every cycle,
+        // stopping the engine until /vdt reload. The command therefore refuses outright
+        // rather than clamping, so the admin is told what happened instead of silently
+        // getting a different number than they typed.
         List<World> targets = new ArrayList<>();
         if (worldName != null) {
             World w = Bukkit.getWorld(worldName);

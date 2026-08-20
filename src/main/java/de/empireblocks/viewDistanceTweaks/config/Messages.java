@@ -32,6 +32,7 @@ public final class Messages {
         DEFAULTS.put("no-permission", "&cNo permission.");
         DEFAULTS.put("world-not-found", "&cWorld not found: {world}");
         DEFAULTS.put("invalid-value", "&cInvalid value (minimum {min}).");
+        DEFAULTS.put("invalid-range", "&cInvalid value: &f{value}&c. Must be between &f{min}&c and &f{max}&c.");
 
         // --- reload / enable / disable ---
         DEFAULTS.put("reloaded", "&aConfiguration reloaded.");

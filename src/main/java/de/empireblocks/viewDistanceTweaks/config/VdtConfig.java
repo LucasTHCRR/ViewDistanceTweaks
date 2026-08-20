@@ -312,8 +312,8 @@ public final class VdtConfig {
         // Startup grace
         startupGraceEnabled       = cfg.getBoolean("startup-grace.enabled", false);
         // FIX: grace sim must never exceed grace view (view >= sim invariant, same rule as everywhere else)
-        startupGraceSim           = Math.max(cfg.getInt("startup-grace.simulation-distance", 4), 2);
-        startupGraceView          = Math.max(cfg.getInt("startup-grace.view-distance", 6), startupGraceSim);
+        startupGraceSim           = clampDistance(cfg.getInt("startup-grace.simulation-distance", 4));
+        startupGraceView          = Math.max(clampDistance(cfg.getInt("startup-grace.view-distance", 6)), startupGraceSim);
         startupGraceDurationTicks = Math.max(cfg.getInt("startup-grace.duration-ticks", 6000), 20);
 
         // World settings
@@ -325,11 +325,15 @@ public final class VdtConfig {
                 if (sec == null) continue;
                 WorldSettings s = new WorldSettings();
                 s.excludeSimulation       = sec.getBoolean("simulation-distance.exclude", false);
-                s.minSimDistance          = Math.max(sec.getInt("simulation-distance.min-simulation-distance", 4), 2);
-                s.maxSimDistance          = Math.max(sec.getInt("simulation-distance.max-simulation-distance", 12), s.minSimDistance);
+                // FIX: only the lower bound was enforced, so a per-world max-view-distance
+                // above 32 was handed straight to World#setViewDistance, which throws — from
+                // inside the check cycle, where it stopped the engine rather than one world.
+                // A config typo must not be able to do that, so both ends are clamped here.
+                s.minSimDistance          = clampDistance(sec.getInt("simulation-distance.min-simulation-distance", 4));
+                s.maxSimDistance          = Math.max(clampDistance(sec.getInt("simulation-distance.max-simulation-distance", 12)), s.minSimDistance);
                 s.excludeView             = sec.getBoolean("view-distance.exclude", false);
-                s.minViewDistance         = Math.max(sec.getInt("view-distance.min-view-distance", 6), 2);
-                s.maxViewDistance         = Math.max(sec.getInt("view-distance.max-view-distance", 16), s.minViewDistance);
+                s.minViewDistance         = clampDistance(sec.getInt("view-distance.min-view-distance", 6));
+                s.maxViewDistance         = Math.max(clampDistance(sec.getInt("view-distance.max-view-distance", 16)), s.minViewDistance);
                 s.chunkWeight             = Math.max(sec.getDouble("chunk-weight", 1.0), 0.0);
                 s.neverReduceBelowPlayers = sec.getBoolean("never-reduce-below-players", false);
                 s.priorityWorld           = sec.getBoolean("priority-world", false);
@@ -435,6 +439,15 @@ public final class VdtConfig {
         }
     }
 
+    /**
+     * Holds a configured distance inside the [2, 32] range Minecraft accepts.
+     *
+     * This existed and was applied to the AFK values, the chunk-generation emergency
+     * distance and the profile caps — but not to the per-world minima and maxima or to
+     * startup grace, which are the values that end up in World#setViewDistance. A
+     * max-view-distance of 53 therefore reached the setter and threw from inside the check
+     * cycle, stopping the engine. Those call sites use it now too.
+     */
     private static int clampDistance(int value) {
         return Math.min(Math.max(value, 2), 32);
     }

@@ -35,10 +35,19 @@ import java.util.function.ToIntFunction;
 // interval in refreshGlobalSnapshot() and gets cached for whichever world checks next
 public final class DistanceEngine {
 
-    // Bounds Minecraft accepts for a per-player view/simulation distance. Anything
-    // outside this range makes the setter throw, which used to be swallowed silently.
-    private static final int MIN_PLAYER_DISTANCE = 2;
-    private static final int MAX_PLAYER_DISTANCE = 32;
+    // Bounds Minecraft accepts for a view/simulation distance. Anything outside this range
+    // makes the setter throw — for World#setViewDistance just as much as for the per-player
+    // one, which is what these constants used to be named after.
+    //
+    // FIX: only the per-player path respected them, because that is where the problem was
+    // first noticed (2.5, an out-of-range permission value). World#setViewDistance has the
+    // same [2, 32] range and nothing enforced it, so /vdt viewdistance 53 threw out of
+    // CraftWorld — and, worse, the override had already been stored, so checkWorld()
+    // re-applied it and threw again on every cycle, taking the rest of tick() with it.
+    // Enforced centrally in applyDistances() now, which every world-level change goes
+    // through, so no caller can put the engine in that state again.
+    public static final int MIN_DISTANCE = 2;
+    public static final int MAX_DISTANCE = 32;
 
     // How often the per-player override sweep re-evaluates permissions (in ticks).
     // Only needed to catch permissions granted/revoked mid-session — join, respawn,
@@ -956,17 +965,17 @@ public final class DistanceEngine {
             // the one command whose entire job is making active overrides visible.
             // Mirrors the same resolution order apply() uses.
             int resolved = enabled.getAsBoolean() ? resolve(player) : -1;
-            if (resolved < MIN_PLAYER_DISTANCE && config.afkThrottleEnabled && afkTracker.isAfk(player)) {
+            if (resolved < MIN_DISTANCE && config.afkThrottleEnabled && afkTracker.isAfk(player)) {
                 resolved = afkValue.getAsInt();
             }
-            return resolved >= MIN_PLAYER_DISTANCE ? resolved : null;
+            return resolved >= MIN_DISTANCE ? resolved : null;
         }
 
         /** True if this player's override comes from the AFK throttle, not a permission. */
         boolean isFromAfk(Player player) {
             if (apiUnavailable || !config.afkThrottleEnabled) return false;
             int fromPermission = enabled.getAsBoolean() ? resolve(player) : -1;
-            return fromPermission < MIN_PLAYER_DISTANCE && afkTracker.isAfk(player);
+            return fromPermission < MIN_DISTANCE && afkTracker.isAfk(player);
         }
 
         void applyAll() {
@@ -989,12 +998,12 @@ public final class DistanceEngine {
             // if an admin pinned a value for that player, silently overriding it while
             // they stand still would be the same class of surprise this plugin exists to
             // avoid. Throttle them by not granting the permission instead.
-            if (fixed < MIN_PLAYER_DISTANCE && config.afkThrottleEnabled && afkTracker.isAfk(player)) {
+            if (fixed < MIN_DISTANCE && config.afkThrottleEnabled && afkTracker.isAfk(player)) {
                 fixed = afkValue.getAsInt();
             }
 
             int desired;
-            if (fixed >= MIN_PLAYER_DISTANCE) {
+            if (fixed >= MIN_DISTANCE) {
                 desired = fixed;
             } else if (applied.containsKey(id)) {
                 // FIX: nothing ever released a player from their override. Losing the
@@ -1036,8 +1045,8 @@ public final class DistanceEngine {
                 int value = parseInt(perm.substring(prefix.length()), -1);
                 // FIX: clamp instead of letting an out-of-range permission (e.g. ".64")
                 // throw inside the setter and take the whole feature down via the catch.
-                if (value >= MIN_PLAYER_DISTANCE) {
-                    best = Math.max(best, Math.min(value, MAX_PLAYER_DISTANCE));
+                if (value >= MIN_DISTANCE) {
+                    best = Math.max(best, Math.min(value, MAX_DISTANCE));
                 }
             }
             return best;
@@ -1049,7 +1058,7 @@ public final class DistanceEngine {
          * is why `applied` is only written inside the task rather than by the caller.
          */
         private void setAndRecord(Player player, int value, UUID id) {
-            int clamped = Math.max(MIN_PLAYER_DISTANCE, Math.min(MAX_PLAYER_DISTANCE, value));
+            int clamped = Math.max(MIN_DISTANCE, Math.min(MAX_DISTANCE, value));
             scheduler.runForPlayerNow(player, () -> {
                 try {
                     setter.accept(player, clamped);
@@ -1234,6 +1243,27 @@ public final class DistanceEngine {
     }
 
     public void applyDistances(World world, int simDist, int viewDist, boolean log, String reason) {
+        // Last line of defence before the Bukkit setters, which throw outside [2, 32].
+        // A throw here does not just fail one change: applyDistances() is called from
+        // checkWorld(), which is called from tick(), so it aborts every step queued behind
+        // it — override expiry, per-player overrides and all remaining world checks — for
+        // as long as the offending value is in play. Callers validate and report properly;
+        // this clamp exists so that a caller which forgets cannot stop the engine.
+        int safeSim  = Math.max(MIN_DISTANCE, Math.min(MAX_DISTANCE, simDist));
+        int safeView = Math.max(MIN_DISTANCE, Math.min(MAX_DISTANCE, viewDist));
+        if (safeSim != simDist || safeView != viewDist) {
+            // Guarded: a net that catches a bad value must not itself throw on the way to
+            // reporting it. plugin is null in the headless tests by design.
+            if (plugin != null) {
+                plugin.getLogger().warning("Distance out of range for " + world.getName()
+                        + " (sim=" + simDist + ", view=" + viewDist + ", allowed " + MIN_DISTANCE
+                        + "-" + MAX_DISTANCE + ") — clamped to sim=" + safeSim + ", view=" + safeView
+                        + ". Reason: " + reason);
+            }
+            simDist  = safeSim;
+            viewDist = safeView;
+        }
+
         int     oldSim  = world.getSimulationDistance();
         int     oldView = world.getViewDistance();
         boolean changed = false;

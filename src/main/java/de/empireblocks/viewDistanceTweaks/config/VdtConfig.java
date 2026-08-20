@@ -23,6 +23,28 @@ public final class VdtConfig {
     public String  announceFormat;
     public boolean updateCheckerEnabled;
 
+    // Idle pre-generation: builds terrain ahead of time so players never wait for it
+    public boolean pregenEnabled;
+    public boolean pregenAutoStart;
+    public String  pregenAutoWorld;
+    public int     pregenAutoRadius;
+    public int     pregenMaxRadius;
+    public int     pregenChunksPerBatch;
+    public int     pregenTickInterval;
+    public double  pregenPauseAboveMspt;
+    public double  pregenMinFreeMemoryPercent;
+    public boolean pregenPauseWithPlayers;
+
+    // Predictive pre-loading: loads chunks along a fast-moving player's path
+    public boolean preloadEnabled;
+    public int     preloadTickInterval;
+    public double  preloadMinSpeed;
+    public int     preloadLookaheadChunks;
+    public int     preloadMaxChunksPerCycle;
+    public double  preloadPauseAboveMspt;
+    public boolean preloadBlendLookDirection;
+    public boolean preloadAllowGeneration;
+
     // Auto-update: downloads a newer release into Bukkit's update folder, applied on restart
     public boolean      autoUpdateEnabled;
     public boolean      autoUpdateRequireMatchingGameVersion;
@@ -139,6 +161,26 @@ public final class VdtConfig {
         // Off by default: installing a new version unattended is a decision an admin should
         // make deliberately, not inherit from a default.
         autoUpdateEnabled = cfg.getBoolean("auto-update.enabled", false);
+
+        pregenEnabled              = cfg.getBoolean("idle-pregeneration.enabled", false);
+        pregenAutoStart            = cfg.getBoolean("idle-pregeneration.start-when-empty", true);
+        pregenAutoWorld            = cfg.getString("idle-pregeneration.world", "");
+        pregenAutoRadius           = Math.max(cfg.getInt("idle-pregeneration.radius", 250), 1);
+        pregenMaxRadius            = Math.max(cfg.getInt("idle-pregeneration.max-radius", 5000), 1);
+        pregenChunksPerBatch       = Math.max(cfg.getInt("idle-pregeneration.chunks-per-batch", 4), 1);
+        pregenTickInterval         = Math.max(cfg.getInt("idle-pregeneration.tick-interval", 5), 1);
+        pregenPauseAboveMspt       = cfg.getDouble("idle-pregeneration.pause-above-mspt", 35.0);
+        pregenMinFreeMemoryPercent = cfg.getDouble("idle-pregeneration.min-free-memory-percent", 30.0);
+        pregenPauseWithPlayers     = cfg.getBoolean("idle-pregeneration.pause-when-players-online", true);
+
+        preloadEnabled            = cfg.getBoolean("predictive-preloading.enabled", false);
+        preloadTickInterval       = Math.max(cfg.getInt("predictive-preloading.tick-interval", 10), 1);
+        preloadMinSpeed           = cfg.getDouble("predictive-preloading.min-speed-blocks-per-tick", 0.8);
+        preloadLookaheadChunks    = Math.max(cfg.getInt("predictive-preloading.lookahead-chunks", 4), 1);
+        preloadMaxChunksPerCycle  = Math.max(cfg.getInt("predictive-preloading.max-chunks-per-cycle", 8), 1);
+        preloadPauseAboveMspt     = cfg.getDouble("predictive-preloading.pause-above-mspt", 40.0);
+        preloadBlendLookDirection = cfg.getBoolean("predictive-preloading.blend-look-direction", false);
+        preloadAllowGeneration    = cfg.getBoolean("predictive-preloading.allow-generation", false);
         autoUpdateRequireMatchingGameVersion =
                 cfg.getBoolean("auto-update.require-matching-game-version", true);
         // Lower-cased once here so the hot path can compare against Modrinth's value directly.
@@ -303,6 +345,7 @@ public final class VdtConfig {
             worldSettingsMap.put("default", new WorldSettings());
         }
 
+        checkVersion(cfg, logger);
         validate(logger);
         // After validate(), so the snapshot holds the clamped values a profile should
         // fall back to — not whatever unchecked number happened to be in the file.
@@ -311,6 +354,50 @@ public final class VdtConfig {
 
     // Catches config mistakes that aren't simply clamped to a safe value elsewhere,
     // so admins get a clear warning instead of silently-wrong behavior.
+    /**
+     * The config version this build ships. Bumped whenever a release adds keys an older
+     * file will not have.
+     */
+    public static final int CURRENT_CONFIG_VERSION = 2;
+
+    /**
+     * Warns when config.yml predates this build.
+     *
+     * FIX: "version: 1" sat at the top of config.yml from the very first release and was
+     * never read by anything. Bukkit's saveDefaultConfig() only writes the file when it is
+     * missing, so upgrading left every new key absent — the features behind them silently
+     * ran on their code defaults and the admin had no way to find out. Listing the missing
+     * blocks by name is the whole point: "your config is old" is not actionable, "these six
+     * features are configured nowhere" is.
+     */
+    private void checkVersion(FileConfiguration cfg, Logger logger) {
+        int fileVersion = cfg.getInt("version", 1);
+        if (fileVersion >= CURRENT_CONFIG_VERSION) return;
+
+        // Only report top-level blocks a user would recognise from the documentation.
+        String[] known = {
+            "update-notify", "auto-update", "idle-pregeneration", "predictive-preloading",
+            "afk-player-throttling", "chunk-generation-safeguard", "density-based-scaling",
+            "emergency-relief", "memory-safeguard", "profiles", "startup-grace",
+            "per-player-fixed-view-distance", "per-player-fixed-simulation-distance",
+        };
+        List<String> missing = new java.util.ArrayList<>();
+        for (String key : known) {
+            if (!cfg.contains(key)) missing.add(key);
+        }
+
+        logger.warning("config.yml is version " + fileVersion + ", this build ships version "
+                + CURRENT_CONFIG_VERSION + ".");
+        if (missing.isEmpty()) {
+            logger.warning("All known settings are present — only the version number is behind.");
+        } else {
+            logger.warning("These settings are missing and are running on built-in defaults: "
+                    + String.join(", ", missing));
+            logger.warning("Rename config.yml and restart to generate a complete one, or copy the "
+                    + "missing blocks from the documentation.");
+        }
+    }
+
     private void validate(Logger logger) {
         if (!adjustmentMode.equals("proactive") && !adjustmentMode.equals("reactive") && !adjustmentMode.equals("mixed")) {
             logger.warning("Unknown adjustment-mode '" + adjustmentMode + "' — falling back to 'mixed'. Valid values: proactive, reactive, mixed.");

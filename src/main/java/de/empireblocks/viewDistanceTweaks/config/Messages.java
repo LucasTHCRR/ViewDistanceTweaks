@@ -107,6 +107,25 @@ public final class Messages {
         DEFAULTS.put("update.staged", "&aDownloaded {version}. &7It will be installed on the next server restart.");
         DEFAULTS.put("update.already-staged", "&a{version} is already waiting in the update folder. &7Restart to apply it.");
         DEFAULTS.put("update.download-failed", "&cDownload failed: &7{reason}");
+        // --- pre-generation ---
+        DEFAULTS.put("pregen.disabled", "&7Pre-generation is off. Enable idle-pregeneration.enabled in config.yml.");
+        DEFAULTS.put("pregen.usage-start", "&cUsage: &f/vdt pregen start <world> [radius] [--here]");
+        DEFAULTS.put("pregen.start-failed", "&cCould not start: &7{reason}");
+        DEFAULTS.put("pregen.started", "&aPre-generation started for &f{world}&a: radius {radius} chunks, {chunks} chunks total.");
+        DEFAULTS.put("pregen.not-running", "&7No pre-generation run is active.");
+        DEFAULTS.put("pregen.paused", "&ePre-generation paused. &7Progress is kept.");
+        DEFAULTS.put("pregen.resumed", "&aPre-generation resumed.");
+        DEFAULTS.put("pregen.stopped", "&ePre-generation stopped. &7Progress kept — use &f/vdt pregen resume&7 to continue.");
+        DEFAULTS.put("pregen.cancel-confirm", "&cThis discards {processed}/{total} chunks of progress. &7Run &f/vdt pregen cancel --confirm&7 if you are sure.");
+        DEFAULTS.put("pregen.cancelled", "&cPre-generation cancelled and progress deleted.");
+        DEFAULTS.put("pregen.status-header", "&6=== Pre-generation ===");
+        DEFAULTS.put("pregen.status-world", "&7World: &f{world} &7| Radius: &f{radius} &7chunks around &f{centerX},{centerZ}");
+        DEFAULTS.put("pregen.status-progress", "&7Progress: &f{processed}&7/&f{total} &7(&a{percent}%&7) &8| generated {generated}, already existed {existing}");
+        DEFAULTS.put("pregen.status-rate", "&7Rate: &f{rate} &7chunks/s &7| ETA: &f{eta}");
+        DEFAULTS.put("pregen.status-paused", "&e⏸ Paused: &7{reason}");
+        DEFAULTS.put("pregen.eta-unknown", "unknown");
+        DEFAULTS.put("help.pregen", "&e/vdt pregen <start|pause|resume|stop|cancel|status>  &7- Pre-generate terrain");
+
         DEFAULTS.put("update.auto-disabled", "&7Auto-update is off. Enable auto-update.enabled in config.yml, or run &f/vdt update download&7.");
 
         // --- presets ---

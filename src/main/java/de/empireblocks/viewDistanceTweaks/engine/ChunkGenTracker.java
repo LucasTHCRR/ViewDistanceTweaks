@@ -47,6 +47,14 @@ public final class ChunkGenTracker implements Listener {
     // as the generation rate itself.
     private final Set<Long> countedThisWindow = ConcurrentHashMap.newKeySet();
 
+    // Chunks the pre-generator asked for. Without this the plugin fights itself: pre-gen
+    // creates terrain, this tracker sees the generation, and the engine then locks
+    // distance increases and clamps view distance to chunkGenEmergencyViewDistance —
+    // so starting a manual /vdt pregen with players online would drop everyone's view
+    // distance. Only the chunks pre-gen requested are excluded; genuine player-driven
+    // generation in the same world still counts.
+    private final Set<Long> preGenClaimed = ConcurrentHashMap.newKeySet();
+
     private int ticksInWindow = 0;
 
     public ChunkGenTracker(VdtConfig config) {
@@ -70,8 +78,12 @@ public final class ChunkGenTracker implements Listener {
 
     /** Counts a chunk once per window, whichever of the two events reaches us first. */
     private void count(Chunk chunk) {
-        if (!countedThisWindow.add(key(chunk))) return;
-        currentWindow.computeIfAbsent(chunk.getWorld().getName(), k -> new AtomicInteger()).incrementAndGet();
+        long k = key(chunk);
+        // Pre-gen's own terrain is not a symptom of player load, so it must not trip the
+        // safeguard that exists to react to players outrunning the generator.
+        if (preGenClaimed.remove(k)) return;
+        if (!countedThisWindow.add(k)) return;
+        currentWindow.computeIfAbsent(chunk.getWorld().getName(), w -> new AtomicInteger()).incrementAndGet();
     }
 
     /**
@@ -80,8 +92,12 @@ public final class ChunkGenTracker implements Listener {
      * ever drop a single count from a one-second sample.
      */
     private static long key(Chunk chunk) {
-        long coords = ((long) chunk.getX() << 32) ^ (chunk.getZ() & 0xffffffffL);
-        return coords * 31 + chunk.getWorld().getName().hashCode();
+        return key(chunk.getWorld().getName(), chunk.getX(), chunk.getZ());
+    }
+
+    private static long key(String worldName, int chunkX, int chunkZ) {
+        long coords = ((long) chunkX << 32) ^ (chunkZ & 0xffffffffL);
+        return coords * 31 + worldName.hashCode();
     }
 
     /**
@@ -109,10 +125,25 @@ public final class ChunkGenTracker implements Listener {
                 && getRate(worldName) >= config.chunkGenPerSecondThreshold;
     }
 
+    /**
+     * Marks a chunk as pre-generator work, so the next generation event for it is not
+     * counted as player-driven load. Claims are consumed on first use; {@link #clearPreGenClaims()}
+     * drops any that never generated (cancelled run, chunk already existed on disk).
+     */
+    public void claimForPreGen(String worldName, int chunkX, int chunkZ) {
+        preGenClaimed.add(key(worldName, chunkX, chunkZ));
+    }
+
+    /** Drops all outstanding pre-gen claims — called when a run stops, pauses or is cancelled. */
+    public void clearPreGenClaims() {
+        preGenClaimed.clear();
+    }
+
     public void reset() {
         currentWindow.clear();
         lastRate.clear();
         countedThisWindow.clear();
+        preGenClaimed.clear();
         ticksInWindow = 0;
     }
 }

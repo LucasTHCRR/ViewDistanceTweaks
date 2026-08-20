@@ -1,5 +1,5 @@
 name: ViewDistanceTweaks
-version: '2.8.3-RELEASE'
+version: '2.9.0-BETA'
 main: de.empireblocks.viewDistanceTweaks.ViewDistanceTweaks
 api-version: '1.21'
 description: Dynamic view & simulation distance adjustment per world — automatic, MSPT-aware.
@@ -15,7 +15,7 @@ folia-supported: true
 commands:
   vdt:
     description: ViewDistanceTweaks main command
-    usage: /vdt <reload|profile|status|history|simulate|simulationdistance|viewdistance|enable|disable|mspt|preset|update>
+    usage: /vdt <reload|profile|status|history|simulate|simulationdistance|viewdistance|enable|disable|mspt|preset|pregen|update>
     permission: viewdistancetweaks.command.vdt
 
 permissions:
@@ -49,6 +49,10 @@ permissions:
 
   viewdistancetweaks.vdt.command.profile:
     description: /vdt profile (temporary overlay, nothing written to disk)
+    default: op
+
+  viewdistancetweaks.vdt.command.pregen:
+    description: /vdt pregen (start, pause and cancel terrain pre-generation)
     default: op
 
   viewdistancetweaks.notify:

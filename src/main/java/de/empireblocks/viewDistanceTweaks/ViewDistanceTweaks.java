@@ -79,6 +79,16 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         // Resolved after every plugin is up, so an EssentialsX AFK hook can be found.
         engine.afkTracker().hookEssentials();
 
+        // FEATURE: idle-pregeneration — pick up a run that a crash or a scheduled reboot
+        // interrupted. Without this the progress file would sit on disk unread and the run
+        // would silently restart from the beginning the next time the server emptied.
+        if (config.pregenEnabled && engine.preGenerator().loadState()) {
+            getLogger().info("Resumed interrupted pre-generation for "
+                    + engine.preGenerator().world() + " at "
+                    + engine.preGenerator().processedCount() + "/"
+                    + engine.preGenerator().totalChunks() + " chunks.");
+        }
+
         // PlaceholderAPI
         if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
             new VdtPlaceholderExpansion(this, config, msptTracker, engine).register();
@@ -114,7 +124,11 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         if (scheduler != null) scheduler.cancelAll();
         // Never leave a world with its weather cleared and clock frozen because the
         // plugin happened to be unloaded while emergency relief was engaged.
-        if (engine != null) engine.emergencyRelief().restoreAll();
+        if (engine != null) {
+            engine.emergencyRelief().restoreAll();
+            // Flush pre-generation progress, so a planned restart costs nothing.
+            engine.preGenerator().shutdown();
+        }
         getLogger().info("ViewDistanceTweaks disabled.");
     }
 

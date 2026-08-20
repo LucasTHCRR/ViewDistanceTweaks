@@ -92,6 +92,38 @@ Two different things with annoyingly similar names.
 
 ---
 
+## 🌍 Pre-generating terrain
+
+Generating a chunk is the most expensive thing a server does, and the one everything else here can only react to. Building the terrain in advance removes the cause: what already exists is read from disk, which is cheap, and the chunk-generation safeguard never has to trip.
+
+Switch on `idle-pregeneration` and it runs whenever the last player logs off, pausing the moment somebody joins. Or drive it by hand:
+
+```
+/vdt pregen start world 500        centred on the world spawn
+/vdt pregen start world 500 --here centred on where you are standing
+/vdt pregen status                 progress, rate and ETA
+/vdt pregen stop                   pause for good, progress kept
+/vdt pregen cancel --confirm       throw the progress away
+```
+
+Three things keep it from becoming the problem it solves. It throttles against the same rolling MSPT average the distance engine uses, so the two never disagree about whether the server is busy. It **stops** rather than slows when free heap runs low, because a slower path to an OutOfMemoryError is still an OutOfMemoryError. And it writes progress to disk, so a crash or a nightly reboot resumes exactly where it left off instead of quietly losing hours of work.
+
+It also excludes its own chunks from the chunk-generation safeguard. Without that, starting a run would make the plugin think players were outrunning the generator and clamp everyone's view distance — the plugin fighting itself.
+
+---
+
+## 🧭 Predictive pre-loading
+
+Loads chunks along the path of a fast-moving player, so arriving somewhere does not stall the tick.
+
+Worth being precise about what this is: it makes chunks ready **server-side**. It does not let anyone see further, because the client still receives only what its own view distance covers. What you notice is the absence of a hitch, not a wider horizon.
+
+Prediction follows the movement vector rather than where the player is looking. During elytra flight the view swings around constantly while the flight path stays straight, and it is the path that decides which chunks the server will need. Look direction can be blended in at half weight for players about to turn, but it is off by default.
+
+Generation is off by default too, and should stay that way. With it on this stops being a loader and becomes a second, uncontrolled terrain generator driven by whoever is flying fastest — the exact load spike the rest of the plugin exists to contain. Unexplored terrain is what pre-generation is for.
+
+---
+
 ## ⚙️ Configuration
 
 <details>
@@ -104,13 +136,154 @@ Two different things with annoyingly similar names.
 # ============================================================
 
 # Plugin version – DO NOT CHANGE
-version: 1
+version: 2
 
 # Master switch. The plugin manages sim/view distance out of the box with the
 # defaults below; set this to false if you want to configure everything first
 # (or use /vdt disable in-game).
 enabled: true
 
+# ============================================================
+#   UPDATES
+# ============================================================
+# Tell you when a newer release exists? One async request on startup, it never
+# blocks the server, and nothing is downloaded. Turn it off if the machine has
+# no outbound internet access. /vdt update always checks on demand regardless.
+# (This was called update-checker before 2.8.3; the old name still works.)
+update-notify: true
+
+# Installs new releases on its own. OFF by default — you decide each update.
+# Set enabled to true if you would rather not think about it again.
+#
+# This only ever touches ViewDistanceTweaks. No other plugin is looked at, let
+# alone replaced: the only file it can write is named after this plugin's own
+# jar.
+#
+# The running jar is never modified. The download goes into Bukkit's update
+# folder (plugins/update/ by default, see update-folder in bukkit.yml) and the
+# server installs it on the next START. So: downloaded now, active after your
+# next restart. No plugin can safely swap its own jar underneath a running
+# server, and this one does not pretend otherwise.
+#
+# Before anything is written, the download is verified against the SHA-512 hash
+# Modrinth publishes for that file. On a mismatch it is discarded, not installed.
+#
+# Needs update-notify above to stay true, since this acts on its result.
+# You can always fetch an update on demand with /vdt update download, whatever
+# this is set to.
+auto-update:
+  enabled: false
+
+  # Only accept releases that list the Minecraft version this server runs.
+  # Leaving this true is strongly recommended. false lets the plugin install a
+  # build that was never tested against your server version.
+  require-matching-game-version: true
+
+  # Which Modrinth release channels may be installed: release, beta, alpha.
+  # Add "beta" if you want fixes early and accept the risk that comes with it.
+  accepted-release-types:
+    - release
+
+# ============================================================
+#   IDLE PRE-GENERATION (optional, off by default)
+# ============================================================
+# Builds terrain ahead of time, so players never wait for it. Generating a chunk
+# is the most expensive thing a server does and the one this plugin can otherwise
+# only react to. Terrain that already exists is read from disk instead, which is
+# cheap — and the chunk-generation safeguard never has to trip at all.
+#
+# Three rules keep it from becoming the problem it is meant to solve:
+#   * It throttles against the same rolling MSPT average the distance engine uses,
+#     not an instant reading, so the two never disagree about whether the server
+#     is busy.
+#   * It STOPS on low memory rather than slowing down. A slower path to an
+#     OutOfMemoryError is still an OutOfMemoryError.
+#   * It writes progress to disk, so a crash or a nightly reboot resumes exactly
+#     where it left off instead of silently losing hours of work.
+#
+# It also excludes its own chunks from the chunk-generation safeguard. Without
+# that, starting a run would make the plugin think players were outrunning the
+# generator and clamp everyone's view distance.
+idle-pregeneration:
+  enabled: false
+
+  # Start automatically once the last player logs off. Set "world" to the world
+  # you want built out; leave it empty and nothing starts on its own, but
+  # /vdt pregen still works.
+  start-when-empty: true
+  world: ""
+  # Radius around the world spawn, in chunks. 250 chunks is a 4000-block radius.
+  radius: 250
+
+  # Refuses any /vdt pregen start above this, so a mistyped radius cannot queue
+  # a run that would take weeks.
+  max-radius: 5000
+
+  # How many chunk requests may be in flight at once, and how many ticks to wait
+  # between batches. Higher = faster and heavier. The defaults are deliberately
+  # gentle; raise them on a machine with headroom.
+  chunks-per-batch: 4
+  tick-interval: 5
+
+  # Pause while the server is above this MSPT. Well below decrease-mspt-threshold
+  # on purpose: pre-generation is optional work and should yield long before the
+  # distance engine has to start defending TPS.
+  pause-above-mspt: 35.0
+
+  # Stop entirely while free heap is under this percentage. Higher than
+  # memory-safeguard's own floor because mass generation allocates far faster
+  # than a distance increase does.
+  min-free-memory-percent: 30.0
+
+  # Pause a running job as soon as anyone logs in, and continue when the server
+  # empties again. Applies to manually started runs too.
+  pause-when-players-online: true
+
+# ============================================================
+#   PREDICTIVE PRE-LOADING (optional, off by default)
+# ============================================================
+# Loads chunks along the path of a fast-moving player, so arriving somewhere does
+# not stall the tick.
+#
+# To be clear about what this is: it makes chunks ready SERVER-side. It does not
+# let anyone see further — the client still receives only what its own view
+# distance covers. The visible result is the absence of a hitch, not a wider
+# horizon.
+#
+# Prediction follows the movement vector, not the look direction. During elytra
+# flight the view swings around constantly while the flight path stays straight,
+# and it is the path that decides which chunks the server will need.
+predictive-preloading:
+  enabled: false
+
+  # Ticks between passes, and the speed a player must sustain to qualify.
+  # 0.8 blocks per tick is roughly sprint speed; elytra flight is far above it.
+  tick-interval: 10
+  min-speed-blocks-per-tick: 0.8
+
+  # How far along the path to look, and the cap on chunk requests per pass across
+  # all players together.
+  lookahead-chunks: 4
+  max-chunks-per-cycle: 8
+
+  # Skip a pass while the server is above this MSPT. Pre-loading is a comfort
+  # feature and must be the first thing to go under pressure.
+  pause-above-mspt: 40.0
+
+  # Mix the look direction into the prediction at half weight. Helps when players
+  # are about to turn, adds noise during sustained travel. Off by default.
+  blend-look-direction: false
+
+  # Allow pre-loading to GENERATE terrain that does not exist yet.
+  # Leave this false. With it on, this stops being a loader and becomes a second,
+  # uncontrolled generator driven by whoever is flying fastest — the exact load
+  # spike the rest of the plugin exists to contain. Use idle-pregeneration for
+  # unexplored terrain instead.
+  allow-generation: false
+
+# ============================================================
+#   ADJUSTMENT
+# ============================================================
 # Adjustment mode:
 #   proactive – Adjusts distances before performance suffers
 #               (based on chunk count targets)
@@ -149,11 +322,6 @@ announce-changes-in-chat: false
 #   {newView} – new view distance
 # Colours with & are supported.
 announce-format: "&7[VDT] &f{world}: Sim &e{oldSim}&7→&a{newSim} &f| View &e{oldView}&7→&a{newView}"
-
-# Check Modrinth for a newer release on startup? The check is a single async
-# request and never blocks the server. Turn it off if the machine has no
-# outbound internet access. /vdt update always checks on demand regardless.
-update-checker: true
 
 # ============================================================
 #   PROACTIVE MODE
@@ -591,6 +759,7 @@ Distances are counted in **chunks** and timings in **ticks**, so `ticks-per-chec
 | `/vdt simulationdistance <n> [world] [--duration <min>]` | Same, for simulation distance |
 | `/vdt profile [name]` | Switch tuning overlay, or show which one is active |
 | `/vdt preset <name>` | Write one of the bundled presets into config.yml |
+| `/vdt pregen <start\|pause\|resume\|stop\|cancel\|status>` | Pre-generate terrain. `start <world> [radius] [--here]`; `stop` keeps progress, `cancel --confirm` discards it |
 | `/vdt enable` / `/vdt disable` | Master switch without editing the config file |
 | `/vdt reload` | Re-read config.yml and messages.yml, drop manual overrides |
 | `/vdt update` | Ask Modrinth whether there is a newer version |
@@ -606,7 +775,9 @@ Everything below defaults to OP, except the two numeric families which are never
 | `viewdistancetweaks.vdt.command.simulate` | `/vdt simulate` |
 | `viewdistancetweaks.vdt.command.viewdistance` | `/vdt viewdistance` |
 | `viewdistancetweaks.vdt.command.simulationdistance` | `/vdt simulationdistance` |
-| `viewdistancetweaks.vdt.command.preset` | `/vdt preset` and `/vdt profile` |
+| `viewdistancetweaks.vdt.command.preset` | `/vdt preset` |
+| `viewdistancetweaks.vdt.command.profile` | `/vdt profile` |
+| `viewdistancetweaks.vdt.command.pregen` | `/vdt pregen` |
 | `viewdistancetweaks.vdt.command.reload` | `/vdt reload`, `enable`, `disable`, `update` |
 | `viewdistancetweaks.notify` | Receives the in-chat announcement when a distance changes |
 | `viewdistancetweaks.fixed.<n>` | Fixed view distance for that player |

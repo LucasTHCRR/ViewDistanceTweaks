@@ -15,3 +15,6 @@ buildNumber.properties
 .classpath
 .vscode/
 .DS_Store
+
+# graphify knowledge-graph output (regenerated on demand)
+graphify-out/

@@ -8,6 +8,7 @@ import de.empireblocks.viewDistanceTweaks.config.WorldSettings;
 import de.empireblocks.viewDistanceTweaks.engine.DistanceEngine;
 import de.empireblocks.viewDistanceTweaks.engine.MsptTracker;
 import de.empireblocks.viewDistanceTweaks.engine.PlanEntry;
+import de.empireblocks.viewDistanceTweaks.engine.PreGenerator;
 import de.empireblocks.viewDistanceTweaks.integration.AutoUpdater;
 import de.empireblocks.viewDistanceTweaks.integration.UpdateChecker;
 import static de.empireblocks.viewDistanceTweaks.util.TextUtil.parseInt;
@@ -17,6 +18,7 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
+import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -183,6 +185,10 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                 if (config.pluginEnabled) engine.armSchedule();
                 sender.sendMessage(messages.get("preset.applied",
                         "preset", args[1].toLowerCase(), "count", preset.size()));
+            }
+            case "pregen" -> {
+                if (!requirePermission(sender, "viewdistancetweaks.vdt.command.pregen")) return true;
+                handlePregen(sender, args);
             }
             default -> sendHelp(sender);
         }
@@ -485,6 +491,116 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                 : messages.get("override.applied-permanent", "label", label));
     }
 
+    // FEATURE: /vdt pregen — manual control over the same engine the automatic
+    // zero-player trigger drives, deliberately not a second implementation.
+    private void handlePregen(CommandSender sender, String[] args) {
+        PreGenerator pregen = engine.preGenerator();
+
+        if (!config.pregenEnabled) {
+            sender.sendMessage(messages.get("pregen.disabled"));
+            return;
+        }
+        String sub = args.length > 1 ? args[1].toLowerCase() : "status";
+
+        switch (sub) {
+            case "start" -> {
+                if (args.length < 3) { sender.sendMessage(messages.get("pregen.usage-start")); return; }
+                World world = Bukkit.getWorld(args[2]);
+                if (world == null) {
+                    sender.sendMessage(messages.get("world-not-found", "world", args[2]));
+                    return;
+                }
+                int radius = args.length > 3 ? parseInt(args[3], -1) : config.pregenAutoRadius;
+                if (radius < 1) { sender.sendMessage(messages.get("pregen.usage-start")); return; }
+
+                // Centre on the world spawn unless the sender asks for their own position.
+                // Made explicit rather than inferred from context: a command whose centre
+                // silently depends on who typed it is the kind of thing that quietly
+                // generates the wrong 4000 blocks.
+                int cx, cz;
+                if (hasFlag(args, "--here") && sender instanceof Player player) {
+                    cx = player.getLocation().getBlockX() >> 4;
+                    cz = player.getLocation().getBlockZ() >> 4;
+                } else {
+                    cx = world.getSpawnLocation().getBlockX() >> 4;
+                    cz = world.getSpawnLocation().getBlockZ() >> 4;
+                }
+
+                String error = pregen.start(world, cx, cz, radius);
+                if (error != null) {
+                    sender.sendMessage(messages.get("pregen.start-failed", "reason", error));
+                    return;
+                }
+                sender.sendMessage(messages.get("pregen.started",
+                        "world", world.getName(), "radius", radius, "chunks", pregen.totalChunks()));
+            }
+            case "pause" -> {
+                if (!pregen.isRunning()) { sender.sendMessage(messages.get("pregen.not-running")); return; }
+                pregen.pause();
+                sender.sendMessage(messages.get("pregen.paused"));
+            }
+            case "resume" -> {
+                if (!pregen.isRunning()) { sender.sendMessage(messages.get("pregen.not-running")); return; }
+                pregen.resume();
+                sender.sendMessage(messages.get("pregen.resumed"));
+            }
+            case "stop" -> {
+                if (!pregen.isRunning()) { sender.sendMessage(messages.get("pregen.not-running")); return; }
+                pregen.stop();
+                sender.sendMessage(messages.get("pregen.stopped"));
+            }
+            case "cancel" -> {
+                if (!pregen.isRunning()) { sender.sendMessage(messages.get("pregen.not-running")); return; }
+                // FIX vs. the original design: deleting hours of progress on a single
+                // mistyped word is not a thing a command should do quietly. "stop" keeps
+                // the progress, "cancel" throws it away and therefore asks first.
+                if (!hasFlag(args, "--confirm")) {
+                    sender.sendMessage(messages.get("pregen.cancel-confirm",
+                            "processed", pregen.processedCount(), "total", pregen.totalChunks()));
+                    return;
+                }
+                pregen.cancel();
+                sender.sendMessage(messages.get("pregen.cancelled"));
+            }
+            default -> sendPregenStatus(sender, pregen);
+        }
+    }
+
+    private void sendPregenStatus(CommandSender sender, PreGenerator pregen) {
+        sender.sendMessage(messages.get("pregen.status-header"));
+        if (!pregen.isRunning()) {
+            sender.sendMessage(messages.get("pregen.not-running"));
+            return;
+        }
+        sender.sendMessage(messages.get("pregen.status-world",
+                "world", pregen.world(), "radius", pregen.radius(),
+                "centerX", pregen.centerChunkX(), "centerZ", pregen.centerChunkZ()));
+        sender.sendMessage(messages.get("pregen.status-progress",
+                "processed", pregen.processedCount(), "total", pregen.totalChunks(),
+                "percent", String.format(java.util.Locale.ROOT, "%.1f", pregen.percentComplete()),
+                "generated", pregen.generatedCount(), "existing", pregen.alreadyPresentCount()));
+
+        double rate = pregen.chunksPerSecond();
+        long eta = pregen.etaSeconds();
+        sender.sendMessage(messages.get("pregen.status-rate",
+                "rate", String.format(java.util.Locale.ROOT, "%.1f", rate),
+                "eta", eta < 0 ? messages.getRaw("pregen.eta-unknown") : formatDuration(eta)));
+
+        if (pregen.isPaused()) {
+            sender.sendMessage(messages.get("pregen.status-paused", "reason", pregen.pauseReason()));
+        }
+    }
+
+    /** "2h 14m" / "3m 20s" / "45s" — for the pre-generation ETA. */
+    private String formatDuration(long seconds) {
+        if (seconds < 60) return seconds + "s";
+        long minutes = seconds / 60;
+        if (minutes < 60) return minutes + "m " + (seconds % 60) + "s";
+        long hours = minutes / 60;
+        if (hours < 24) return hours + "h " + (minutes % 60) + "m";
+        return (hours / 24) + "d " + (hours % 24) + "h";
+    }
+
     private void sendHelp(CommandSender s) {
         s.sendMessage(messages.get("help.header"));
         s.sendMessage(messages.get("help.reload"));
@@ -497,6 +613,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         s.sendMessage(messages.get("help.mspt"));
         s.sendMessage(messages.get("help.preset", "presets", String.join("|", ConfigPresets.PRESETS.keySet())));
         s.sendMessage(messages.get("help.profile"));
+        s.sendMessage(messages.get("help.pregen"));
         s.sendMessage(messages.get("help.update"));
     }
 
@@ -521,7 +638,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1)
-            return filterStart(args[0], "reload","status","history","simulate","simulationdistance","viewdistance","enable","disable","mspt","preset","profile","update");
+            return filterStart(args[0], "reload","status","history","simulate","simulationdistance","viewdistance","enable","disable","mspt","preset","profile","pregen","update");
         if (args.length == 2 && args[0].equalsIgnoreCase("profile")) {
             List<String> names = new ArrayList<>();
             names.add("normal");
@@ -542,6 +659,19 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
             return filterStart(args[1], "--weight", "--fixed");
         if (args.length == 2 && args[0].equalsIgnoreCase("update"))
             return filterStart(args[1], "download");
+        if (args.length == 2 && args[0].equalsIgnoreCase("pregen"))
+            return filterStart(args[1], "start", "pause", "resume", "stop", "cancel", "status");
+        if (args.length == 3 && args[0].equalsIgnoreCase("pregen") && args[1].equalsIgnoreCase("start")) {
+            List<String> worlds = new ArrayList<>();
+            Bukkit.getWorlds().forEach(w -> worlds.add(w.getName()));
+            return filterStart(args[2], worlds.toArray(new String[0]));
+        }
+        if (args.length == 4 && args[0].equalsIgnoreCase("pregen") && args[1].equalsIgnoreCase("start"))
+            return filterStart(args[3], "100", "250", "500", "1000");
+        if (args.length == 5 && args[0].equalsIgnoreCase("pregen") && args[1].equalsIgnoreCase("start"))
+            return filterStart(args[4], "--here");
+        if (args.length == 3 && args[0].equalsIgnoreCase("pregen") && args[1].equalsIgnoreCase("cancel"))
+            return filterStart(args[2], "--confirm");
         if (args.length == 2 && args[0].equalsIgnoreCase("simulate")) {
             List<String> worlds = new ArrayList<>();
             Bukkit.getWorlds().forEach(w -> worlds.add(w.getName()));

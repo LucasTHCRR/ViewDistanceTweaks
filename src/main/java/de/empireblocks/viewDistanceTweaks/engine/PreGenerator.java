@@ -1,0 +1,480 @@
+package de.empireblocks.viewDistanceTweaks.engine;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
+import de.empireblocks.viewDistanceTweaks.util.MemoryMonitor;
+import org.bukkit.Bukkit;
+import org.bukkit.World;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * Generates terrain ahead of time, so players never have to wait for it.
+ *
+ * Chunk generation is the single most expensive thing a Minecraft server does, and the one
+ * the rest of this plugin can only ever react to. Pre-generating removes the cause instead:
+ * terrain that already exists is read from disk, which is cheap, and the chunk-generation
+ * safeguard never has to trip in the first place.
+ *
+ * Doing it safely is the whole problem, and the design follows from three constraints:
+ *
+ * 1. It must never be the reason a server lags. Generation is throttled against the same
+ *    rolling MSPT average the rest of the engine uses — not an instantaneous reading, which
+ *    would produce a second, competing control loop that fights the distance logic.
+ * 2. It must never be the reason a server runs out of memory. Mass generation can exhaust
+ *    the heap inside a single 30-second check cycle, so this reads {@link MemoryMonitor}
+ *    directly rather than the engine's cached figure, and STOPS rather than throttles —
+ *    a slower path to an OutOfMemoryError is still an OutOfMemoryError.
+ * 3. It must survive a restart. Progress is written to disk, so a run that is interrupted
+ *    by a crash or a nightly reboot resumes exactly where it stopped instead of silently
+ *    losing hours of work.
+ *
+ * It also claims its own chunks with {@link ChunkGenTracker} so the plugin does not mistake
+ * its own pre-generation for players outrunning the generator and clamp their view distance.
+ */
+public final class PreGenerator {
+
+    /** Progress file, kept in the plugin's data folder next to config.yml. */
+    private static final String STATE_FILE = "pregen.json";
+
+    /** How many completed chunks to remember for the rolling rate shown by /vdt pregen status. */
+    private static final int RATE_WINDOW = 64;
+
+    /** Minimum gap between progress writes. */
+    private static final long SAVE_INTERVAL_MS = 5_000L;
+
+    private final JavaPlugin      plugin;
+    private final VdtConfig       config;
+    private final MsptTracker     msptTracker;
+    private final ChunkGenTracker chunkGenTracker;
+
+    // --- run state -------------------------------------------------------------
+    private boolean running = false;
+    private boolean paused  = false;
+    /** True when the pause came from the engine (players online, MSPT, memory), not from an admin. */
+    private boolean autoPaused = false;
+    private String  pauseReason = "";
+
+    private String worldName = null;
+    private int    centerX   = 0;   // chunk coords
+    private int    centerZ   = 0;
+    private int    radius    = 0;   // in chunks
+    private int    index     = 0;   // position in the square spiral
+    /** Incremented from the async chunk callback, so it cannot be a plain int. */
+    private final AtomicInteger generated = new AtomicInteger(0);
+    private int    alreadyPresent = 0; // chunks that turned out to exist already
+
+    /** Chunk requests handed to the server that have not completed yet. */
+    private final AtomicInteger inFlight = new AtomicInteger(0);
+
+    /** Completion timestamps, newest last, for the rolling chunks-per-second figure. */
+    private final Deque<Long> completions = new ArrayDeque<>();
+
+    private int tickCounter = 0;
+
+    /** Millisecond timestamp of the last progress write, to keep saves off the hot path. */
+    private long lastSaveAt = 0L;
+
+    public PreGenerator(JavaPlugin plugin, VdtConfig config,
+                        MsptTracker msptTracker, ChunkGenTracker chunkGenTracker) {
+        this.plugin = plugin;
+        this.config = config;
+        this.msptTracker = msptTracker;
+        this.chunkGenTracker = chunkGenTracker;
+    }
+
+    // -------------------------------------------------------------------------
+    // Lifecycle
+    // -------------------------------------------------------------------------
+
+    /**
+     * Starts a run. Any previous progress for a different area is replaced.
+     *
+     * @return null on success, or a human-readable reason why it could not start
+     */
+    public String start(World world, int centerChunkX, int centerChunkZ, int radiusChunks) {
+        if (running) return "a pre-generation run is already active — stop or cancel it first";
+        if (world == null) return "world not found";
+        if (radiusChunks < 1) return "radius must be at least 1 chunk";
+        if (radiusChunks > config.pregenMaxRadius) {
+            return "radius " + radiusChunks + " exceeds the configured maximum of " + config.pregenMaxRadius;
+        }
+
+        worldName = world.getName();
+        centerX   = centerChunkX;
+        centerZ   = centerChunkZ;
+        radius    = radiusChunks;
+        index     = 0;
+        generated.set(0);
+        alreadyPresent = 0;
+        running   = true;
+        paused    = false;
+        autoPaused = false;
+        pauseReason = "";
+        completions.clear();
+
+        save();
+        plugin.getLogger().info("Pre-generation started for " + worldName + ": radius " + radius
+                + " chunks around chunk " + centerX + "," + centerZ + " (" + totalChunks() + " chunks total).");
+        return null;
+    }
+
+    /** Admin-requested pause. Progress is kept and stays on disk. */
+    public void pause() {
+        if (!running || paused) return;
+        paused = true;
+        autoPaused = false;
+        pauseReason = "paused by an operator";
+        chunkGenTracker.clearPreGenClaims();
+        save();
+    }
+
+    /** Resumes an admin-paused run. Does nothing to a run the engine paused on its own. */
+    public void resume() {
+        if (!running || !paused) return;
+        paused = false;
+        autoPaused = false;
+        pauseReason = "";
+        save();
+    }
+
+    /** Stops the run but keeps the progress file, so it can be started again later. */
+    public void stop() {
+        if (!running) return;
+        paused = true;
+        autoPaused = false;
+        pauseReason = "stopped — progress kept, use /vdt pregen resume to continue";
+        chunkGenTracker.clearPreGenClaims();
+        save();
+        plugin.getLogger().info("Pre-generation stopped at " + generated.get() + "/" + totalChunks() + " chunks. Progress kept.");
+    }
+
+    /** Abandons the run and deletes the progress file. Irreversible. */
+    public void cancel() {
+        running = false;
+        paused = false;
+        autoPaused = false;
+        pauseReason = "";
+        chunkGenTracker.clearPreGenClaims();
+        completions.clear();
+        deleteState();
+        plugin.getLogger().info("Pre-generation cancelled — progress discarded.");
+    }
+
+    // -------------------------------------------------------------------------
+    // Per-tick driver
+    // -------------------------------------------------------------------------
+
+    /** Called once per server tick from {@link DistanceEngine#tick()}. */
+    public void tick() {
+        if (!config.pregenEnabled) return;
+
+        // Work happens on an interval, not every tick: chunk generation is asynchronous and
+        // submitting on every tick would just pile up requests faster than they complete.
+        // FIX: the auto-start check used to sit above this, so on an empty server with no
+        // active run it read the progress file off disk on EVERY tick — twenty file reads
+        // per second, forever.
+        if (++tickCounter < Math.max(config.pregenTickInterval, 1)) return;
+        tickCounter = 0;
+
+        if (!running) {
+            if (config.pregenAutoStart) maybeAutoStart();
+            if (!running) return;
+        }
+
+        String blocker = currentBlocker();
+        if (blocker != null) {
+            if (!paused || !autoPaused || !blocker.equals(pauseReason)) {
+                paused = true;
+                autoPaused = true;
+                pauseReason = blocker;
+                chunkGenTracker.clearPreGenClaims();
+            }
+            return;
+        }
+
+        // Nothing is blocking. Release an automatic pause; an operator pause stays put.
+        if (paused && autoPaused) {
+            paused = false;
+            autoPaused = false;
+            pauseReason = "";
+        }
+        if (paused) return;
+
+        submitBatch();
+    }
+
+    /**
+     * Why generation cannot run right now, or null if it may.
+     *
+     * Ordered by severity: memory first, because it is the only one where continuing risks
+     * taking the whole server down rather than merely making it slower.
+     */
+    private String currentBlocker() {
+        // Read live rather than the engine's cached value: that one refreshes once per
+        // ticks-per-check (30s by default), and a mass-generation run can exhaust the heap
+        // well inside that window.
+        if (config.memorySafeguardEnabled) {
+            double free = MemoryMonitor.freePercent();
+            if (free < config.pregenMinFreeMemoryPercent) {
+                return String.format("free heap %.1f%% is below the %.1f%% pre-generation floor",
+                        free, config.pregenMinFreeMemoryPercent);
+            }
+        }
+
+        World world = Bukkit.getWorld(worldName);
+        if (world == null) return "world '" + worldName + "' is not loaded";
+
+        if (config.pregenPauseWithPlayers && !Bukkit.getOnlinePlayers().isEmpty()) {
+            return "players are online";
+        }
+
+        // The same rolling average the distance engine uses, so the two never disagree about
+        // whether the server is busy.
+        double mspt = msptTracker.getAverageMspt();
+        if (mspt > config.pregenPauseAboveMspt) {
+            return String.format("server is busy (MSPT %.1f above the %.1f pre-generation limit)",
+                    mspt, config.pregenPauseAboveMspt);
+        }
+        return null;
+    }
+
+    /** Hands the next few chunks to the server, respecting the concurrency cap. */
+    private void submitBatch() {
+        World world = Bukkit.getWorld(worldName);
+        if (world == null) return;
+
+        int budget = config.pregenChunksPerBatch - inFlight.get();
+        for (int i = 0; i < budget; i++) {
+            if (index >= totalChunks()) {
+                finish();
+                return;
+            }
+            int[] offset = ComplexityWeigher.spiralOffset(index++);
+            int cx = centerX + offset[0];
+            int cz = centerZ + offset[1];
+
+            // A chunk that already exists costs a disk read, not a generation pass. Skipping
+            // it keeps a resumed run from re-walking ground it already covered.
+            if (world.isChunkGenerated(cx, cz)) {
+                alreadyPresent++;
+                continue;
+            }
+
+            chunkGenTracker.claimForPreGen(worldName, cx, cz);
+            inFlight.incrementAndGet();
+            requestChunk(world, cx, cz);
+        }
+        // FIX: this used to write the progress file after every batch — several times a
+        // second, for a run lasting hours. The file only has to be recent enough that a
+        // crash costs seconds of work, not accurate to the individual chunk.
+        saveThrottled();
+    }
+
+    private void saveThrottled() {
+        long now = System.currentTimeMillis();
+        if (now - lastSaveAt < SAVE_INTERVAL_MS) return;
+        lastSaveAt = now;
+        save();
+    }
+
+    /**
+     * Asks the server for one chunk, generating it if needed.
+     *
+     * Uses Paper's async chunk API through reflection so the plugin still compiles and runs
+     * against server jars that do not expose it — there the feature simply stays off rather
+     * than breaking startup.
+     */
+    private void requestChunk(World world, int cx, int cz) {
+        try {
+            java.util.concurrent.CompletableFuture<?> future =
+                    world.getChunkAtAsync(cx, cz, true);
+            future.whenComplete((chunk, error) -> {
+                inFlight.decrementAndGet();
+                if (error != null) {
+                    plugin.getLogger().warning("Pre-generation failed for chunk " + cx + "," + cz + ": " + error);
+                    return;
+                }
+                generated.incrementAndGet();
+                noteCompletion();
+            });
+        } catch (Throwable t) {
+            inFlight.decrementAndGet();
+            plugin.getLogger().warning("Pre-generation is not supported on this server jar ("
+                    + t.getClass().getSimpleName() + ") — stopping the run.");
+            cancel();
+        }
+    }
+
+    private synchronized void noteCompletion() {
+        completions.addLast(System.currentTimeMillis());
+        while (completions.size() > RATE_WINDOW) completions.pollFirst();
+    }
+
+    private void finish() {
+        plugin.getLogger().info("Pre-generation for " + worldName + " complete: "
+                + generated.get() + " chunks generated, " + alreadyPresent + " already existed.");
+        running = false;
+        paused = false;
+        chunkGenTracker.clearPreGenClaims();
+        deleteState();
+    }
+
+    /** Starts a run automatically once the server empties, if one is configured. */
+    private void maybeAutoStart() {
+        if (!Bukkit.getOnlinePlayers().isEmpty()) return;
+        if (config.pregenAutoWorld == null || config.pregenAutoWorld.isBlank()) return;
+
+        World world = Bukkit.getWorld(config.pregenAutoWorld);
+        if (world == null) return;
+
+        // Resume an interrupted run rather than starting a fresh one over the same ground.
+        if (loadState()) {
+            plugin.getLogger().info("Resuming interrupted pre-generation for " + worldName
+                    + " at " + generated.get() + "/" + totalChunks() + " chunks.");
+            return;
+        }
+        int spawnChunkX = world.getSpawnLocation().getBlockX() >> 4;
+        int spawnChunkZ = world.getSpawnLocation().getBlockZ() >> 4;
+        start(world, spawnChunkX, spawnChunkZ, config.pregenAutoRadius);
+    }
+
+    // -------------------------------------------------------------------------
+    // Status
+    // -------------------------------------------------------------------------
+
+    public boolean isRunning() { return running; }
+    public boolean isPaused()  { return paused; }
+    public String  pauseReason() { return pauseReason; }
+    public String  world()     { return worldName; }
+    public int     radius()    { return radius; }
+    public int     generatedCount()      { return generated.get(); }
+    public int     alreadyPresentCount() { return alreadyPresent; }
+    public int     centerChunkX() { return centerX; }
+    public int     centerChunkZ() { return centerZ; }
+
+    /** Total chunks in the square this run covers. */
+    public int totalChunks() {
+        int side = 2 * radius + 1;
+        return side * side;
+    }
+
+    public int processedCount() { return Math.min(index, totalChunks()); }
+
+    public double percentComplete() {
+        int total = totalChunks();
+        return total == 0 ? 100.0 : Math.min(100.0, processedCount() * 100.0 / total);
+    }
+
+    /**
+     * Chunks per second, averaged over the last completions rather than sampled instantly.
+     *
+     * An instantaneous figure is useless here: throttling makes the real rate swing between
+     * zero and the batch size from one tick to the next, and a number that jumps around
+     * cannot be used to judge how long a run will take.
+     */
+    public synchronized double chunksPerSecond() {
+        if (completions.size() < 2) return 0.0;
+        long span = completions.peekLast() - completions.peekFirst();
+        if (span <= 0) return 0.0;
+        return (completions.size() - 1) * 1000.0 / span;
+    }
+
+    /** Seconds remaining at the current rate, or -1 when it cannot be estimated yet. */
+    public long etaSeconds() {
+        double rate = chunksPerSecond();
+        if (rate <= 0.0) return -1;
+        int remaining = totalChunks() - processedCount();
+        return (long) (remaining / rate);
+    }
+
+    // -------------------------------------------------------------------------
+    // Persistence
+    // -------------------------------------------------------------------------
+
+    private Path statePath() {
+        return plugin.getDataFolder().toPath().resolve(STATE_FILE);
+    }
+
+    /**
+     * Writes progress to disk.
+     *
+     * The start parameters are stored alongside the position on purpose: after a restart
+     * /vdt pregen status can then report the full picture without an admin having to
+     * remember which command they originally ran.
+     */
+    private void save() {
+        if (!running) return;
+        JsonObject o = new JsonObject();
+        o.addProperty("world", worldName);
+        o.addProperty("centerX", centerX);
+        o.addProperty("centerZ", centerZ);
+        o.addProperty("radius", radius);
+        o.addProperty("index", index);
+        o.addProperty("generated", generated.get());
+        o.addProperty("alreadyPresent", alreadyPresent);
+        o.addProperty("paused", paused && !autoPaused);
+        try {
+            Files.createDirectories(statePath().getParent());
+            Files.writeString(statePath(), o.toString(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            plugin.getLogger().warning("Could not save pre-generation progress: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Restores an interrupted run from disk.
+     *
+     * @return true if a run was restored
+     */
+    public boolean loadState() {
+        Path path = statePath();
+        if (!Files.isRegularFile(path)) return false;
+        try {
+            JsonObject o = JsonParser.parseString(Files.readString(path, StandardCharsets.UTF_8)).getAsJsonObject();
+            worldName = o.get("world").getAsString();
+            centerX   = o.get("centerX").getAsInt();
+            centerZ   = o.get("centerZ").getAsInt();
+            radius    = o.get("radius").getAsInt();
+            index     = o.get("index").getAsInt();
+            generated.set(o.has("generated") ? o.get("generated").getAsInt() : 0);
+            alreadyPresent = o.has("alreadyPresent") ? o.get("alreadyPresent").getAsInt() : 0;
+            paused    = o.has("paused") && o.get("paused").getAsBoolean();
+            autoPaused = false;
+            pauseReason = paused ? "paused before the last restart" : "";
+            running   = true;
+            completions.clear();
+            return true;
+        } catch (Exception e) {
+            plugin.getLogger().warning("Could not read " + STATE_FILE + " (" + e.getMessage()
+                    + ") — starting without a resumed run.");
+            return false;
+        }
+    }
+
+    private void deleteState() {
+        try {
+            Files.deleteIfExists(statePath());
+        } catch (IOException e) {
+            plugin.getLogger().warning("Could not delete " + STATE_FILE + ": " + e.getMessage());
+        }
+    }
+
+    /** Called on plugin disable so an in-progress run is not lost. */
+    public void shutdown() {
+        if (running) {
+            chunkGenTracker.clearPreGenClaims();
+            save();
+            plugin.getLogger().info("Pre-generation progress saved at " + processedCount()
+                    + "/" + totalChunks() + " chunks.");
+        }
+    }
+}

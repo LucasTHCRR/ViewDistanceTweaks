@@ -60,6 +60,8 @@ public final class DistanceEngine {
     private final ClusterAnalyzer   clusterAnalyzer;
     private final EmergencyRelief   emergencyRelief;
     private final ComplexityWeigher complexityWeigher;
+    private final PreGenerator      preGenerator;
+    private final VectorPreloader   vectorPreloader;
 
     // Cached once per global refresh so every world's check sees the same figure.
     private double cachedFreeMemoryPercent = 100.0;
@@ -137,6 +139,8 @@ public final class DistanceEngine {
         this.clusterAnalyzer   = new ClusterAnalyzer(config);
         this.emergencyRelief   = new EmergencyRelief(plugin, config);
         this.complexityWeigher = new ComplexityWeigher(config);
+        this.preGenerator      = new PreGenerator(plugin, config, msptTracker, chunkGenTracker);
+        this.vectorPreloader   = new VectorPreloader(plugin, config, msptTracker);
 
         this.fixedView = new PerPlayerOverride(
                 "per-player-fixed-view-distance", "Player#setViewDistance",
@@ -178,6 +182,14 @@ public final class DistanceEngine {
         tickCounter++;
         msptTracker.sampleTick();
         chunkGenTracker.tick();
+
+        // Both run before the plugin-enabled / start-delay / startup-grace returns below.
+        // They are independent of distance management: pre-generation is most useful on a
+        // server that is idle (which is exactly when the distance engine has nothing to do),
+        // and gating them on the same conditions would mean an empty server never
+        // pre-generates at all. Each carries its own enable flag and its own throttling.
+        preGenerator.tick();
+        vectorPreloader.tick();
         if (!temporaryOverrides.isEmpty()) {
             temporaryOverrides.entrySet().removeIf(e -> tickCounter >= e.getValue()[2]);
         }
@@ -236,6 +248,22 @@ public final class DistanceEngine {
                 checkWorld(world, ws);
             }
         }
+    }
+
+    /**
+     * Drops every per-world entry for a world that is no longer loaded.
+     *
+     * FIX: all of these are keyed by world name and nothing ever removed them. On a server
+     * that creates and discards worlds at runtime — minigame arenas, per-player plots — the
+     * maps grew for the lifetime of the process. Each entry is tiny, but nothing bounded it.
+     */
+    public void forgetWorld(String worldName) {
+        increaseCounters.remove(worldName);
+        decreaseCounters.remove(worldName);
+        worldCheckCounters.remove(worldName);
+        pendingIncreaseRevert.remove(worldName);
+        cachedClusterBonus.remove(worldName);
+        temporaryOverrides.remove(worldName);
     }
 
     public long getTickCounter() {
@@ -825,6 +853,10 @@ public final class DistanceEngine {
 
     /** Drops a disconnected player's tracked overrides so the maps don't grow unbounded. */
     public void forgetPlayer(UUID id) {
+        // FIX: the predictive pre-loader keeps a last-known position per player to derive
+        // their movement vector. Without this it kept one entry for every player who had
+        // ever moved fast, for as long as the server ran.
+        vectorPreloader.forget(id);
         fixedView.forget(id);
         fixedSim.forget(id);
     }
@@ -1238,6 +1270,8 @@ public final class DistanceEngine {
     public ClusterAnalyzer   clusterAnalyzer()   { return clusterAnalyzer; }
     public EmergencyRelief   emergencyRelief()   { return emergencyRelief; }
     public ComplexityWeigher complexityWeigher() { return complexityWeigher; }
+    public PreGenerator      preGenerator()      { return preGenerator; }
+    public VectorPreloader   vectorPreloader()   { return vectorPreloader; }
 
     public double getFreeMemoryPercent() { return cachedFreeMemoryPercent; }
 

@@ -8,6 +8,7 @@ import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.world.WorldUnloadEvent;
 
 // without this, players with a fixed view/simulation distance see it flash back to the
 // world default on join/respawn/world-change until the next sweep catches it - reapply
@@ -44,6 +45,14 @@ public final class FixedViewListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         engine.forgetPlayer(event.getPlayer().getUniqueId());
+    }
+
+    // FIX: every per-world map in the engine is keyed by world name and nothing removed
+    // entries for worlds that go away. Servers that create worlds at runtime accumulated
+    // them for the whole process lifetime.
+    @EventHandler
+    public void onWorldUnload(WorldUnloadEvent event) {
+        engine.forgetWorld(event.getWorld().getName());
     }
 
     private void reapplyShortly(Player player) {

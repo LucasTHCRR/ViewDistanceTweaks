@@ -123,7 +123,7 @@ public final class Messages {
         DEFAULTS.put("pregen.status-header", "&6=== Pre-generation ===");
         DEFAULTS.put("pregen.status-world", "&7World: &f{world} &7| Radius: &f{radius} &7chunks around &f{centerX},{centerZ}");
         DEFAULTS.put("pregen.status-progress", "&7Progress: &f{processed}&7/&f{total} &7(&a{percent}%&7) &8| generated {generated}, already existed {existing}");
-        DEFAULTS.put("pregen.status-rate", "&7Rate: &f{rate} &7chunks/s &7| ETA: &f{eta}");
+        DEFAULTS.put("pregen.status-rate", "&7Rate: &f{rate} &7chunks/s &7| ETA: &f{eta} &8(at the current mix of new and existing chunks)");
         DEFAULTS.put("pregen.status-paused", "&e⏸ Paused: &7{reason}");
         DEFAULTS.put("pregen.eta-unknown", "unknown");
         DEFAULTS.put("help.pregen", "&e/vdt pregen <start|pause|resume|stop|cancel|status>  &7- Pre-generate terrain");

@@ -51,6 +51,13 @@ public final class PreGenerator {
     /** Minimum gap between progress writes. */
     private static final long SAVE_INTERVAL_MS = 5_000L;
 
+    /**
+     * How many chunk positions may be examined for each one that may be generated.
+     * Checking whether a chunk exists is orders of magnitude cheaper than building it,
+     * so a run crossing already-built terrain should not be paced by the generator.
+     */
+    private static final int SCAN_BUDGET_FACTOR = 64;
+
     private final JavaPlugin      plugin;
     private final VdtConfig       config;
     private final MsptTracker     msptTracker;
@@ -82,8 +89,15 @@ public final class PreGenerator {
     /** Chunk requests handed to the server that have not completed yet. */
     private final AtomicInteger inFlight = new AtomicInteger(0);
 
-    /** Completion timestamps, newest last, for the rolling chunks-per-second figure. */
-    private final Deque<Long> completions = new ArrayDeque<>();
+    /**
+     * Rolling {timestampMs, processedCount} samples behind the rate and ETA.
+     *
+     * FIX: this used to record only completed GENERATIONS, so a run skipping over terrain
+     * that already existed reported "0.0 chunks/s, ETA unknown" while the progress counter
+     * visibly climbed. What decides when a run finishes is chunks processed, generated or
+     * not, so that is what gets measured.
+     */
+    private final Deque<long[]> rateSamples = new ArrayDeque<>();
 
     private int tickCounter = 0;
 
@@ -131,7 +145,7 @@ public final class PreGenerator {
         autoPaused = false;
         startedManually = manual;
         pauseReason = "";
-        completions.clear();
+        rateSamples.clear();
 
         save();
         plugin.getLogger().info("Pre-generation started for " + worldName + ": radius " + radius
@@ -182,7 +196,7 @@ public final class PreGenerator {
         autoPaused = false;
         pauseReason = "";
         chunkGenTracker.clearPreGenClaims();
-        completions.clear();
+        rateSamples.clear();
         deleteState();
         plugin.getLogger().info("Pre-generation cancelled — progress discarded.");
     }
@@ -231,6 +245,7 @@ public final class PreGenerator {
         if (paused) return;
 
         submitBatch();
+        sampleRate();
     }
 
     /**
@@ -275,8 +290,17 @@ public final class PreGenerator {
         World world = Bukkit.getWorld(worldName);
         if (world == null) return;
 
-        int budget = config.pregenChunksPerBatch - inFlight.get();
-        for (int i = 0; i < budget; i++) {
+        int generateBudget = config.pregenChunksPerBatch - inFlight.get();
+        if (generateBudget <= 0) return;
+
+        // FIX: skipping used to consume the generation budget, so a run walking through
+        // terrain that already exists advanced at the same few chunks per batch as one
+        // building new terrain. Resuming a large run near spawn crawled for hours over
+        // ground it had nothing to do on. Existence is a cheap lookup next to a generation
+        // pass, so it gets its own, far larger allowance.
+        int scanBudget = Math.max(generateBudget, 1) * SCAN_BUDGET_FACTOR;
+
+        for (int scanned = 0; scanned < scanBudget && generateBudget > 0; scanned++) {
             if (index >= totalChunks()) {
                 finish();
                 return;
@@ -295,6 +319,7 @@ public final class PreGenerator {
             chunkGenTracker.claimForPreGen(worldName, cx, cz);
             inFlight.incrementAndGet();
             requestChunk(world, cx, cz);
+            generateBudget--;
         }
         // FIX: this used to write the progress file after every batch — several times a
         // second, for a run lasting hours. The file only has to be recent enough that a
@@ -327,7 +352,6 @@ public final class PreGenerator {
                     return;
                 }
                 generated.incrementAndGet();
-                noteCompletion();
             });
         } catch (Throwable t) {
             inFlight.decrementAndGet();
@@ -337,9 +361,10 @@ public final class PreGenerator {
         }
     }
 
-    private synchronized void noteCompletion() {
-        completions.addLast(System.currentTimeMillis());
-        while (completions.size() > RATE_WINDOW) completions.pollFirst();
+    /** Records where the run stands, so the rate reflects real progress. */
+    private synchronized void sampleRate() {
+        rateSamples.addLast(new long[]{System.currentTimeMillis(), processedCount()});
+        while (rateSamples.size() > RATE_WINDOW) rateSamples.pollFirst();
     }
 
     private void finish() {
@@ -406,10 +431,13 @@ public final class PreGenerator {
      * cannot be used to judge how long a run will take.
      */
     public synchronized double chunksPerSecond() {
-        if (completions.size() < 2) return 0.0;
-        long span = completions.peekLast() - completions.peekFirst();
-        if (span <= 0) return 0.0;
-        return (completions.size() - 1) * 1000.0 / span;
+        if (rateSamples.size() < 2) return 0.0;
+        long[] oldest = rateSamples.peekFirst();
+        long[] newest = rateSamples.peekLast();
+        long spanMs = newest[0] - oldest[0];
+        long done   = newest[1] - oldest[1];
+        if (spanMs <= 0 || done <= 0) return 0.0;
+        return done * 1000.0 / spanMs;
     }
 
     /** Seconds remaining at the current rate, or -1 when it cannot be estimated yet. */
@@ -477,7 +505,7 @@ public final class PreGenerator {
             autoPaused = false;
             pauseReason = paused ? "paused before the last restart" : "";
             running   = true;
-            completions.clear();
+            rateSamples.clear();
             return true;
         } catch (Exception e) {
             plugin.getLogger().warning("Could not read " + STATE_FILE + " (" + e.getMessage()

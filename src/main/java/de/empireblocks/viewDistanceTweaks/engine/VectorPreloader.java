@@ -44,6 +44,8 @@ public final class VectorPreloader {
 
     private int tickCounter = 0;
     private boolean apiUnavailable = false;
+    /** Keeps a recurring transient chunk-request failure from filling the console. */
+    private boolean warnedTransient = false;
 
     public VectorPreloader(JavaPlugin plugin, VdtConfig config, MsptTracker msptTracker) {
         this.plugin = plugin;
@@ -79,7 +81,21 @@ public final class VectorPreloader {
     private int preloadFor(Player player, int budget) {
         Location now = player.getLocation();
         Location previous = lastSeen.put(player.getUniqueId(), now.clone());
-        if (previous == null || !previous.getWorld().equals(now.getWorld())) return 0;
+        if (previous == null) return 0;
+
+        // FIX: a Location holds only a weak reference to its World, and Location#getWorld()
+        // throws once that reference is cleared. Reading it off the stored sample therefore
+        // threw IllegalArgumentException("World unloaded") for any player whose last-known
+        // world had since been unloaded — minigame arenas and plot worlds, the exact case
+        // DistanceEngine#forgetWorld() was written for, except that forgetWorld() clears the
+        // engine's per-world maps and never touches this one, which is keyed by player.
+        // The throw escaped tick() and skipped everything after this call in
+        // DistanceEngine#tick() — override expiry, per-player overrides and every world
+        // check — on every tick, so the whole engine stopped with only a stack trace to
+        // show for it. The put() above has already replaced the stale sample, so returning
+        // here also clears the condition instead of repeating it next cycle.
+        if (!previous.isWorldLoaded()) return 0;
+        if (!now.getWorld().equals(previous.getWorld())) return 0;
 
         // Blocks travelled since the last sample, converted to blocks per tick so the
         // threshold means the same thing regardless of how often this runs.
@@ -105,9 +121,21 @@ public final class VectorPreloader {
         int fromChunkX = now.getBlockX() >> 4;
         int fromChunkZ = now.getBlockZ() >> 4;
 
+        int lastCx = Integer.MIN_VALUE;
+        int lastCz = Integer.MIN_VALUE;
+
         for (int step = 1; step <= config.preloadLookaheadChunks && spent < budget; step++) {
             int cx = fromChunkX + (int) Math.round(direction.getX() * step);
             int cz = fromChunkZ + (int) Math.round(direction.getZ() * step);
+
+            // FIX: rounding a normalised vector lands on the same chunk for consecutive
+            // steps on any path that is not axis-aligned — a 45° flight repeats roughly
+            // every third step. The repeat could not be caught by the isChunkLoaded() check
+            // below, because the request from the previous step has not completed yet, so it
+            // was submitted a second time and charged to the budget twice.
+            if (cx == lastCx && cz == lastCz) continue;
+            lastCx = cx;
+            lastCz = cz;
 
             // Already resident: nothing to do, and no budget spent.
             if (world.isChunkLoaded(cx, cz)) continue;
@@ -120,15 +148,29 @@ public final class VectorPreloader {
         return spent;
     }
 
-    /** @return false if the server jar has no async chunk API, which disables the feature */
+    /** @return false if this chunk could not be requested, which ends the player's path */
     private boolean request(World world, int cx, int cz) {
         try {
             world.getChunkAtAsync(cx, cz, config.preloadAllowGeneration);
             return true;
-        } catch (Throwable t) {
+        } catch (NoSuchMethodError | UnsupportedOperationException e) {
+            // The API genuinely is not there. Retrying costs a throw per chunk per cycle
+            // forever, so stand down for the session.
             apiUnavailable = true;
             plugin.getLogger().warning("Predictive pre-loading needs Paper's async chunk API ("
-                    + t.getClass().getSimpleName() + ") — the feature is now off for this session.");
+                    + e.getClass().getSimpleName() + ") — the feature is now off for this session.");
+            return false;
+        } catch (Throwable t) {
+            // FIX: this used to share the branch above, so one refused chunk request
+            // disabled pre-loading for the rest of the session and reported a missing API
+            // whatever had actually gone wrong. A single failure is not evidence about the
+            // API — drop this player's path for the cycle and try again on the next one.
+            if (!warnedTransient) {
+                warnedTransient = true;
+                plugin.getLogger().warning("Predictive pre-loading could not request chunk "
+                        + cx + "," + cz + " (" + t + "). Skipping this cycle; further"
+                        + " occurrences of this kind are not logged.");
+            }
             return false;
         }
     }

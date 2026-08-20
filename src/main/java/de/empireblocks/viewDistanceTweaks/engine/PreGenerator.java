@@ -337,9 +337,9 @@ public final class PreGenerator {
     /**
      * Asks the server for one chunk, generating it if needed.
      *
-     * Uses Paper's async chunk API through reflection so the plugin still compiles and runs
-     * against server jars that do not expose it — there the feature simply stays off rather
-     * than breaking startup.
+     * Calls Paper's async chunk API directly. A server jar without it raises a linkage error
+     * on the first request rather than at load time, which the catch below turns into a
+     * stopped run instead of a broken plugin.
      */
     private void requestChunk(World world, int cx, int cz) {
         try {
@@ -355,9 +355,20 @@ public final class PreGenerator {
             });
         } catch (Throwable t) {
             inFlight.decrementAndGet();
-            plugin.getLogger().warning("Pre-generation is not supported on this server jar ("
-                    + t.getClass().getSimpleName() + ") — stopping the run.");
-            cancel();
+            // FIX: this used to call cancel(), which deletes the progress file outright, so a
+            // single refused chunk request threw away an entire run — hours of generation on a
+            // large radius — and the log line blamed the server jar whatever the real cause
+            // was. Folia is the likely trigger: getChunkAtAsync can refuse a call issued from
+            // the global region scheduler, which is where this runs. stop() keeps the progress
+            // and leaves the run resumable once the cause is understood; the operator pause it
+            // sets is not lifted automatically, so nothing retries the failure in a loop.
+            boolean apiMissing = t instanceof NoSuchMethodError || t instanceof UnsupportedOperationException;
+            plugin.getLogger().warning(apiMissing
+                    ? "Pre-generation needs Paper's async chunk API (" + t.getClass().getSimpleName()
+                      + ") — run stopped, progress kept."
+                    : "Pre-generation could not request chunk " + cx + "," + cz + " (" + t
+                      + ") — run stopped, progress kept. Use /vdt pregen resume to continue.");
+            stop();
         }
     }
 

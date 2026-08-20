@@ -303,6 +303,15 @@ public final class DistanceEngine {
     // The grace period ends startupGraceDurationTicks after plugin enable; tick()
     // then takes back over as usual (clampStep already limits how fast it can climb).
     public void applyStartupGrace() {
+        // FIX: grace forces distances DOWN and relies on the normal check cycle to walk them
+        // back up afterwards. Under adjustment-mode: off that cycle returns before it computes
+        // anything, so nothing ever raised them again and the server stayed pinned to the
+        // grace values for the rest of its uptime — with no log line saying why. Grace is part
+        // of distance management, so "off" has to mean it never fires either.
+        if (config.adjustmentMode.equals("off")) {
+            plugin.getLogger().info("Startup grace skipped: adjustment-mode is off.");
+            return;
+        }
         startupGraceActive  = true;
         startupGraceEndTick = config.startupGraceDurationTicks; // compared against tickCounter, which starts at 0
         for (World world : Bukkit.getWorlds()) {

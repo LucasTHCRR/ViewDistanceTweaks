@@ -61,6 +61,13 @@ public final class PreGenerator {
     private boolean paused  = false;
     /** True when the pause came from the engine (players online, MSPT, memory), not from an admin. */
     private boolean autoPaused = false;
+    /**
+     * True when an operator started this run with /vdt pregen rather than the zero-player
+     * trigger. Such a run keeps going with players online: someone who typed the command
+     * while standing in the world is not asking to be told to log off first. MSPT and
+     * memory throttling still apply, so it still cannot hurt the server.
+     */
+    private boolean startedManually = false;
     private String  pauseReason = "";
 
     private String worldName = null;
@@ -101,6 +108,10 @@ public final class PreGenerator {
      * @return null on success, or a human-readable reason why it could not start
      */
     public String start(World world, int centerChunkX, int centerChunkZ, int radiusChunks) {
+        return start(world, centerChunkX, centerChunkZ, radiusChunks, true);
+    }
+
+    public String start(World world, int centerChunkX, int centerChunkZ, int radiusChunks, boolean manual) {
         if (running) return "a pre-generation run is already active — stop or cancel it first";
         if (world == null) return "world not found";
         if (radiusChunks < 1) return "radius must be at least 1 chunk";
@@ -118,6 +129,7 @@ public final class PreGenerator {
         running   = true;
         paused    = false;
         autoPaused = false;
+        startedManually = manual;
         pauseReason = "";
         completions.clear();
 
@@ -137,13 +149,19 @@ public final class PreGenerator {
         save();
     }
 
-    /** Resumes an admin-paused run. Does nothing to a run the engine paused on its own. */
-    public void resume() {
-        if (!running || !paused) return;
+    /**
+     * Resumes an admin-paused run.
+     *
+     * @return false if there was nothing to resume, so the caller can say so instead of
+     *         reporting success twice in a row
+     */
+    public boolean resume() {
+        if (!running || !paused) return false;
         paused = false;
         autoPaused = false;
         pauseReason = "";
         save();
+        return true;
     }
 
     /** Stops the run but keeps the progress file, so it can be started again later. */
@@ -236,7 +254,9 @@ public final class PreGenerator {
         World world = Bukkit.getWorld(worldName);
         if (world == null) return "world '" + worldName + "' is not loaded";
 
-        if (config.pregenPauseWithPlayers && !Bukkit.getOnlinePlayers().isEmpty()) {
+        // Only automatic runs step aside for players. A manual run was asked for
+        // explicitly and stays throttled by MSPT and memory instead.
+        if (!startedManually && config.pregenPauseWithPlayers && !Bukkit.getOnlinePlayers().isEmpty()) {
             return "players are online";
         }
 
@@ -347,7 +367,7 @@ public final class PreGenerator {
         }
         int spawnChunkX = world.getSpawnLocation().getBlockX() >> 4;
         int spawnChunkZ = world.getSpawnLocation().getBlockZ() >> 4;
-        start(world, spawnChunkX, spawnChunkZ, config.pregenAutoRadius);
+        start(world, spawnChunkX, spawnChunkZ, config.pregenAutoRadius, false);
     }
 
     // -------------------------------------------------------------------------
@@ -355,6 +375,7 @@ public final class PreGenerator {
     // -------------------------------------------------------------------------
 
     public boolean isRunning() { return running; }
+    public boolean isManual()  { return startedManually; }
     public boolean isPaused()  { return paused; }
     public String  pauseReason() { return pauseReason; }
     public String  world()     { return worldName; }
@@ -425,6 +446,7 @@ public final class PreGenerator {
         o.addProperty("generated", generated.get());
         o.addProperty("alreadyPresent", alreadyPresent);
         o.addProperty("paused", paused && !autoPaused);
+        o.addProperty("manual", startedManually);
         try {
             Files.createDirectories(statePath().getParent());
             Files.writeString(statePath(), o.toString(), StandardCharsets.UTF_8);
@@ -451,6 +473,7 @@ public final class PreGenerator {
             generated.set(o.has("generated") ? o.get("generated").getAsInt() : 0);
             alreadyPresent = o.has("alreadyPresent") ? o.get("alreadyPresent").getAsInt() : 0;
             paused    = o.has("paused") && o.get("paused").getAsBoolean();
+            startedManually = o.has("manual") && o.get("manual").getAsBoolean();
             autoPaused = false;
             pauseReason = paused ? "paused before the last restart" : "";
             running   = true;

@@ -535,7 +535,16 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                     return;
                 }
                 sender.sendMessage(messages.get("pregen.started",
-                        "world", world.getName(), "radius", radius, "chunks", pregen.totalChunks()));
+                        "world", world.getName(), "radius", radius,
+                        "blocks", radius * 16,
+                        "chunks", String.format(java.util.Locale.ROOT, "%,d", pregen.totalChunks())));
+                // A radius is entered in chunks but squares into the actual workload, so the
+                // gap between "1000" and four million chunks is easy to miss until it is far
+                // too late. Naming it up front is cheaper than a cancelled run tomorrow.
+                if (pregen.totalChunks() > 250_000) {
+                    sender.sendMessage(messages.get("pregen.large-warning",
+                            "chunks", String.format(java.util.Locale.ROOT, "%,d", pregen.totalChunks())));
+                }
             }
             case "pause" -> {
                 if (!pregen.isRunning()) { sender.sendMessage(messages.get("pregen.not-running")); return; }
@@ -544,7 +553,10 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
             }
             case "resume" -> {
                 if (!pregen.isRunning()) { sender.sendMessage(messages.get("pregen.not-running")); return; }
-                pregen.resume();
+                if (!pregen.resume()) {
+                    sender.sendMessage(messages.get("pregen.already-running"));
+                    return;
+                }
                 sender.sendMessage(messages.get("pregen.resumed"));
             }
             case "stop" -> {

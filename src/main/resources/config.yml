@@ -81,6 +81,9 @@ idle-pregeneration:
   start-when-empty: true
   world: ""
   # Radius around the world spawn, in chunks. 250 chunks is a 4000-block radius.
+  # Mind the squaring: the workload is (2*radius+1)^2 chunks, so 250 is about
+  # 251,000 chunks and 1000 is over four million. Match this to your world border
+  # rather than picking a round number.
   radius: 250
 
   # Refuses any /vdt pregen start above this, so a mistyped radius cannot queue
@@ -103,8 +106,13 @@ idle-pregeneration:
   # than a distance increase does.
   min-free-memory-percent: 30.0
 
-  # Pause a running job as soon as anyone logs in, and continue when the server
-  # empties again. Applies to manually started runs too.
+  # Pause an AUTOMATIC run as soon as anyone logs in, and continue when the server
+  # empties again.
+  #
+  # This does not apply to a run started with /vdt pregen: somebody who typed the
+  # command while standing in the world is not asking to be told to log off first.
+  # Manual runs stay throttled by pause-above-mspt and min-free-memory-percent, so
+  # they still cannot run the server into the ground.
   pause-when-players-online: true
 
 # ============================================================

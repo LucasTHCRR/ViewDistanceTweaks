@@ -111,7 +111,9 @@ public final class Messages {
         DEFAULTS.put("pregen.auto-disabled", "&7Note: automatic pre-generation is off, so this run will not restart by itself. &8(idle-pregeneration.enabled in config.yml)");
         DEFAULTS.put("pregen.usage-start", "&cUsage: &f/vdt pregen start <world> [radius] [--here]");
         DEFAULTS.put("pregen.start-failed", "&cCould not start: &7{reason}");
-        DEFAULTS.put("pregen.started", "&aPre-generation started for &f{world}&a: radius {radius} chunks, {chunks} chunks total.");
+        DEFAULTS.put("pregen.started", "&aPre-generation started for &f{world}&a: radius {radius} chunks (~{blocks} blocks), &f{chunks}&a chunks total.");
+        DEFAULTS.put("pregen.large-warning", "&e⚠ That is {chunks} chunks — expect this to run for many hours. &7/vdt pregen stop keeps the progress, /vdt pregen cancel --confirm discards it.");
+        DEFAULTS.put("pregen.already-running", "&7That run is already going. &8Use /vdt pregen status to see it.");
         DEFAULTS.put("pregen.not-running", "&7No pre-generation run is active.");
         DEFAULTS.put("pregen.paused", "&ePre-generation paused. &7Progress is kept.");
         DEFAULTS.put("pregen.resumed", "&aPre-generation resumed.");

@@ -18,6 +18,7 @@ prefix: ""
 no-permission: "&cNo permission."
 world-not-found: "&cWorld not found: {world}"
 invalid-value: "&cInvalid value (minimum {min})."
+invalid-range: "&cInvalid value: &f{value}&c. Must be between &f{min}&c and &f{max}&c."
 
 reloaded: "&aConfiguration reloaded."
 enabled: "&aPlugin enabled."
@@ -110,8 +111,16 @@ update:
   checking: "&7Running update check..."
   failed: "&cUpdate check failed."
   up-to-date: "&aPlugin is up to date ({version})."
+  ahead: "&aYou are running &f{version}&a, which is newer than the latest accepted version (&f{latest}&a). &7Nothing will be offered until a version in your accepted-release-types passes it."
   available: "&eUpdate available: &f{version}"
   link: "&7modrinth.com/project/{project}"
+  # Auto-update (2.8+)
+  downloading: "&7Downloading {version}..."
+  staged: "&aDownloaded {version}. &7It will be installed on the next server restart."
+  already-staged: "&a{version} is already waiting in the update folder. &7Restart to apply it."
+  download-failed: "&cDownload failed: &7{reason}"
+  auto-disabled: "&7Auto-update is off. Enable auto-update.enabled in config.yml, or run &f/vdt update download&7."
+  ahead: "&aYou are running &f{version}&a, which is newer than the latest accepted version (&f{latest}&a). &7Nothing will be offered until a version in your accepted-release-types passes it."
 
 # --- /vdt preset --------------------------------------------
 preset:
@@ -120,6 +129,28 @@ preset:
   applied: "&aApplied preset &f{preset}&a ({count} values changed). Config reloaded — fine-tune further as needed."
 
 # --- Help ---------------------------------------------------
+
+# Idle pre-generation (/vdt pregen)
+pregen:
+  auto-disabled: "&7Note: automatic pre-generation is off, so this run will not restart by itself. &8(idle-pregeneration.enabled in config.yml)"
+  usage-start: "&cUsage: &f/vdt pregen start <world> [radius] [--here]"
+  start-failed: "&cCould not start: &7{reason}"
+  started: "&aPre-generation started for &f{world}&a: radius {radius} chunks (~{blocks} blocks), &f{chunks}&a chunks total."
+  large-warning: "&e⚠ That is {chunks} chunks — expect this to run for many hours. &7/vdt pregen stop keeps the progress, /vdt pregen cancel --confirm discards it."
+  already-running: "&7That run is already going. &8Use /vdt pregen status to see it."
+  not-running: "&7No pre-generation run is active."
+  paused: "&ePre-generation paused. &7Progress is kept."
+  resumed: "&aPre-generation resumed."
+  stopped: "&ePre-generation stopped. &7Progress kept — use &f/vdt pregen resume&7 to continue."
+  cancel-confirm: "&cThis discards {processed}/{total} chunks of progress. &7Run &f/vdt pregen cancel --confirm&7 if you are sure."
+  cancelled: "&cPre-generation cancelled and progress deleted."
+  status-header: "&6=== Pre-generation ==="
+  status-world: "&7World: &f{world} &7| Radius: &f{radius} &7chunks around &f{centerX},{centerZ}"
+  status-progress: "&7Progress: &f{processed}&7/&f{total} &7(&a{percent}%&7) &8| generated {generated}, already existed {existing}"
+  status-rate: "&7Rate: &f{rate} &7chunks/s &7| ETA: &f{eta} &8(at the current mix of new and existing chunks)"
+  status-paused: "&e⏸ Paused: &7{reason}"
+  eta-unknown: "unknown"
+
 help:
   header: "&6--- VDT Commands ---"
   reload: "&e/vdt reload                              &7- Reload configuration"
@@ -133,3 +164,4 @@ help:
   preset: "&e/vdt preset <{presets}>"
   profile: "&e/vdt profile [name]                      &7- Show or switch the active profile"
   update: "&e/vdt update                              &7- Check for updates"
+  pregen: "&e/vdt pregen <start|pause|resume|stop|cancel|status>  &7- Pre-generate terrain"

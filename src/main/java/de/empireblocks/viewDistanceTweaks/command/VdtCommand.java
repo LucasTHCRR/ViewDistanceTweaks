@@ -139,8 +139,20 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                         return;
                     }
                     if (!updateChecker.isNewerAvailable()) {
-                        plugin.scheduler().runGlobal(() ->
-                                sender.sendMessage(messages.get("update.up-to-date", "version", latestVersion)));
+                        // FIX: this reported latestVersion, while the log line from
+                        // UpdateChecker reports the installed one — the same {version}
+                        // placeholder meaning two different things in two messages printed
+                        // one after the other by this very command. On a beta build with the
+                        // default accepted-release-types the newest accepted version is an
+                        // OLDER release, so a server on 2.9.2-BETA was told "up to date
+                        // (2.8.3-RELEASE)", which reads as though 2.8.3 were installed.
+                        String current = updateChecker.currentVersion();
+                        boolean ahead  = UpdateChecker.compareVersions(current, latestVersion) > 0;
+                        plugin.scheduler().runGlobal(() -> sender.sendMessage(ahead
+                                // Worth saying plainly: nothing in the accepted channels will
+                                // ever be offered until a version there passes this one.
+                                ? messages.get("update.ahead", "version", current, "latest", latestVersion)
+                                : messages.get("update.up-to-date", "version", current)));
                         return;
                     }
 

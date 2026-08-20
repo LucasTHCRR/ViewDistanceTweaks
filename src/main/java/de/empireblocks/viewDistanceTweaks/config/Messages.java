@@ -9,6 +9,8 @@ import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.logging.Logger;
@@ -102,6 +104,7 @@ public final class Messages {
         DEFAULTS.put("update.checking", "&7Running update check...");
         DEFAULTS.put("update.failed", "&cUpdate check failed.");
         DEFAULTS.put("update.up-to-date", "&aPlugin is up to date ({version}).");
+        DEFAULTS.put("update.ahead", "&aYou are running &f{version}&a, which is newer than the latest accepted version (&f{latest}&a). &7Nothing will be offered until a version in your accepted-release-types passes it.");
         DEFAULTS.put("update.available", "&eUpdate available: &f{version}");
         DEFAULTS.put("update.link", "&7modrinth.com/project/{project}");
         DEFAULTS.put("update.downloading", "&7Downloading {version}...");
@@ -194,18 +197,26 @@ public final class Messages {
             logger.warning("Could not read the bundled messages.yml: " + exc.getMessage());
         }
 
-        int missing = 0;
+        List<String> missing = new ArrayList<>();
         for (String key : DEFAULTS.keySet()) {
             String value = cfg.getString(key);
             if (value == null) {
-                missing++;
+                missing.add(key);
             } else {
                 messages.put(key, value);
             }
         }
-        if (missing > 0) {
-            logger.info(missing + " message key(s) are missing from messages.yml — using built-in defaults for those. "
-                    + "Delete the file to regenerate a complete one.");
+        if (!missing.isEmpty()) {
+            // FIX: this reported a bare count and told the admin to delete the file. The
+            // count was right and the advice was not — the shipped messages.yml had itself
+            // fallen behind the code defaults from 2.8 onwards, so regenerating handed back
+            // the same incomplete copy and threw away any customisation for nothing. Naming
+            // the keys mirrors what the config-version check does, and lets someone add the
+            // ones they actually want to change by hand.
+            logger.info(missing.size() + " message key(s) are missing from messages.yml — the built-in "
+                    + "text is used for those: " + String.join(", ", missing));
+            logger.info("Add them by hand to customise them, or move messages.yml aside and let it "
+                    + "regenerate (this discards your edits).");
         }
 
         prefix = messages.getOrDefault("prefix", "");

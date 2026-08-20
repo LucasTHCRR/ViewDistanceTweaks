@@ -79,10 +79,25 @@ public final class ChunkGenTracker implements Listener {
     /** Counts a chunk once per window, whichever of the two events reaches us first. */
     private void count(Chunk chunk) {
         long k = key(chunk);
+
+        // Duplicate suppression has to come FIRST, so that one chunk produces exactly one
+        // decision per window no matter how many events carry it.
+        //
+        // FIX: the pre-gen check used to sit above this line, and consumed the claim before
+        // the chunk was ever marked as seen. A generated chunk arrives twice — once through
+        // ChunkPopulateEvent, once through ChunkLoadEvent — so the first arrival took the
+        // claim and returned, and the second found no claim and counted the chunk. Every
+        // pre-generated chunk therefore fed the safeguard it was explicitly excluded from,
+        // and a pre-generation run tripped the very clamp the exclusion exists to prevent:
+        // distance increases locked and view distance pinned to the emergency value while
+        // the plugin generated terrain by itself. Two separately correct fixes — the
+        // duplicate suppression from 2.8.1 and the claim from 2.9.0 — cancelling out.
+        if (!countedThisWindow.add(k)) return;
+
         // Pre-gen's own terrain is not a symptom of player load, so it must not trip the
         // safeguard that exists to react to players outrunning the generator.
         if (preGenClaimed.remove(k)) return;
-        if (!countedThisWindow.add(k)) return;
+
         currentWindow.computeIfAbsent(chunk.getWorld().getName(), w -> new AtomicInteger()).incrementAndGet();
     }
 

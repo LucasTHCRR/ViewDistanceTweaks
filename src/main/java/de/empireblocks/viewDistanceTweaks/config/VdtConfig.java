@@ -399,8 +399,9 @@ public final class VdtConfig {
     }
 
     private void validate(Logger logger) {
-        if (!adjustmentMode.equals("proactive") && !adjustmentMode.equals("reactive") && !adjustmentMode.equals("mixed")) {
-            logger.warning("Unknown adjustment-mode '" + adjustmentMode + "' — falling back to 'mixed'. Valid values: proactive, reactive, mixed.");
+        if (!adjustmentMode.equals("proactive") && !adjustmentMode.equals("reactive")
+                && !adjustmentMode.equals("mixed") && !adjustmentMode.equals("off")) {
+            logger.warning("Unknown adjustment-mode '" + adjustmentMode + "' — falling back to 'mixed'. Valid values: proactive, reactive, mixed, off.");
             adjustmentMode = "mixed";
         }
         if (!emptyWorldTarget.equals("min") && !emptyWorldTarget.equals("max") && !emptyWorldTarget.equals("keep")) {

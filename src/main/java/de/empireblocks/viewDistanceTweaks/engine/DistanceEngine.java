@@ -377,6 +377,14 @@ public final class DistanceEngine {
                 continue;
             }
 
+            // adjustment-mode: off — mirror checkWorld()'s early return so the preview
+            // never suggests a target that checkWorld() would not actually apply.
+            if (config.adjustmentMode.equals("off")) {
+                plan.add(new PlanEntry(world.getName(), currentSim, currentView, currentSim, currentView,
+                        false, "adjustment-mode is off — automatic distance management disabled"));
+                continue;
+            }
+
             // Same target-calculation pipeline the tick dispatcher uses (see checkWorld()) —
             // computeTarget() is shared so this preview can never drift from the real thing.
             int[] target = computeTarget(world, ws, currentSim, currentView, currentMspt, varianceOverload, weightSum);
@@ -691,6 +699,15 @@ public final class DistanceEngine {
             applyDistances(world, (int) ov[0], (int) ov[1], false, "temporary override active");
             return;
         }
+
+        // FEATURE: adjustment-mode: off — lets an admin who only wants idle-pregeneration
+        // or predictive pre-loading run the plugin without it ever touching sim/view
+        // distance. Everything computeTarget()/checkWorld() would normally do (proactive,
+        // reactive, variance-forced decreases, step clamps, emergency relief) is part of
+        // that same distance-management pipeline, so it all sits behind this return rather
+        // than being disabled piecemeal. preGenerator.tick() and vectorPreloader.tick() run
+        // from the top of tick(), unconditionally, so they are unaffected by this.
+        if (config.adjustmentMode.equals("off")) return;
 
         double currentMspt = cachedMspt;
         boolean varianceOverload = cachedVarianceOverload;

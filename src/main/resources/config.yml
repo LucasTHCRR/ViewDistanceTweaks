@@ -165,6 +165,12 @@ predictive-preloading:
 #               (based on chunk count targets)
 #   reactive  – Reacts to MSPT changes
 #   mixed     – Combines both; prioritises reduction when overloaded (recommended)
+#   off       – Disables automatic sim/view distance management entirely. Sim/view
+#               distance is left exactly as-is; only /vdt simulationdistance|viewdistance
+#               (temporary overrides) can still change it. Everything else keeps working
+#               independently — idle pre-generation, predictive pre-loading, AFK
+#               throttling, per-player fixed distances, MSPT tracking. Use this if you
+#               only want the pre-generation/pre-loading subsystems and nothing else.
 adjustment-mode: mixed
 
 # How many ticks after plugin start should be waited before the first check runs?

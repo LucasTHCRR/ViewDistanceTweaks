@@ -630,10 +630,13 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                 "percent", String.format(java.util.Locale.ROOT, "%.1f", pregen.percentComplete()),
                 "generated", pregen.generatedCount(), "existing", pregen.alreadyPresentCount()));
 
-        double rate = pregen.chunksPerSecond();
+        // Both rates, because they differ by two orders of magnitude and a single blended
+        // number told people a four-hour run would take two minutes. The ETA follows the
+        // generation rate alone; see PreGenerator#etaSeconds().
         long eta = pregen.etaSeconds();
         sender.sendMessage(messages.get("pregen.status-rate",
-                "rate", String.format(java.util.Locale.ROOT, "%.1f", rate),
+                "generating", String.format(java.util.Locale.ROOT, "%.1f", pregen.generationRate()),
+                "skipping",   String.format(java.util.Locale.ROOT, "%.0f", pregen.skipRate()),
                 "eta", eta < 0 ? messages.getRaw("pregen.eta-unknown") : formatDuration(eta)));
 
         if (pregen.isPaused()) {

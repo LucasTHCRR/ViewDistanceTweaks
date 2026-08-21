@@ -372,9 +372,15 @@ public final class PreGenerator {
         }
     }
 
-    /** Records where the run stands, so the rate reflects real progress. */
+    /**
+     * Records where the run stands, so the rate reflects real progress.
+     *
+     * Generated chunks are sampled alongside processed ones because the two cost wildly
+     * different amounts and a single blended figure is worse than useless — see
+     * {@link #etaSeconds()}.
+     */
     private synchronized void sampleRate() {
-        rateSamples.addLast(new long[]{System.currentTimeMillis(), processedCount()});
+        rateSamples.addLast(new long[]{System.currentTimeMillis(), processedCount(), generated.get()});
         while (rateSamples.size() > RATE_WINDOW) rateSamples.pollFirst();
     }
 
@@ -435,25 +441,59 @@ public final class PreGenerator {
     }
 
     /**
-     * Chunks per second, averaged over the last completions rather than sampled instantly.
+     * Chunks per second overall, averaged over the window rather than sampled instantly.
      *
      * An instantaneous figure is useless here: throttling makes the real rate swing between
      * zero and the batch size from one tick to the next, and a number that jumps around
      * cannot be used to judge how long a run will take.
+     *
+     * This mixes two operations that differ by two orders of magnitude, so it says how fast
+     * the run is moving right now and nothing about how long it will take. Use
+     * {@link #generationRate()} for that.
      */
     public synchronized double chunksPerSecond() {
+        return rateOver(1);
+    }
+
+    /** Chunks actually generated per second — the figure that decides when a run finishes. */
+    public synchronized double generationRate() {
+        return rateOver(2);
+    }
+
+    /** Chunks per second that turned out to exist already and were skipped. */
+    public synchronized double skipRate() {
+        return Math.max(chunksPerSecond() - generationRate(), 0.0);
+    }
+
+    /** Rate of change of one sampled column across the whole window. */
+    private double rateOver(int column) {
         if (rateSamples.size() < 2) return 0.0;
         long[] oldest = rateSamples.peekFirst();
         long[] newest = rateSamples.peekLast();
         long spanMs = newest[0] - oldest[0];
-        long done   = newest[1] - oldest[1];
+        long done   = newest[column] - oldest[column];
         if (spanMs <= 0 || done <= 0) return 0.0;
         return done * 1000.0 / spanMs;
     }
 
-    /** Seconds remaining at the current rate, or -1 when it cannot be estimated yet. */
+    /**
+     * Seconds remaining, or -1 when that cannot honestly be answered yet.
+     *
+     * FIX: this used to divide the remaining chunks by the blended rate, which made the
+     * number swing by two orders of magnitude depending on which phase the window happened
+     * to cover. A resumed run crossing already-built terrain reported "2m 20s" at 1000
+     * chunks/s while genuinely generating at 11 — an estimate off by a factor of a hundred,
+     * for a run that had hours left. An estimate nobody can trust is worse than none,
+     * because people act on it.
+     *
+     * Generation rate is the right divisor. The spiral walks outward from the centre, and
+     * the terrain that already exists is the explored area around spawn — contiguous and
+     * near the middle. So once the run starts generating, it has left the explored region
+     * and what remains is overwhelmingly new. While it is still only skipping there is no
+     * generation rate to divide by, and the honest answer is that it is not known yet.
+     */
     public long etaSeconds() {
-        double rate = chunksPerSecond();
+        double rate = generationRate();
         if (rate <= 0.0) return -1;
         int remaining = totalChunks() - processedCount();
         return (long) (remaining / rate);

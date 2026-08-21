@@ -72,4 +72,51 @@ class PreGeneratorMathTest {
         assertEquals(pregen.totalChunks(), pregen.processedCount(), "processed is clamped to the total");
         assertEquals(100.0, pregen.percentComplete());
     }
+
+    // ---------------------------------------------------------------------
+    // Rate and ETA
+    // ---------------------------------------------------------------------
+
+    /** Feeds the rolling window directly: {timestampMs, processed, generated}. */
+    @SuppressWarnings("unchecked")
+    private void sample(PreGenerator pregen, long t, int processed, int generated) throws Exception {
+        Field f = PreGenerator.class.getDeclaredField("rateSamples");
+        f.setAccessible(true);
+        ((java.util.Deque<long[]>) f.get(pregen)).addLast(new long[]{t, processed, generated});
+    }
+
+    @Test
+    @DisplayName("crossing existing terrain does not produce a two-minute ETA for an hours-long run")
+    void skippingDoesNotShrinkTheEta() throws Exception {
+        PreGenerator pregen = generator();
+        setRadius(pregen, 200);                       // 160801 chunks, the reported run
+
+        // Ten seconds of what a resumed run actually looks like: ~1000 chunks/s processed,
+        // nearly all of them already on disk, a trickle genuinely generated.
+        for (int s = 0; s <= 10; s++) {
+            sample(pregen, 1_000L * s, 16_000 + s * 1000, s * 11);
+        }
+
+        assertTrue(pregen.chunksPerSecond() > 900, "the blended rate should still show the skip speed");
+        assertTrue(pregen.generationRate() > 9 && pregen.generationRate() < 13,
+                "generation rate should reflect the 11/s actually being built, was " + pregen.generationRate());
+        assertTrue(pregen.skipRate() > 900, "skip rate should carry the rest");
+
+        // Blended: 160801-26000 remaining at ~1000/s would read as roughly two minutes.
+        long eta = pregen.etaSeconds();
+        assertTrue(eta > 3 * 3600,
+                "ETA must follow the generation rate, not the skip rate — got " + eta + "s");
+    }
+
+    @Test
+    @DisplayName("while nothing is being generated the ETA says so instead of guessing")
+    void pureSkippingReportsUnknownEta() throws Exception {
+        PreGenerator pregen = generator();
+        setRadius(pregen, 200);
+        for (int s = 0; s <= 5; s++) sample(pregen, 1_000L * s, 1000 * s, 0);
+
+        assertEquals(0.0, pregen.generationRate(), "nothing generated yet");
+        assertEquals(-1, pregen.etaSeconds(), "an unknown ETA must be reported as unknown");
+        assertTrue(pregen.skipRate() > 900, "the skip rate is still worth showing");
+    }
 }

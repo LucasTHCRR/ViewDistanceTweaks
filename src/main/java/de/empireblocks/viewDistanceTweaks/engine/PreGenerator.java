@@ -90,6 +90,26 @@ public final class PreGenerator {
     private final AtomicInteger inFlight = new AtomicInteger(0);
 
     /**
+     * Identifies the current run, so a chunk that completes after its run ended is ignored.
+     *
+     * FIX: nothing reset {@link #inFlight}, and the async callback incremented the counters
+     * unconditionally. Chunks still in flight when a run was cancelled or finished therefore
+     * landed on whatever run came next: its "generated" total counted terrain it had not
+     * built, and its first batches were charged for requests belonging to a run that no
+     * longer existed. Bumping the token abandons those callbacks instead.
+     */
+    private final AtomicInteger runToken = new AtomicInteger(0);
+
+    /**
+     * Whether the progress file has been looked for since the last run ended.
+     *
+     * FIX: the automatic trigger called loadState() on every pass, so an idle server with
+     * pre-generation enabled asked the filesystem whether progress existed several times a
+     * second, forever, to be told "no" each time.
+     */
+    private boolean stateProbed = false;
+
+    /**
      * Rolling {timestampMs, processedCount} samples behind the rate and ETA.
      *
      * FIX: this used to record only completed GENERATIONS, so a run skipping over terrain
@@ -146,6 +166,7 @@ public final class PreGenerator {
         startedManually = manual;
         pauseReason = "";
         rateSamples.clear();
+        abandonInFlight();
 
         save();
         plugin.getLogger().info("Pre-generation started for " + worldName + ": radius " + radius
@@ -197,6 +218,7 @@ public final class PreGenerator {
         pauseReason = "";
         chunkGenTracker.clearPreGenClaims();
         rateSamples.clear();
+        abandonInFlight();
         deleteState();
         plugin.getLogger().info("Pre-generation cancelled — progress discarded.");
     }
@@ -204,6 +226,20 @@ public final class PreGenerator {
     // -------------------------------------------------------------------------
     // Per-tick driver
     // -------------------------------------------------------------------------
+
+    /**
+     * Draws a line under the current run: anything still in flight belongs to it and must
+     * not be charged to whatever comes next.
+     *
+     * Bumping the token is what abandons those callbacks — resetting the counter alone
+     * would let them decrement past zero as they arrive. Also marks the progress file as
+     * already looked for, because every caller either just wrote it or just deleted it.
+     */
+    private void abandonInFlight() {
+        runToken.incrementAndGet();
+        inFlight.set(0);
+        stateProbed = true;
+    }
 
     /** Called once per server tick from {@link DistanceEngine#tick()}. */
     public void tick() {
@@ -342,10 +378,13 @@ public final class PreGenerator {
      * stopped run instead of a broken plugin.
      */
     private void requestChunk(World world, int cx, int cz) {
+        final int token = runToken.get();
         try {
             java.util.concurrent.CompletableFuture<?> future =
                     world.getChunkAtAsync(cx, cz, true);
             future.whenComplete((chunk, error) -> {
+                // The run this chunk belonged to is over — its counters are not ours to touch.
+                if (runToken.get() != token) return;
                 inFlight.decrementAndGet();
                 if (error != null) {
                     plugin.getLogger().warning("Pre-generation failed for chunk " + cx + "," + cz + ": " + error);
@@ -354,7 +393,7 @@ public final class PreGenerator {
                 generated.incrementAndGet();
             });
         } catch (Throwable t) {
-            inFlight.decrementAndGet();
+            if (runToken.get() == token) inFlight.decrementAndGet();
             // FIX: this used to call cancel(), which deletes the progress file outright, so a
             // single refused chunk request threw away an entire run — hours of generation on a
             // large radius — and the log line blamed the server jar whatever the real cause
@@ -390,6 +429,7 @@ public final class PreGenerator {
         running = false;
         paused = false;
         chunkGenTracker.clearPreGenClaims();
+        abandonInFlight();
         deleteState();
     }
 
@@ -402,10 +442,16 @@ public final class PreGenerator {
         if (world == null) return;
 
         // Resume an interrupted run rather than starting a fresh one over the same ground.
-        if (loadState()) {
-            plugin.getLogger().info("Resuming interrupted pre-generation for " + worldName
-                    + " at " + generated.get() + "/" + totalChunks() + " chunks.");
-            return;
+        // Looked for once: nothing outside this class writes the file, so asking the
+        // filesystem again on every pass only produces the same answer at four stats a
+        // second for as long as the server stays empty.
+        if (!stateProbed) {
+            stateProbed = true;
+            if (loadState()) {
+                plugin.getLogger().info("Resuming interrupted pre-generation for " + worldName
+                        + " at " + generated.get() + "/" + totalChunks() + " chunks.");
+                return;
+            }
         }
         int spawnChunkX = world.getSpawnLocation().getBlockX() >> 4;
         int spawnChunkZ = world.getSpawnLocation().getBlockZ() >> 4;
@@ -549,6 +595,19 @@ public final class PreGenerator {
             centerZ   = o.get("centerZ").getAsInt();
             radius    = o.get("radius").getAsInt();
             index     = o.get("index").getAsInt();
+
+            // FIX: the file was trusted as written. A radius past the configured maximum —
+            // an old file kept after the limit was lowered, or one edited by hand — resumed
+            // a run that start() would have refused outright, and a radius of zero or less
+            // made totalChunks() nonsense. The same bounds apply however a run begins.
+            if (radius < 1 || radius > config.pregenMaxRadius) {
+                plugin.getLogger().warning("Ignoring " + STATE_FILE + ": radius " + radius
+                        + " is outside the allowed range 1-" + config.pregenMaxRadius
+                        + ". Start a new run with /vdt pregen start.");
+                running = false;
+                return false;
+            }
+            if (index < 0) index = 0;
             generated.set(o.has("generated") ? o.get("generated").getAsInt() : 0);
             alreadyPresent = o.has("alreadyPresent") ? o.get("alreadyPresent").getAsInt() : 0;
             paused    = o.has("paused") && o.get("paused").getAsBoolean();

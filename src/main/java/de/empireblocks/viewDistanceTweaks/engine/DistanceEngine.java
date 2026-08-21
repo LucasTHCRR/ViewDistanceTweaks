@@ -804,9 +804,8 @@ public final class DistanceEngine {
             if (decreaseCounters.get(key) >= config.passedChecksForDecrease) {
                 int applySim  = simIncreasing  ? currentSim  : targetSim;
                 int applyView = viewIncreasing ? currentView : targetView;
-                applyDistances(world, applySim, applyView, true, String.format(
-                        "decrease (mspt=%.1f%s, mode=%s)", currentMspt,
-                        varianceOverload ? ", high variance" : "", config.adjustmentMode));
+                applyDistances(world, applySim, applyView, true,
+                        decreaseReason(ws, currentSim, currentView, currentMspt, varianceOverload));
                 decreaseCounters.put(key, 0);
             }
         } else if (anyIncrease) {
@@ -843,6 +842,33 @@ public final class DistanceEngine {
                     String.format("emergency relief engaged (mspt=%.1f, already at minimum)", currentMspt)));
             while (history.size() > HISTORY_SIZE) history.pollFirst();
         }
+    }
+
+    /**
+     * Why a decrease is being applied, in terms of what actually drove it.
+     *
+     * FIX: this always read "decrease (mspt=X, mode=Y)", which blames tick load for every
+     * reduction. A world sitting above its configured maximum — the usual case right after
+     * installing, because server.properties and config.yml disagree — is brought into range
+     * by the min/max clamp, not by load. The line then reported "decrease (mspt=1.9,
+     * mode=reactive)" on a server idling at 1.9ms, which reads as a malfunction and sent at
+     * least one admin looking for a bug that was not there. /vdt history exists to answer
+     * "why is my view distance 6"; an answer that names the wrong cause is worse than none.
+     */
+    private String decreaseReason(WorldSettings ws, int currentSim, int currentView,
+                                  double mspt, boolean varianceOverload) {
+        boolean simOverMax  = !ws.excludeSimulation && currentSim  > ws.maxSimDistance;
+        boolean viewOverMax = !ws.excludeView       && currentView > ws.maxViewDistance;
+        if (simOverMax || viewOverMax) {
+            StringBuilder over = new StringBuilder("above the configured maximum (");
+            if (simOverMax)  over.append("sim ").append(currentSim).append(" > ").append(ws.maxSimDistance);
+            if (simOverMax && viewOverMax) over.append(", ");
+            if (viewOverMax) over.append("view ").append(currentView).append(" > ").append(ws.maxViewDistance);
+            over.append(") — brought into range");
+            return over.toString();
+        }
+        return String.format("decrease (mspt=%.1f%s, mode=%s)", mspt,
+                varianceOverload ? ", high variance" : "", config.adjustmentMode);
     }
 
     // -------------------------------------------------------------------------

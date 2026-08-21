@@ -1,6 +1,7 @@
 package de.empireblocks.viewDistanceTweaks;
 
 import de.empireblocks.viewDistanceTweaks.command.VdtCommand;
+import de.empireblocks.viewDistanceTweaks.config.ConfigUpgrader;
 import de.empireblocks.viewDistanceTweaks.config.Messages;
 import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
 import de.empireblocks.viewDistanceTweaks.engine.DistanceEngine;
@@ -147,8 +148,45 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         return getFile();
     }
 
+
+    /**
+     * Tops up config.yml with whatever a newer build added, before it is read.
+     *
+     * Bukkit only writes the bundled config when the file is missing, so an upgraded server
+     * kept its original copy and every option added since ran on a code default with only a
+     * warning to say so — one that repeated forever, because the version marker was never
+     * written back either. Runs before reloadConfig() so the values land in the same pass
+     * rather than a restart later.
+     */
+    private void upgradeConfigFile() {
+        String shipped;
+        try (java.io.InputStream in = getResource("config.yml")) {
+            if (in == null) return;
+            shipped = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            getLogger().warning("Could not read the bundled config.yml: " + e.getMessage());
+            return;
+        }
+
+        ConfigUpgrader.Result result = ConfigUpgrader.upgrade(
+                new java.io.File(getDataFolder(), "config.yml").toPath(),
+                shipped, VdtConfig.CURRENT_CONFIG_VERSION);
+
+        if (result.failure() != null) {
+            getLogger().warning("config.yml could not be updated automatically ("
+                    + result.failure() + "). Your file is unchanged.");
+        } else if (!result.added().isEmpty()) {
+            getLogger().info("Added " + result.added().size() + " missing block(s) to config.yml: "
+                    + String.join(", ", result.added())
+                    + ". Your previous file is kept as config.yml.bak.");
+        } else if (result.versionBumped()) {
+            getLogger().info("config.yml was already complete; its version marker is now up to date.");
+        }
+    }
+
     // re-reads config.yml and messages.yml into the shared instances
     public void reloadConfiguration() {
+        upgradeConfigFile();
         reloadConfig();
         config.load(getConfig(), getLogger());
         // A reload re-reads the base config, which wipes any profile overlay — re-apply

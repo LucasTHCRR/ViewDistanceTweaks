@@ -49,7 +49,7 @@ There is nothing to wire up. Drop the jar in, restart, and the defaults already 
 
 MSPT is sampled every tick. Every `ticks-per-check` (30 seconds out of the box) each world gets looked at once and the answer is up, down, or leave it alone.
 
-**Three modes.** `proactive` works from a chunk budget: you say how many ticking and non-ticking chunks the server should carry in total, and it solves for the distance that fits. `reactive` ignores chunk counts and only watches MSPT against two thresholds. `mixed` runs both and lets the more pessimistic one win, which is the right answer on most servers.
+**Four modes.** `proactive` works from a chunk budget: you say how many ticking and non-ticking chunks the server should carry in total, and it solves for the distance that fits. `reactive` ignores chunk counts and only watches MSPT against two thresholds. `mixed` runs both and lets the more pessimistic one win, which is the right answer on most servers. `off` never touches view or simulation distance at all — for servers that want only the pre-generation and pre-loading subsystems, which run independently of the distance engine.
 
 **It does not repeat mistakes.** A linear regression over the last 30 minutes of chunk-count and MSPT pairs predicts what the next step up would cost. If that prediction lands above the decrease threshold, the increase simply never happens. This is what breaks the usual raise, lag, drop, raise again loop.
 
@@ -309,6 +309,12 @@ predictive-preloading:
 #               (based on chunk count targets)
 #   reactive  – Reacts to MSPT changes
 #   mixed     – Combines both; prioritises reduction when overloaded (recommended)
+#   off       – Disables automatic sim/view distance management entirely. Sim/view
+#               distance is left exactly as-is; only /vdt simulationdistance|viewdistance
+#               (temporary overrides) can still change it. Everything else keeps working
+#               independently — idle pre-generation, predictive pre-loading, AFK
+#               throttling, per-player fixed distances, MSPT tracking. Use this if you
+#               only want the pre-generation/pre-loading subsystems and nothing else.
 adjustment-mode: mixed
 
 # How many ticks after plugin start should be waited before the first check runs?

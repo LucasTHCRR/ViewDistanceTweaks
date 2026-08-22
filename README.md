@@ -1,28 +1,25 @@
 <div align="center">
   <img src="icon.png" alt="ViewDistanceTweaks" width="128" height="128">
 
-  <p>
-    <a href="https://dc.gg/paperstream"><img alt="Discord" src="https://img.shields.io/badge/Discord-dc.gg%2Fpaperstream-5865F2?style=flat-square&logo=discord&logoColor=white"></a>
-    <a href="https://modrinth.com/plugin/viewdistancetweaks/versions"><img alt="Release" src="https://img.shields.io/modrinth/v/viewdistancetweaks?style=flat-square&label=release&color=00AF5C"></a>
-    <a href="https://modrinth.com/plugin/viewdistancetweaks"><img alt="Downloads" src="https://img.shields.io/modrinth/dt/viewdistancetweaks?style=flat-square&label=downloads&color=00AF5C"></a>
-    <a href="https://bstats.org/plugin/bukkit/ViewDistance-Tweaks/32343"><img alt="Servers" src="https://img.shields.io/badge/bStats-servers-1E90FF?style=flat-square"></a>
-    <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square">
-  </p>
+[![Discord](https://img.shields.io/badge/Discord-dc.gg%2Fpaperstream-5865F2?style=flat-square&logo=discord&logoColor=white)](https://dc.gg/paperstream)
+[![Release](https://img.shields.io/modrinth/v/viewdistancetweaks?style=flat-square&label=release&color=00AF5C)](https://modrinth.com/plugin/viewdistancetweaks/versions)
+[![Downloads](https://img.shields.io/modrinth/dt/viewdistancetweaks?style=flat-square&label=downloads&color=00AF5C)](https://modrinth.com/plugin/viewdistancetweaks)
+[![Servers](https://img.shields.io/bstats/servers/32343?style=flat-square&label=servers&color=1E90FF)](https://bstats.org/plugin/bukkit/ViewDistance-Tweaks/32343)
+[![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](https://www.gnu.org/licenses/gpl-3.0.txt)
 
-  <p>
-    <img alt="Built with Java 21" height="56" src="https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/built-with/java21_vector.svg">
-    <img alt="Available for Paper" height="56" src="https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/supported/paper_vector.svg">
-    <img alt="Available for Purpur" height="56" src="https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/supported/purpur_vector.svg">
-    <img alt="Available for Spigot" height="56" src="https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/supported/spigot_vector.svg">
-    <img alt="Available for Bukkit" height="56" src="https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/supported/bukkit_vector.svg">
-  </p>
+[![Built with Java 21](https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/built-with/java21_vector.svg)](https://adoptium.net/)
+[![Available for Paper](https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/supported/paper_vector.svg)](https://papermc.io/)
+[![Available for Purpur](https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/supported/purpur_vector.svg)](https://purpurmc.org/)
+[![Available for Spigot](https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/supported/spigot_vector.svg)](https://www.spigotmc.org/)
+[![Available for Bukkit](https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/supported/bukkit_vector.svg)](https://dev.bukkit.org/)
 
-  <p>
-  <a href="https://dc.gg/paperstream"><img alt="Chat with us on Discord" height="56" src="https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/social/discord-plural_vector.svg"></a>
-  </p>
+[![Chat with us on Discord](https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/social/discord-plural_vector.svg)](https://dc.gg/paperstream)
+[![Available on Codeberg](https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/available/codeberg_vector.svg)](https://codeberg.org/LucasTHCR/ViewDistanceTweaks)
+
 </div>
 
 [![bStats](https://bstats.org/signatures/bukkit/ViewDistance-Tweaks.svg)](https://bstats.org/plugin/bukkit/ViewDistance-Tweaks/32343)
+
 # ViewDistanceTweaks
 ### *Your server. Your performance.*
 
@@ -38,7 +35,7 @@ There is nothing to wire up. Drop the jar in, restart, and the defaults already 
 
 ---
 
-## 📦 Requirements
+## Requirements
 
 | | |
 |---|---|
@@ -49,11 +46,11 @@ There is nothing to wire up. Drop the jar in, restart, and the defaults already 
 
 ---
 
-## 🔧 How it decides
+## How it decides
 
 MSPT is sampled every tick. Every `ticks-per-check` (30 seconds out of the box) each world gets looked at once and the answer is up, down, or leave it alone.
 
-**Four modes.** `proactive` works from a chunk budget: you say how many ticking and non-ticking chunks the server should carry in total, and it solves for the distance that fits. `reactive` ignores chunk counts and only watches MSPT against two thresholds. `mixed` runs both and lets the more pessimistic one win, which is the right answer on most servers. `off` never touches view or simulation distance at all — for servers that want only the pre-generation and pre-loading subsystems, which run independently of the distance engine.
+**Four modes.** `proactive` works from a chunk budget: you say how many ticking and non-ticking chunks the server should carry in total, and it solves for the distance that fits. `reactive` ignores chunk counts and only watches MSPT against two thresholds. `mixed` runs both and lets the more pessimistic one win, which is the right answer on most servers. `off` never touches view or simulation distance at all. That suits servers that want only the pre-generation and pre-loading subsystems, which run independently of the distance engine.
 
 **It does not repeat mistakes.** A linear regression over the last 30 minutes of chunk-count and MSPT pairs predicts what the next step up would cost. If that prediction lands above the decrease threshold, the increase simply never happens. This is what breaks the usual raise, lag, drop, raise again loop.
 
@@ -65,7 +62,7 @@ MSPT is sampled every tick. Every `ticks-per-check` (30 seconds out of the box) 
 
 ---
 
-## 🛡️ Safety nets
+## Safety nets
 
 MSPT is not the only thing worth reacting to, so a handful of subsystems watch other signals. Everything here except the memory safeguard is off by default.
 
@@ -81,7 +78,7 @@ MSPT is not the only thing worth reacting to, so a handful of subsystems watch o
 
 ---
 
-## 👤 Per-player distances
+## Per-player distances
 
 Two permission families set a distance for one player without touching the world:
 
@@ -98,7 +95,7 @@ The view distance one is client-side and costs the server nothing extra. The sim
 
 ---
 
-## 🎛️ Presets and profiles
+## Presets and profiles
 
 Two different things with annoyingly similar names.
 
@@ -108,7 +105,7 @@ Two different things with annoyingly similar names.
 
 ---
 
-## 🌍 Pre-generating terrain
+## Pre-generating terrain
 
 Generating a chunk is the most expensive thing a server does, and the one everything else here can only react to. Building the terrain in advance removes the cause: what already exists is read from disk, which is cheap, and the chunk-generation safeguard never has to trip.
 
@@ -124,11 +121,11 @@ Switch on `idle-pregeneration` and it runs whenever the last player logs off, pa
 
 Three things keep it from becoming the problem it solves. It throttles against the same rolling MSPT average the distance engine uses, so the two never disagree about whether the server is busy. It **stops** rather than slows when free heap runs low, because a slower path to an OutOfMemoryError is still an OutOfMemoryError. And it writes progress to disk, so a crash or a nightly reboot resumes exactly where it left off instead of quietly losing hours of work.
 
-It also excludes its own chunks from the chunk-generation safeguard. Without that, starting a run would make the plugin think players were outrunning the generator and clamp everyone's view distance — the plugin fighting itself.
+It also excludes its own chunks from the chunk-generation safeguard. Without that, starting a run would make the plugin think players were outrunning the generator and clamp everyone's view distance, the plugin fighting itself.
 
 ---
 
-## 🧭 Predictive pre-loading
+## Predictive pre-loading
 
 Loads chunks along the path of a fast-moving player, so arriving somewhere does not stall the tick.
 
@@ -136,22 +133,22 @@ Worth being precise about what this is: it makes chunks ready **server-side**. I
 
 Prediction follows the movement vector rather than where the player is looking. During elytra flight the view swings around constantly while the flight path stays straight, and it is the path that decides which chunks the server will need. Look direction can be blended in at half weight for players about to turn, but it is off by default.
 
-Generation is off by default too, and should stay that way. With it on this stops being a loader and becomes a second, uncontrolled terrain generator driven by whoever is flying fastest — the exact load spike the rest of the plugin exists to contain. Unexplored terrain is what pre-generation is for.
+Generation is off by default too, and should stay that way. With it on this stops being a loader and becomes a second, uncontrolled terrain generator driven by whoever is flying fastest, the exact load spike the rest of the plugin exists to contain. Unexplored terrain is what pre-generation is for.
 
 ---
 
-## ⚙️ Configuration
+## Configuration
 
 <details>
 <summary>Click to expand the full config.yml</summary>
 
 ```yaml
 # ============================================================
-#   ViewDistanceTweaks – LucasTHCR Edition
+#   ViewDistanceTweaks - LucasTHCR Edition
 #   Compatible with Paper 1.21.* - 26.*+
 # ============================================================
 
-# Plugin version – DO NOT CHANGE
+# Plugin version - DO NOT CHANGE
 version: 2
 
 # Master switch. The plugin manages sim/view distance out of the box with the
@@ -168,7 +165,7 @@ enabled: true
 # (This was called update-checker before 2.8.3; the old name still works.)
 update-notify: true
 
-# Installs new releases on its own. OFF by default — you decide each update.
+# Installs new releases on its own. OFF by default, you decide each update.
 # Set enabled to true if you would rather not think about it again.
 #
 # This only ever touches ViewDistanceTweaks. No other plugin is looked at, let
@@ -206,7 +203,7 @@ auto-update:
 # Builds terrain ahead of time, so players never wait for it. Generating a chunk
 # is the most expensive thing a server does and the one this plugin can otherwise
 # only react to. Terrain that already exists is read from disk instead, which is
-# cheap — and the chunk-generation safeguard never has to trip at all.
+# cheap, and the chunk-generation safeguard never has to trip at all.
 #
 # Three rules keep it from becoming the problem it is meant to solve:
 #   * It throttles against the same rolling MSPT average the distance engine uses,
@@ -270,7 +267,7 @@ idle-pregeneration:
 # not stall the tick.
 #
 # To be clear about what this is: it makes chunks ready SERVER-side. It does not
-# let anyone see further — the client still receives only what its own view
+# let anyone see further. The client still receives only what its own view
 # distance covers. The visible result is the absence of a hitch, not a wider
 # horizon.
 #
@@ -300,7 +297,7 @@ predictive-preloading:
 
   # Allow pre-loading to GENERATE terrain that does not exist yet.
   # Leave this false. With it on, this stops being a loader and becomes a second,
-  # uncontrolled generator driven by whoever is flying fastest — the exact load
+  # uncontrolled generator driven by whoever is flying fastest, the exact load
   # spike the rest of the plugin exists to contain. Use idle-pregeneration for
   # unexplored terrain instead.
   allow-generation: false
@@ -309,20 +306,20 @@ predictive-preloading:
 #   ADJUSTMENT
 # ============================================================
 # Adjustment mode:
-#   proactive – Adjusts distances before performance suffers
+#   proactive - Adjusts distances before performance suffers
 #               (based on chunk count targets)
-#   reactive  – Reacts to MSPT changes
-#   mixed     – Combines both; prioritises reduction when overloaded (recommended)
-#   off       – Disables automatic sim/view distance management entirely. Sim/view
+#   reactive  - Reacts to MSPT changes
+#   mixed     - Combines both; prioritises reduction when overloaded (recommended)
+#   off       - Disables automatic sim/view distance management entirely. Sim/view
 #               distance is left exactly as-is; only /vdt simulationdistance|viewdistance
 #               (temporary overrides) can still change it. Everything else keeps working
-#               independently — idle pre-generation, predictive pre-loading, AFK
+#               independently: idle pre-generation, predictive pre-loading, AFK
 #               throttling, per-player fixed distances, MSPT tracking. Use this if you
 #               only want the pre-generation/pre-loading subsystems and nothing else.
 adjustment-mode: mixed
 
 # How many ticks after plugin start should be waited before the first check runs?
-# 2400 = 2 minutes – useful to let the server stabilise after a restart.
+# 2400 = 2 minutes, useful to let the server stabilise after a restart.
 start-delay: 2400
 
 # How many ticks between checks for whether distances need to be adjusted?
@@ -330,7 +327,7 @@ start-delay: 2400
 ticks-per-check: 600
 
 # How many consecutive checks must confirm an increase before it is applied?
-# Higher value = more conservative (recommended: 8–15)
+# Higher value = more conservative (recommended: 8-15)
 passed-checks-for-increase: 10
 
 # How many consecutive checks must confirm a decrease?
@@ -345,11 +342,11 @@ log-changes: true
 announce-changes-in-chat: false
 
 # Format of the announce message. Placeholders:
-#   {world}   – world name
-#   {oldSim}  – old simulation distance
-#   {newSim}  – new simulation distance
-#   {oldView} – old view distance
-#   {newView} – new view distance
+#   {world}   - world name
+#   {oldSim}  - old simulation distance
+#   {newSim}  - new simulation distance
+#   {oldView} - old view distance
+#   {newView} - new view distance
 # Colours with & are supported.
 announce-format: "&7[VDT] &f{world}: Sim &e{oldSim}&7→&a{newSim} &f| View &e{oldView}&7→&a{newView}"
 
@@ -360,27 +357,27 @@ proactive-mode-settings:
 
   # Maximum number of ticking chunks globally (across all worlds).
   # Formula: (2*sim+1)^2 * number of players
-  # Example: 20 players, Sim 8 → (17)^2 * 20 = 5780
+  # Example: 20 players, Sim 8 -> (17)^2 * 20 = 5780
   global-ticking-chunk-count-target: 5780
 
   # Maximum number of non-ticking chunks globally (View minus Sim).
   # Formula: ((2*view+1)^2 - (2*sim+1)^2) * number of players
-  # Example: 20 players, View 12, Sim 8 → (625 - 289) * 20 = 6720
+  # Example: 20 players, View 12, Sim 8 -> (625 - 289) * 20 = 6720
   global-non-ticking-chunk-count-target: 6720
 
   # NEW in 2.6: what a world with ZERO players should be driven to.
-  #   min  – drop it to its configured minimum (recommended, default)
-  #   max  – drive it to its configured maximum (behaviour before 2.6)
-  #   keep – leave whatever it currently has
+  #   min  - drop it to its configured minimum (recommended, default)
+  #   max  - drive it to its configured maximum (behaviour before 2.6)
+  #   keep - leave whatever it currently has
   # No chunks tick while a world is empty, so "max" costs nothing right up until
-  # someone walks in — at which point they land on a fully maxed-out world and
+  # someone walks in, at which point they land on a fully maxed-out world and
   # max-decrease-step can only walk it back down one notch per check. That is the
   # exact load spike startup-grace exists to prevent, hence "min" as the default.
   empty-world-target: min
 
   # NEW in 2.7: weigh chunks by what is actually IN them instead of counting
   # them all the same. An ocean chunk costs almost nothing; a chunk holding a
-  # 500-hopper sorting system can dominate a tick on its own — yet the plain
+  # 500-hopper sorting system can dominate a tick on its own, yet the plain
   # (2*d+1)^2 formula treats both as one unit, so a redstone-heavy world gets
   # the same budget as a world full of water.
   #
@@ -429,7 +426,7 @@ reactive-mode-settings:
   # View distance is only reduced once simulation distance has already hit its
   # configured minimum for that world. Simulation distance has a bigger impact
   # on TPS, while reducing view distance causes visible chunk flicker for
-  # players — so this avoids touching view distance unless it's really needed.
+  # players, so this avoids touching view distance unless it's really needed.
   # If false: simulation and view distance are reduced together (old behavior).
   # Default: false
   prioritize-simulation-distance: false
@@ -438,8 +435,8 @@ reactive-mode-settings:
   # check cycle, in EACH direction. Setting these to 1 gives the old behavior
   # (always +/-1 per check). Higher values let the plugin react faster to big
   # swings in server load, at the cost of bigger visible/perf jumps per step.
-  #   max-increase-step – limits how much distance can grow in one check
-  #   max-decrease-step – limits how much distance can shrink in one check
+  #   max-increase-step - limits how much distance can grow in one check
+  #   max-decrease-step - limits how much distance can shrink in one check
   # Default: 1 for both (safe, gradual behavior)
   max-increase-step: 1
   max-decrease-step: 1
@@ -497,12 +494,12 @@ reactive-mode-settings:
       # decreases), even if average MSPT looks fine. Recommended: true.
       block-increase-on-high-variance: true
 
-      # Standard deviation is symmetric — it measures how spread out recent ticks
+      # Standard deviation is symmetric. It measures how spread out recent ticks
       # are around the average, regardless of direction. A server bouncing between
       # 4ms and 18ms (avg ~10ms, still totally fine) can trip the same stddev
       # threshold as one bouncing between 40ms and 55ms (avg ~47ms, actually
       # struggling). Variance is only treated as overload once the average MSPT
-      # is at least this high — below it, variance is ignored even if it exceeds
+      # is at least this high. Below it, variance is ignored even if it exceeds
       # variance-threshold above.
       min-avg-mspt-to-trigger: 25.0
 
@@ -511,7 +508,7 @@ reactive-mode-settings:
 # ============================================================
 # Lets specific players (e.g. mods, streamers) keep a fixed CLIENT-SIDE view
 # distance regardless of what the plugin sets for the world. This only affects
-# what that individual player receives — it does NOT change the world's
+# what that individual player receives. It does NOT change the world's
 # server-side view distance or the chunk budget the rest of this plugin manages.
 #
 # Grant a permission "<permission-prefix><value>" to set that player's fixed
@@ -521,7 +518,7 @@ reactive-mode-settings:
 # Valid values are 2-32; anything higher is clamped to 32. Note that a player
 # never sees more chunks than their own client render-distance setting allows.
 # Taking the permission away again hands the player back to their world's
-# normal, plugin-managed view distance — no relog needed.
+# normal, plugin-managed view distance, no relog needed.
 per-player-fixed-view-distance:
   # Must be true for the viewdistancetweaks.fixed.<value> permissions to do
   # anything. Works independently of the "enabled" master switch at the top.
@@ -534,7 +531,7 @@ per-player-fixed-view-distance:
 # ============================================================
 # Exactly the same idea as the fixed view distance above, but for simulation
 # distance (Paper's Player#setSimulationDistance). Simulation distance controls
-# how far around that player the world actually TICKS — mobs, redstone, crops.
+# how far around that player the world actually TICKS: mobs, redstone, crops.
 #
 # Careful: unlike view distance this genuinely costs server performance, so
 # handing it out widely will hurt. It is meant for a handful of staff members,
@@ -544,7 +541,7 @@ per-player-fixed-view-distance:
 #
 # Valid values are 2-32; anything higher is clamped to 32. If a player holds
 # several such permissions, the highest value is used. Taking the permission
-# away hands the player back to their world's normal distance — no relog needed.
+# away hands the player back to their world's normal distance, no relog needed.
 # Use a DIFFERENT permission-prefix than the view-distance feature above,
 # otherwise a single permission would set both values at once.
 per-player-fixed-simulation-distance:
@@ -641,7 +638,7 @@ emergency-relief:
 # ============================================================
 #   MEMORY SAFEGUARD (NEW in 2.7)
 # ============================================================
-# Distances don't only cost CPU — every extra ring of chunks stays resident in
+# Distances don't only cost CPU. Every extra ring of chunks stays resident in
 # the heap. A server can sit at a perfect 20ms MSPT and still be one increase
 # away from spending every tick in garbage collection, at which point MSPT
 # reacts far too late to be useful as the only signal.
@@ -657,7 +654,7 @@ memory-safeguard:
 #   PROFILES (optional, NEW in 2.7)
 # ============================================================
 # Named overlays for a handful of tuning values, switchable in-game with
-# /vdt profile <name> — no config editing mid-event. "normal" is always
+# /vdt profile <name>, no config editing mid-event. "normal" is always
 # available and means "the values configured above".
 #
 # Supported keys inside a profile:
@@ -687,7 +684,7 @@ profiles:
 # whatever distance the world already had (which could be near max after a
 # config change or a manual override, and cause instant overload/crash on a
 # cold-started server). Once duration-ticks has passed, normal proactive/
-# reactive/mixed adjustment takes back over as usual — and max-increase-step
+# reactive/mixed adjustment takes back over as usual, and max-increase-step
 # still limits how fast it's then allowed to climb back up.
 startup-grace:
   enabled: false
@@ -747,7 +744,7 @@ world-settings:
   #   chunk-weight: 0.8
   #   priority-world: false
 
-  # Example: End world (many empty chunks → lower weight)
+  # Example: End world (many empty chunks -> lower weight)
   # world_the_end:
   #   simulation-distance:
   #     min-simulation-distance: 4
@@ -777,7 +774,7 @@ Distances are counted in **chunks** and timings in **ticks**, so `ticks-per-chec
 
 ---
 
-## 🔑 Commands
+## Commands
 
 | Command | What it does |
 |---|---|
@@ -815,7 +812,7 @@ Everything below defaults to OP, except the two numeric families which are never
 
 ---
 
-## 📋 Placeholders
+## Placeholders
 
 Needs [PlaceholderAPI](https://modrinth.com/plugin/placeholderapi). All of them are prefixed `%viewdistancetweaks_`.
 
@@ -854,7 +851,7 @@ Needs [PlaceholderAPI](https://modrinth.com/plugin/placeholderapi). All of them 
 
 ---
 
-## 👥 Credits
+## Credits
 
 | | |
 |---|---|
@@ -864,7 +861,7 @@ Questions, bug reports and feature ideas: [dc.gg/paperstream](https://dc.gg/pape
 
 ---
 
-## 📄 License
+## License
 
 Copyright (C) 2026 LucasTHCR
 

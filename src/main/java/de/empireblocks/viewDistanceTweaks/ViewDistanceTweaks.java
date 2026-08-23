@@ -20,7 +20,8 @@ import java.util.Objects;
 // just plugin lifecycle here, the actual logic lives in VdtConfig/MsptTracker/DistanceEngine etc.
 public final class ViewDistanceTweaks extends JavaPlugin {
 
-    // bStats plugin ID (https://bstats.org/plugin/bukkit/ViewDistanceTweaks/32343)
+    // bStats plugin ID (https://bstats.org/plugin/bukkit/ViewDistance-Tweaks/32343).
+    // The hyphen is part of the registered name; without it bStats only redirects.
     private static final int BSTATS_ID = 32343;
 
     // Modrinth project ID for update checking

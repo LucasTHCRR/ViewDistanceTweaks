@@ -4,6 +4,7 @@ import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
 import de.empireblocks.viewDistanceTweaks.engine.ChunkGenTracker;
 import de.empireblocks.viewDistanceTweaks.engine.MsptTracker;
 import de.empireblocks.viewDistanceTweaks.engine.PreGenerator;
+import de.empireblocks.viewDistanceTweaks.util.SchedulerAdapter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -28,7 +29,8 @@ class PreGeneratorRunIsolationTest {
         VdtConfig config = new VdtConfig();
         config.pregenMaxRadius = 1000;
         config.pregenChunksPerBatch = 8;
-        return new PreGenerator(null, config, new MsptTracker(config), new ChunkGenTracker(config));
+        return new PreGenerator(null, config, new MsptTracker(config), new ChunkGenTracker(config),
+                new SchedulerAdapter(null));
     }
 
     private AtomicInteger atomic(PreGenerator pregen, String name) throws Exception {

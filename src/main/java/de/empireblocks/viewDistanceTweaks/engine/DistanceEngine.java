@@ -71,6 +71,7 @@ public final class DistanceEngine {
     private final ComplexityWeigher complexityWeigher;
     private final PreGenerator      preGenerator;
     private final VectorPreloader   vectorPreloader;
+    private final PlayerSnapshot    playerSnapshot;
 
     // Cached once per global refresh so every world's check sees the same figure.
     private double cachedFreeMemoryPercent = 100.0;
@@ -147,9 +148,10 @@ public final class DistanceEngine {
         this.chunkGenTracker   = new ChunkGenTracker(config);
         this.clusterAnalyzer   = new ClusterAnalyzer(config);
         this.emergencyRelief   = new EmergencyRelief(plugin, config);
-        this.complexityWeigher = new ComplexityWeigher(config);
-        this.preGenerator      = new PreGenerator(plugin, config, msptTracker, chunkGenTracker);
-        this.vectorPreloader   = new VectorPreloader(plugin, config, msptTracker);
+        this.complexityWeigher = new ComplexityWeigher(config, scheduler);
+        this.playerSnapshot    = new PlayerSnapshot(scheduler, afkTracker);
+        this.preGenerator      = new PreGenerator(plugin, config, msptTracker, chunkGenTracker, scheduler);
+        this.vectorPreloader   = new VectorPreloader(plugin, config, msptTracker, scheduler);
 
         this.fixedView = new PerPlayerOverride(
                 "per-player-fixed-view-distance", "Player#setViewDistance",
@@ -492,14 +494,17 @@ public final class DistanceEngine {
         // FEATURE: memory-safeguard — sampled here so every world's check in this cycle
         // sees one consistent figure instead of each re-reading a drifting value.
         cachedFreeMemoryPercent = MemoryMonitor.freePercent();
+        // Where everyone is, gathered from each player's own region — the input both
+        // features below need and neither may read directly. See PlayerSnapshot.
+        playerSnapshot.refresh();
         // FEATURE: complexity-weighting — re-sample chunk complexity on the same cadence.
-        complexityWeigher.refresh(Bukkit.getWorlds());
+        complexityWeigher.refresh(Bukkit.getWorlds(), playerSnapshot);
         // FEATURE: density-based-scaling — same cadence, same reason: one consistent
         // figure per cycle instead of an O(n^2) recount per formula call.
         cachedClusterBonus.clear();
         if (config.densityScalingEnabled) {
             for (World w : Bukkit.getWorlds()) {
-                cachedClusterBonus.put(w.getName(), clusterAnalyzer.bonusFor(w));
+                cachedClusterBonus.put(w.getName(), clusterAnalyzer.bonusFor(playerSnapshot.inWorld(w.getName())));
             }
         }
         // FEATURE: mspt-variance — a server can look fine on average but still be
@@ -951,6 +956,7 @@ public final class DistanceEngine {
         // their movement vector. Without this it kept one entry for every player who had
         // ever moved fast, for as long as the server ran.
         vectorPreloader.forget(id);
+        playerSnapshot.forget(id);
         fixedView.forget(id);
         fixedSim.forget(id);
     }
@@ -959,15 +965,23 @@ public final class DistanceEngine {
     public List<FixedOverrideInfo> getActiveFixedOverrides() {
         List<FixedOverrideInfo> out = new ArrayList<>();
         for (Player player : Bukkit.getOnlinePlayers()) {
-            Integer view = fixedView.appliedValueIfOverridden(player);
-            Integer sim  = fixedSim.appliedValueIfOverridden(player);
+            // getWorld() on a Player is a cross-region read on Folia; the snapshot already
+            // carries which world each player was last seen in, gathered from their own
+            // region. A player we have never sampled yet simply has nothing to report.
+            String worldName = playerSnapshot.worldOf(player.getUniqueId());
+            if (worldName == null) continue;
+            World world = Bukkit.getWorld(worldName);
+            if (world == null) continue;
+
+            Integer view = fixedView.appliedValueIfOverridden(player, world.getViewDistance());
+            Integer sim  = fixedSim.appliedValueIfOverridden(player, world.getSimulationDistance());
             if (view == null && sim == null) continue;
             out.add(new FixedOverrideInfo(
                     player.getName(),
-                    player.getWorld().getName(),
+                    worldName,
                     view, sim,
-                    player.getWorld().getViewDistance(),
-                    player.getWorld().getSimulationDistance(),
+                    world.getViewDistance(),
+                    world.getSimulationDistance(),
                     view != null && fixedView.isFromAfk(player),
                     sim  != null && fixedSim.isFromAfk(player)));
         }
@@ -1016,25 +1030,31 @@ public final class DistanceEngine {
             return !applied.isEmpty();
         }
 
-        /** The value we hold for this player, or null if they currently have no override. */
-        Integer appliedValueIfOverridden(Player player) {
+        /**
+         * The value we hold for this player, or null if they currently have no override.
+         *
+         * FIX (Folia): this used to re-derive the answer live — reading the player's
+         * permissions and idle time from whichever thread ran /vdt status, which on Folia
+         * is not the thread that owns them. It now reports what was actually applied and
+         * is still held, which is both thread-safe and a better answer for a command whose
+         * job is to show what the plugin is doing: a value we recorded is a fact, a value
+         * re-resolved at display time is a second opinion that can disagree with it.
+         *
+         * A player we released back to their world's value stays in the map on purpose
+         * (see apply()), so an entry equal to the world's own distance is not an override.
+         */
+        Integer appliedValueIfOverridden(Player player, int worldValueNow) {
             if (apiUnavailable) return null;
-            // FIX (2.7.1): this only consulted the permission, so a player the plugin was
-            // actively throttling for being AFK did not show up in /vdt status --fixed —
-            // the one command whose entire job is making active overrides visible.
-            // Mirrors the same resolution order apply() uses.
-            int resolved = enabled.getAsBoolean() ? resolve(player) : -1;
-            if (resolved < MIN_DISTANCE && config.afkThrottleEnabled && afkTracker.isAfk(player)) {
-                resolved = afkValue.getAsInt();
-            }
-            return resolved >= MIN_DISTANCE ? resolved : null;
+            Integer held = applied.get(player.getUniqueId());
+            if (held == null || held == worldValueNow) return null;
+            return held;
         }
 
         /** True if this player's override comes from the AFK throttle, not a permission. */
         boolean isFromAfk(Player player) {
             if (apiUnavailable || !config.afkThrottleEnabled) return false;
-            int fromPermission = enabled.getAsBoolean() ? resolve(player) : -1;
-            return fromPermission < MIN_DISTANCE && afkTracker.isAfk(player);
+            // Read from the snapshot each region fills in for its own players, never live.
+            return playerSnapshot.isAfk(player.getUniqueId());
         }
 
         void applyAll() {
@@ -1046,7 +1066,19 @@ public final class DistanceEngine {
 
         void apply(Player player, boolean force) {
             if (apiUnavailable) return;
+            // FIX (Folia): everything below reads this player's own state — their effective
+            // permissions, their idle time, the world they are standing in — and then writes
+            // their view distance. All of it belongs to that player's region thread; only the
+            // final setter call used to be dispatched there, while the decision that produced
+            // it was taken on the global one. Dispatch the whole evaluation instead, so the
+            // value applied is derived from state read on the thread that owns it. Inline on
+            // Paper, so nothing there changes.
+            scheduler.runForPlayerNow(player, () -> {
+                if (player.isOnline()) applyNow(player, force);
+            });
+        }
 
+        private void applyNow(Player player, boolean force) {
             UUID id = player.getUniqueId();
             int fixed = enabled.getAsBoolean() ? resolve(player) : -1;
 
@@ -1111,26 +1143,22 @@ public final class DistanceEngine {
             return best;
         }
 
-        /**
-         * Applies the value and records it. On Paper this runs inline (unchanged
-         * behaviour); on Folia it is dispatched to the player's own region thread, which
-         * is why `applied` is only written inside the task rather than by the caller.
-         */
+        /** Applies the value and records what was applied. */
         private void setAndRecord(Player player, int value, UUID id) {
             int clamped = Math.max(MIN_DISTANCE, Math.min(MAX_DISTANCE, value));
-            scheduler.runForPlayerNow(player, () -> {
-                try {
-                    setter.accept(player, clamped);
-                    applied.put(id, clamped);
-                } catch (Throwable t) {
-                    // FIX: this used to be an empty catch, so an unsupported server jar
-                    // looked exactly like a mis-configured permission — no output either way.
-                    apiUnavailable = true;
-                    applied.clear();
-                    plugin.getLogger().warning(label + ": " + apiName + " is not usable on this server ("
-                            + t + ") — the feature is disabled for this session. Paper (or a fork) is required.");
-                }
-            });
+            // Already on the player's own region thread — apply() dispatched the whole
+            // evaluation there, so this must not dispatch a second time.
+            try {
+                setter.accept(player, clamped);
+                applied.put(id, clamped);
+            } catch (Throwable t) {
+                // FIX: this used to be an empty catch, so an unsupported server jar
+                // looked exactly like a mis-configured permission — no output either way.
+                apiUnavailable = true;
+                applied.clear();
+                plugin.getLogger().warning(label + ": " + apiName + " is not usable on this server ("
+                        + t + ") — the feature is disabled for this session. Paper (or a fork) is required.");
+            }
         }
 
         void forget(UUID id) {
@@ -1387,6 +1415,7 @@ public final class DistanceEngine {
     public ComplexityWeigher complexityWeigher() { return complexityWeigher; }
     public PreGenerator      preGenerator()      { return preGenerator; }
     public VectorPreloader   vectorPreloader()   { return vectorPreloader; }
+    public PlayerSnapshot    playerSnapshot()    { return playerSnapshot; }
 
     public double getFreeMemoryPercent() { return cachedFreeMemoryPercent; }
 

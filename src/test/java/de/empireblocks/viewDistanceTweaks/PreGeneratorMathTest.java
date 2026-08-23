@@ -4,6 +4,7 @@ import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
 import de.empireblocks.viewDistanceTweaks.engine.ChunkGenTracker;
 import de.empireblocks.viewDistanceTweaks.engine.MsptTracker;
 import de.empireblocks.viewDistanceTweaks.engine.PreGenerator;
+import de.empireblocks.viewDistanceTweaks.util.SchedulerAdapter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -24,7 +25,8 @@ class PreGeneratorMathTest {
     /** plugin is null on purpose: the constructor stores it without dereferencing. */
     private PreGenerator generator() {
         VdtConfig config = new VdtConfig();
-        return new PreGenerator(null, config, new MsptTracker(config), new ChunkGenTracker(config));
+        return new PreGenerator(null, config, new MsptTracker(config), new ChunkGenTracker(config),
+                new SchedulerAdapter(null));
     }
 
     private void setRadius(PreGenerator pregen, int radius) throws Exception {

@@ -54,6 +54,16 @@ public final class AfkTracker {
         }
     }
 
+    /**
+     * Whether this player counts as idle.
+     *
+     * FIX (Folia): getIdleDuration() reads the player's own state, so this may only be
+     * called from that player's region thread. Both callers now are: the per-player
+     * override sweep dispatches the whole evaluation there, and PlayerSnapshot asks each
+     * region for its own players. The count for /vdt status and bStats comes from that
+     * snapshot rather than from a loop over every player, which no single thread could
+     * legally run.
+     */
     public boolean isAfk(Player player) {
         if (!config.afkThrottleEnabled) return false;
 
@@ -76,16 +86,6 @@ public final class AfkTracker {
         } catch (Throwable t) {
             return false; // not a Paper server, or the API moved — never guess "AFK"
         }
-    }
-
-    /** Number of currently AFK players, for /vdt status and bStats. */
-    public int countAfk() {
-        if (!config.afkThrottleEnabled) return 0;
-        int n = 0;
-        for (Player p : Bukkit.getOnlinePlayers()) {
-            if (isAfk(p)) n++;
-        }
-        return n;
     }
 
     public boolean isUsingEssentials() {

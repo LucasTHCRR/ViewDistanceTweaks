@@ -3,6 +3,7 @@ package de.empireblocks.viewDistanceTweaks;
 import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
 import de.empireblocks.viewDistanceTweaks.engine.MsptTracker;
 import de.empireblocks.viewDistanceTweaks.engine.VectorPreloader;
+import de.empireblocks.viewDistanceTweaks.util.SchedulerAdapter;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Server;
@@ -22,6 +23,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -136,13 +138,22 @@ class VectorPreloaderPathTest {
         config.preloadBlendLookDirection = false;
         config.preloadAllowGeneration  = false;
 
-        preloader = new VectorPreloader(null, config, new MsptTracker(config));
-        preloadFor = VectorPreloader.class.getDeclaredMethod("preloadFor", Player.class, int.class);
+        preloader = new VectorPreloader(null, config, new MsptTracker(config), new SchedulerAdapter(null));
+        preloadFor = VectorPreloader.class.getDeclaredMethod("preloadFor", Player.class, AtomicInteger.class);
         preloadFor.setAccessible(true);
     }
 
+    /**
+     * Drives one pass and reports how much budget it spent.
+     *
+     * preloadFor() takes the shared budget as an AtomicInteger now, because on Folia each
+     * player's pass runs on that player's own region thread and several of them decrement
+     * it at once. What the test asserts is unchanged: how many chunks this one pass paid for.
+     */
     private int preload(Player player, int budget) throws Exception {
-        return (int) preloadFor.invoke(preloader, player, budget);
+        AtomicInteger remaining = new AtomicInteger(budget);
+        preloadFor.invoke(preloader, player, remaining);
+        return budget - remaining.get();
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
 import de.empireblocks.viewDistanceTweaks.util.MemoryMonitor;
+import de.empireblocks.viewDistanceTweaks.util.SchedulerAdapter;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -62,6 +63,7 @@ public final class PreGenerator {
     private final VdtConfig       config;
     private final MsptTracker     msptTracker;
     private final ChunkGenTracker chunkGenTracker;
+    private final SchedulerAdapter scheduler;
 
     // --- run state -------------------------------------------------------------
     private boolean running = false;
@@ -88,6 +90,17 @@ public final class PreGenerator {
 
     /** Chunk requests handed to the server that have not completed yet. */
     private final AtomicInteger inFlight = new AtomicInteger(0);
+
+    /** Existence probes outstanding — cheap next to a generation, so they get their own cap. */
+    private final AtomicInteger probesInFlight = new AtomicInteger(0);
+
+    /**
+     * Chunks a probe found missing while the generation budget was full, packed as
+     * (x &lt;&lt; 32 | z &amp; 0xffffffff). Bounded by the probe cap above, and drained in order at
+     * the top of every batch so the spiral is still walked outwards.
+     */
+    private final java.util.concurrent.ConcurrentLinkedDeque<Long> pendingGeneration =
+            new java.util.concurrent.ConcurrentLinkedDeque<>();
 
     /**
      * Identifies the current run, so a chunk that completes after its run ended is ignored.
@@ -124,12 +137,13 @@ public final class PreGenerator {
     /** Millisecond timestamp of the last progress write, to keep saves off the hot path. */
     private long lastSaveAt = 0L;
 
-    public PreGenerator(JavaPlugin plugin, VdtConfig config,
-                        MsptTracker msptTracker, ChunkGenTracker chunkGenTracker) {
+    public PreGenerator(JavaPlugin plugin, VdtConfig config, MsptTracker msptTracker,
+                        ChunkGenTracker chunkGenTracker, SchedulerAdapter scheduler) {
         this.plugin = plugin;
         this.config = config;
         this.msptTracker = msptTracker;
         this.chunkGenTracker = chunkGenTracker;
+        this.scheduler = scheduler;
     }
 
     // -------------------------------------------------------------------------
@@ -238,6 +252,8 @@ public final class PreGenerator {
     private void abandonInFlight() {
         runToken.incrementAndGet();
         inFlight.set(0);
+        probesInFlight.set(0);
+        pendingGeneration.clear();
         stateProbed = true;
     }
 
@@ -336,31 +352,108 @@ public final class PreGenerator {
         // pass, so it gets its own, far larger allowance.
         int scanBudget = Math.max(generateBudget, 1) * SCAN_BUDGET_FACTOR;
 
-        for (int scanned = 0; scanned < scanBudget && generateBudget > 0; scanned++) {
+        // FIX (Folia): the existence check used to be world.isChunkGenerated(cx, cz), a
+        // synchronous call that blocks inside CraftWorld on a CompletableFuture. On Folia
+        // that parked the global region thread on a future only that thread could have
+        // completed — the server stopped ticking entirely, the watchdog reported the
+        // global region missing for 30 seconds and it never came back. With
+        // idle-pregeneration's default start-when-empty, that fired on its own the moment
+        // the last player logged off.
+        //
+        // The probe below asks the same question without blocking anyone:
+        // getChunkAtAsync(x, z, false) completes with the chunk when it exists and with
+        // null when it would have to be generated, and it generates nothing either way.
+        // Existing chunks are therefore still skipped far faster than they are built —
+        // the property that keeps a resumed run from crawling over explored ground — but
+        // the answer now arrives in a callback instead of on the calling thread.
+        // Probing is allowed to run ahead of generation — that is what keeps a resumed run
+        // from crawling over explored ground — but only by a bounded window. Without a cap
+        // the spiral is walked to its end within seconds while the backlog of chunks still
+        // to build grows to the size of the whole run: progress then reports 100% with
+        // thousands of chunks outstanding, and a restart at that point loses every one of
+        // them, because the saved position is the probe frontier rather than the work done.
+        int window = Math.max(config.pregenChunksPerBatch, 1) * SCAN_BUDGET_FACTOR;
+        int probeBudget = Math.min(
+                Math.max(generateBudget, 1) * SCAN_BUDGET_FACTOR - probesInFlight.get(),
+                window - pendingGeneration.size() - probesInFlight.get());
+
+        // Chunks a probe already found missing, waiting for a generation slot. Draining
+        // these first keeps the spiral in order and bounds how far probing runs ahead.
+        while (generateBudget > 0 && !pendingGeneration.isEmpty()) {
+            long packed = pendingGeneration.pollFirst();
+            beginGeneration(world, (int) (packed >> 32), (int) packed);
+            generateBudget--;
+        }
+
+        for (int probed = 0; probed < probeBudget; probed++) {
             if (index >= totalChunks()) {
-                finish();
+                finishWhenDrained();
                 return;
             }
             int[] offset = ComplexityWeigher.spiralOffset(index++);
             int cx = centerX + offset[0];
             int cz = centerZ + offset[1];
-
-            // A chunk that already exists costs a disk read, not a generation pass. Skipping
-            // it keeps a resumed run from re-walking ground it already covered.
-            if (world.isChunkGenerated(cx, cz)) {
-                alreadyPresent++;
-                continue;
-            }
-
-            chunkGenTracker.claimForPreGen(worldName, cx, cz);
-            inFlight.incrementAndGet();
-            requestChunk(world, cx, cz);
-            generateBudget--;
+            probe(world, cx, cz);
         }
         // FIX: this used to write the progress file after every batch — several times a
         // second, for a run lasting hours. The file only has to be recent enough that a
         // crash costs seconds of work, not accurate to the individual chunk.
         saveThrottled();
+    }
+
+    /**
+     * Asks whether one chunk already exists, without blocking and without generating it.
+     *
+     * Runs on the region that owns the chunk (inline on Paper) because that is the only
+     * thread allowed to answer the question on Folia.
+     */
+    private void probe(World world, int cx, int cz) {
+        final int token = runToken.get();
+        probesInFlight.incrementAndGet();
+        scheduler.runForChunk(world, cx, cz, () -> {
+            if (runToken.get() != token) { probesInFlight.decrementAndGet(); return; }
+            try {
+                world.getChunkAtAsync(cx, cz, false).whenComplete((chunk, error) -> {
+                    if (runToken.get() != token) { probesInFlight.decrementAndGet(); return; }
+                    probesInFlight.decrementAndGet();
+                    if (error != null) {
+                        // Treat an unanswerable probe as "needs generating" rather than
+                        // silently skipping ground the run is responsible for.
+                        pendingGeneration.addLast(pack(cx, cz));
+                        return;
+                    }
+                    if (chunk != null) {
+                        alreadyPresent++;   // existed already, nothing to build
+                    } else {
+                        pendingGeneration.addLast(pack(cx, cz));
+                    }
+                });
+            } catch (Throwable t) {
+                probesInFlight.decrementAndGet();
+                handleRequestFailure(t, cx, cz);
+            }
+        });
+    }
+
+    /** Claims a chunk for pre-generation and asks for it to be built. */
+    private void beginGeneration(World world, int cx, int cz) {
+        chunkGenTracker.claimForPreGen(worldName, cx, cz);
+        inFlight.incrementAndGet();
+        requestChunk(world, cx, cz);
+    }
+
+    private static long pack(int cx, int cz) {
+        return ((long) cx << 32) | (cz & 0xffffffffL);
+    }
+
+    /**
+     * The spiral has been walked to the end, but probes and generations may still be out.
+     * Finishing early would report a total before the last chunks were built, so the run
+     * only ends once nothing is outstanding.
+     */
+    private void finishWhenDrained() {
+        if (probesInFlight.get() > 0 || inFlight.get() > 0 || !pendingGeneration.isEmpty()) return;
+        finish();
     }
 
     private void saveThrottled() {
@@ -378,6 +471,12 @@ public final class PreGenerator {
      * stopped run instead of a broken plugin.
      */
     private void requestChunk(World world, int cx, int cz) {
+        // Same reasoning as probe(): the chunk belongs to a region, and on Folia only that
+        // region's thread may ask for it. Inline on Paper.
+        scheduler.runForChunk(world, cx, cz, () -> requestChunkNow(world, cx, cz));
+    }
+
+    private void requestChunkNow(World world, int cx, int cz) {
         final int token = runToken.get();
         try {
             java.util.concurrent.CompletableFuture<?> future =
@@ -394,21 +493,27 @@ public final class PreGenerator {
             });
         } catch (Throwable t) {
             if (runToken.get() == token) inFlight.decrementAndGet();
-            // FIX: this used to call cancel(), which deletes the progress file outright, so a
-            // single refused chunk request threw away an entire run — hours of generation on a
-            // large radius — and the log line blamed the server jar whatever the real cause
-            // was. Folia is the likely trigger: getChunkAtAsync can refuse a call issued from
-            // the global region scheduler, which is where this runs. stop() keeps the progress
-            // and leaves the run resumable once the cause is understood; the operator pause it
-            // sets is not lifted automatically, so nothing retries the failure in a loop.
-            boolean apiMissing = t instanceof NoSuchMethodError || t instanceof UnsupportedOperationException;
-            plugin.getLogger().warning(apiMissing
-                    ? "Pre-generation needs Paper's async chunk API (" + t.getClass().getSimpleName()
-                      + ") — run stopped, progress kept."
-                    : "Pre-generation could not request chunk " + cx + "," + cz + " (" + t
-                      + ") — run stopped, progress kept. Use /vdt pregen resume to continue.");
-            stop();
+            handleRequestFailure(t, cx, cz);
         }
+    }
+
+    /**
+     * A chunk request was refused. Shared by the probe and the generation path.
+     *
+     * FIX: this used to call cancel(), which deletes the progress file outright, so a single
+     * refused request threw away an entire run — hours of generation on a large radius — and
+     * the log line blamed the server jar whatever the real cause was. stop() keeps the
+     * progress and leaves the run resumable once the cause is understood; the operator pause
+     * it sets is not lifted automatically, so nothing retries the failure in a loop.
+     */
+    private void handleRequestFailure(Throwable t, int cx, int cz) {
+        boolean apiMissing = t instanceof NoSuchMethodError || t instanceof UnsupportedOperationException;
+        plugin.getLogger().warning(apiMissing
+                ? "Pre-generation needs Paper's async chunk API (" + t.getClass().getSimpleName()
+                  + ") — run stopped, progress kept."
+                : "Pre-generation could not request chunk " + cx + "," + cz + " (" + t
+                  + ") — run stopped, progress kept. Use /vdt pregen resume to continue.");
+        stop();
     }
 
     /**
@@ -479,7 +584,27 @@ public final class PreGenerator {
         return side * side;
     }
 
-    public int processedCount() { return Math.min(index, totalChunks()); }
+    /**
+     * How many chunks this run has actually dealt with.
+     *
+     * NOT the probe frontier: a chunk that has only been asked about, or that is waiting
+     * for a generation slot, is not done. Reporting the frontier made a run announce 100%
+     * while thousands of chunks were still queued behind it, and an ETA computed from that
+     * is worse than none — the same reason etaSeconds() divides by the generation rate.
+     */
+    public int processedCount() { return Math.min(resolvedIndex(), totalChunks()); }
+
+    /**
+     * The lowest position in the spiral that is definitely finished.
+     *
+     * Probes complete out of order, so this is deliberately conservative: it treats every
+     * outstanding probe and every queued generation as unfinished. On resume a handful of
+     * chunks may therefore be probed a second time, which costs one cheap lookup each and
+     * cannot lose work — the opposite trade to the one that would drop them entirely.
+     */
+    private int resolvedIndex() {
+        return Math.max(index - pendingGeneration.size() - probesInFlight.get(), 0);
+    }
 
     public double percentComplete() {
         int total = totalChunks();
@@ -567,7 +692,9 @@ public final class PreGenerator {
         o.addProperty("centerX", centerX);
         o.addProperty("centerZ", centerZ);
         o.addProperty("radius", radius);
-        o.addProperty("index", index);
+        // The conservative position, for the reason given on resolvedIndex(): a crash must
+        // not be able to skip chunks that were queued but never built.
+        o.addProperty("index", resolvedIndex());
         o.addProperty("generated", generated.get());
         o.addProperty("alreadyPresent", alreadyPresent);
         o.addProperty("paused", paused && !autoPaused);

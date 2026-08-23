@@ -2,6 +2,7 @@ package de.empireblocks.viewDistanceTweaks.engine;
 
 import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
 import de.empireblocks.viewDistanceTweaks.util.MemoryMonitor;
+import de.empireblocks.viewDistanceTweaks.util.SchedulerAdapter;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -9,9 +10,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.Vector;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Loads chunks ahead of fast-moving players, so arriving somewhere never stalls the tick.
@@ -38,19 +40,27 @@ public final class VectorPreloader {
     private final JavaPlugin plugin;
     private final VdtConfig  config;
     private final MsptTracker msptTracker;
+    private final SchedulerAdapter scheduler;
 
-    /** Where each tracked player was when we last sampled, to derive their movement vector. */
-    private final Map<UUID, Location> lastSeen = new HashMap<>();
+    /**
+     * Where each tracked player was when we last sampled, to derive their movement vector.
+     *
+     * Concurrent because on Folia each player's sample is taken on that player's own region
+     * thread, so several threads write this map at once.
+     */
+    private final Map<UUID, Location> lastSeen = new ConcurrentHashMap<>();
 
     private int tickCounter = 0;
     private boolean apiUnavailable = false;
     /** Keeps a recurring transient chunk-request failure from filling the console. */
     private boolean warnedTransient = false;
 
-    public VectorPreloader(JavaPlugin plugin, VdtConfig config, MsptTracker msptTracker) {
+    public VectorPreloader(JavaPlugin plugin, VdtConfig config, MsptTracker msptTracker,
+                           SchedulerAdapter scheduler) {
         this.plugin = plugin;
         this.config = config;
         this.msptTracker = msptTracker;
+        this.scheduler = scheduler;
     }
 
     /** Called once per server tick from {@link DistanceEngine#tick()}. */
@@ -66,22 +76,33 @@ public final class VectorPreloader {
         if (config.memorySafeguardEnabled
                 && MemoryMonitor.freePercent() < config.memoryMinFreePercent) return;
 
-        int budget = config.preloadMaxChunksPerCycle;
+        // FIX (Folia): every line of preloadFor() reads state that belongs to one player's
+        // region — their location first of all — and then asks for chunks near them. Run
+        // from the global thread, Location#getWorld and the chunk calls below reach across
+        // regions; on Paper this dispatches inline, so nothing changes there.
+        //
+        // The budget is shared across players and is now decremented from several region
+        // threads at once, so it has to be atomic. A cycle can overshoot it by less than
+        // one player's lookahead, which is not worth a lock.
+        AtomicInteger budget = new AtomicInteger(config.preloadMaxChunksPerCycle);
         for (Player player : Bukkit.getOnlinePlayers()) {
-            if (budget <= 0) break;
-            budget -= preloadFor(player, budget);
+            if (budget.get() <= 0) break;
+            scheduler.runForPlayerNow(player, () -> {
+                if (!player.isOnline() || budget.get() <= 0) return;
+                preloadFor(player, budget);
+            });
         }
     }
 
     /**
      * Loads chunks along one player's projected path.
      *
-     * @return how much of the budget was spent
+     * Runs on the player's own region thread — see the dispatch in {@link #tick()}.
      */
-    private int preloadFor(Player player, int budget) {
+    private void preloadFor(Player player, AtomicInteger budget) {
         Location now = player.getLocation();
         Location previous = lastSeen.put(player.getUniqueId(), now.clone());
-        if (previous == null) return 0;
+        if (previous == null) return;
 
         // FIX: a Location holds only a weak reference to its World, and Location#getWorld()
         // throws once that reference is cleared. Reading it off the stored sample therefore
@@ -94,17 +115,17 @@ public final class VectorPreloader {
         // check — on every tick, so the whole engine stopped with only a stack trace to
         // show for it. The put() above has already replaced the stale sample, so returning
         // here also clears the condition instead of repeating it next cycle.
-        if (!previous.isWorldLoaded()) return 0;
-        if (!now.getWorld().equals(previous.getWorld())) return 0;
+        if (!previous.isWorldLoaded()) return;
+        if (!now.getWorld().equals(previous.getWorld())) return;
 
         // Blocks travelled since the last sample, converted to blocks per tick so the
         // threshold means the same thing regardless of how often this runs.
         double travelled = previous.distance(now);
         double perTick = travelled / Math.max(config.preloadTickInterval, 1);
-        if (perTick < config.preloadMinSpeed) return 0;
+        if (perTick < config.preloadMinSpeed) return;
 
         Vector direction = now.toVector().subtract(previous.toVector());
-        if (direction.lengthSquared() < 1.0e-6) return 0;
+        if (direction.lengthSquared() < 1.0e-6) return;
         direction = direction.normalize();
 
         if (config.preloadBlendLookDirection) {
@@ -117,49 +138,63 @@ public final class VectorPreloader {
         }
 
         World world = now.getWorld();
-        int spent = 0;
         int fromChunkX = now.getBlockX() >> 4;
         int fromChunkZ = now.getBlockZ() >> 4;
 
         int lastCx = Integer.MIN_VALUE;
         int lastCz = Integer.MIN_VALUE;
 
-        for (int step = 1; step <= config.preloadLookaheadChunks && spent < budget; step++) {
+        for (int step = 1; step <= config.preloadLookaheadChunks && budget.get() > 0; step++) {
             int cx = fromChunkX + (int) Math.round(direction.getX() * step);
             int cz = fromChunkZ + (int) Math.round(direction.getZ() * step);
 
             // FIX: rounding a normalised vector lands on the same chunk for consecutive
             // steps on any path that is not axis-aligned — a 45° flight repeats roughly
-            // every third step. The repeat could not be caught by the isChunkLoaded() check
-            // below, because the request from the previous step has not completed yet, so it
-            // was submitted a second time and charged to the budget twice.
+            // every third step. The repeat is not caught by anything downstream, because
+            // the request from the previous step has not completed yet, so it was submitted
+            // a second time and charged to the budget twice.
             if (cx == lastCx && cz == lastCz) continue;
             lastCx = cx;
             lastCz = cz;
 
-            // Already resident: nothing to do, and no budget spent.
-            if (world.isChunkLoaded(cx, cz)) continue;
-            // Not yet generated and we are not allowed to generate — pre-generation's job.
-            if (!config.preloadAllowGeneration && !world.isChunkGenerated(cx, cz)) continue;
-
-            if (!request(world, cx, cz)) return spent;
-            spent++;
+            // FIX (Folia): this used to gate the request on isChunkLoaded() and
+            // isChunkGenerated(). The second one blocks the calling thread inside
+            // CraftWorld — on Folia it parks the region thread on a future that only that
+            // same thread could complete, which froze the server outright (the watchdog
+            // reported the global region gone for 30s and it never came back).
+            //
+            // Neither check is needed. getChunkAtAsync(x, z, false) IS the existence
+            // check: it completes with the chunk if it exists and with null if it would
+            // have to be generated, without blocking anyone and without generating
+            // anything. An already-loaded chunk completes immediately. So the single
+            // async call below expresses exactly what the two checks did, on both
+            // platforms, and cannot stall a thread.
+            if (apiUnavailable) return;
+            request(world, cx, cz);
+            budget.decrementAndGet();
         }
-        return spent;
     }
 
-    /** @return false if this chunk could not be requested, which ends the player's path */
-    private boolean request(World world, int cx, int cz) {
+    /**
+     * Asks for one chunk, from the thread allowed to ask for it.
+     *
+     * The player's own region does not necessarily own the chunks ahead of them — that is
+     * the whole point of looking ahead — so the request is routed to the owning region
+     * rather than issued from wherever the path happened to be computed. Inline on Paper.
+     */
+    private void request(World world, int cx, int cz) {
+        scheduler.runForChunk(world, cx, cz, () -> requestNow(world, cx, cz));
+    }
+
+    private void requestNow(World world, int cx, int cz) {
         try {
             world.getChunkAtAsync(cx, cz, config.preloadAllowGeneration);
-            return true;
         } catch (NoSuchMethodError | UnsupportedOperationException e) {
             // The API genuinely is not there. Retrying costs a throw per chunk per cycle
             // forever, so stand down for the session.
             apiUnavailable = true;
             plugin.getLogger().warning("Predictive pre-loading needs Paper's async chunk API ("
                     + e.getClass().getSimpleName() + ") — the feature is now off for this session.");
-            return false;
         } catch (Throwable t) {
             // FIX: this used to share the branch above, so one refused chunk request
             // disabled pre-loading for the rest of the session and reported a missing API
@@ -171,7 +206,6 @@ public final class VectorPreloader {
                         + cx + "," + cz + " (" + t + "). Skipping this cycle; further"
                         + " occurrences of this kind are not logged.");
             }
-            return false;
         }
     }
 

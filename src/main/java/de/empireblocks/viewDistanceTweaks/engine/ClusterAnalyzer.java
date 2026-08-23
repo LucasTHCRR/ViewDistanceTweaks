@@ -1,9 +1,6 @@
 package de.empireblocks.viewDistanceTweaks.engine;
 
 import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
-import org.bukkit.Chunk;
-import org.bukkit.World;
-import org.bukkit.entity.Player;
 
 import java.util.HashSet;
 import java.util.List;
@@ -32,12 +29,16 @@ public final class ClusterAnalyzer {
     /**
      * Extra distance this world may afford because its players are clustered.
      *
+     * FIX (Folia): this used to take a World and call getLocation() on each of its players
+     * from the check cycle's thread. A player's position belongs to their own region, and
+     * the players of one world can sit in as many regions as there are players, so there
+     * was no thread from which that loop could be correct. It now works from
+     * {@link PlayerSnapshot}, which each region fills in for its own players.
+     *
      * @return 0..max-bonus, always 0 when the feature is off or too few players are present
      */
-    public int bonusFor(World world) {
+    public int bonusFor(List<PlayerSnapshot.Snap> players) {
         if (!config.densityScalingEnabled) return 0;
-
-        List<Player> players = world.getPlayers();
         if (players.size() < config.densityClusterPlayerThreshold) return 0;
 
         int largestCluster = largestClusterSize(players);
@@ -59,14 +60,13 @@ public final class ClusterAnalyzer {
      * players in one world, which is fine at Minecraft player counts and only runs on
      * the check interval, not per tick.
      */
-    private int largestClusterSize(List<Player> players) {
+    private int largestClusterSize(List<PlayerSnapshot.Snap> players) {
         int n = players.size();
         int[] chunkX = new int[n];
         int[] chunkZ = new int[n];
         for (int i = 0; i < n; i++) {
-            Chunk c = players.get(i).getLocation().getChunk();
-            chunkX[i] = c.getX();
-            chunkZ[i] = c.getZ();
+            chunkX[i] = players.get(i).chunkX();
+            chunkZ[i] = players.get(i).chunkZ();
         }
 
         int radius   = config.densityClusterRadius;

@@ -276,7 +276,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         }
         if (config.afkThrottleEnabled) {
             sender.sendMessage(messages.get("status.afk",
-                    "count", engine.afkTracker().countAfk(),
+                    "count", engine.playerSnapshot().countAfk(),
                     "source", engine.afkTracker().isUsingEssentials() ? "EssentialsX" : "Paper idle timer"));
         }
         if (!engine.emergencyRelief().activeWorlds().isEmpty()) {
@@ -564,6 +564,9 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                 // silently depends on who typed it is the kind of thing that quietly
                 // generates the wrong 4000 blocks.
                 int cx, cz;
+                // Reading the sender's own position is legal even on Folia: a player's
+                // command runs on that player's region thread, and the branch is guarded on
+                // the sender actually being a player — the console never reaches it.
                 if (hasFlag(args, "--here") && sender instanceof Player player) {
                     cx = player.getLocation().getBlockX() >> 4;
                     cz = player.getLocation().getBlockZ() >> 4;

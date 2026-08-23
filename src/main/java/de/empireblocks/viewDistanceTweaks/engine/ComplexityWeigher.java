@@ -1,15 +1,18 @@
 package de.empireblocks.viewDistanceTweaks.engine;
 
 import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
+import de.empireblocks.viewDistanceTweaks.util.SchedulerAdapter;
+import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.World;
 import org.bukkit.block.BlockState;
-import org.bukkit.entity.Player;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.DoubleAdder;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Estimates how expensive a world's loaded chunks actually are, instead of assuming
@@ -28,15 +31,19 @@ import java.util.Map;
 public final class ComplexityWeigher {
 
     private final VdtConfig config;
+    private final SchedulerAdapter scheduler;
 
-    // worldName -> average cost multiplier (1.0 == an ordinary chunk)
-    private final Map<String, Double> multipliers = new HashMap<>();
+    // worldName -> average cost multiplier (1.0 == an ordinary chunk).
+    // Concurrent: on Folia each sample lands on the region owning that chunk, so the
+    // published result is written from whichever region finished last.
+    private final Map<String, Double> multipliers = new ConcurrentHashMap<>();
 
     // Round-robin offset per world so repeated samples don't always hit the same chunks.
-    private final Map<String, Integer> sampleCursor = new HashMap<>();
+    private final Map<String, Integer> sampleCursor = new ConcurrentHashMap<>();
 
-    public ComplexityWeigher(VdtConfig config) {
+    public ComplexityWeigher(VdtConfig config, SchedulerAdapter scheduler) {
         this.config = config;
+        this.scheduler = scheduler;
     }
 
     /** Cost multiplier for this world; 1.0 when the feature is off or nothing was sampled. */
@@ -50,14 +57,14 @@ public final class ComplexityWeigher {
      * Uses getTileEntities(false) — the non-snapshot variant, which avoids copying
      * every block state just to count them.
      */
-    public void refresh(Iterable<World> worlds) {
+    public void refresh(Iterable<World> worlds, PlayerSnapshot snapshot) {
         if (!config.complexityWeightingEnabled) {
             multipliers.clear();
             return;
         }
 
         for (World world : worlds) {
-            List<Player> players = world.getPlayers();
+            List<PlayerSnapshot.Snap> players = snapshot.inWorld(world.getName());
             if (players.isEmpty()) {
                 multipliers.put(world.getName(), 1.0);
                 continue;
@@ -72,27 +79,47 @@ public final class ComplexityWeigher {
             int perPlayer = Math.max(1, budget / players.size());
             int cursor = sampleCursor.getOrDefault(world.getName(), 0);
 
-            double total = 0.0;
-            int counted = 0;
+            // FIX (Folia): the sample used to run start to finish on the check cycle's
+            // thread — player positions, isChunkLoaded, getChunkAt and getTileEntities, all
+            // of it region-owned data reached across regions. Each chunk is now measured on
+            // the region that owns it, and the world's multiplier is published once the
+            // samples for that pass have come back. The figure is therefore one refresh
+            // interval old on Folia; on Paper every dispatch is inline and it is not.
+            final String name = world.getName();
+            final DoubleAdder total = new DoubleAdder();
+            final AtomicInteger counted = new AtomicInteger();
+            final AtomicInteger outstanding = new AtomicInteger();
 
-            for (Player player : players) {
-                Chunk origin = player.getLocation().getChunk();
-                for (int i = 0; i < perPlayer && counted < budget; i++) {
-                    // Walk outwards in a square spiral, offset by the cursor so repeated
-                    // refreshes don't keep measuring the exact same chunks.
+            for (PlayerSnapshot.Snap player : players) {
+                for (int i = 0; i < perPlayer; i++) {
+                    if (outstanding.get() >= budget) break;
                     int[] offset = spiralOffset(cursor + i);
-
-                    int cx = origin.getX() + offset[0];
-                    int cz = origin.getZ() + offset[1];
-                    if (!world.isChunkLoaded(cx, cz)) continue;
-
-                    total += weightOf(world.getChunkAt(cx, cz));
-                    counted++;
+                    final int cx = player.chunkX() + offset[0];
+                    final int cz = player.chunkZ() + offset[1];
+                    outstanding.incrementAndGet();
+                    scheduler.runForChunk(world, cx, cz, () -> {
+                        try {
+                            // Only chunks already resident are measured: loading one just to
+                            // weigh it would cost more than the whole feature saves.
+                            if (world.isChunkLoaded(cx, cz)) {
+                                total.add(weightOf(world.getChunkAt(cx, cz)));
+                                counted.incrementAndGet();
+                            }
+                        } catch (Throwable ignored) {
+                            // Chunk went away between the check and the read; it simply
+                            // contributes nothing to this pass.
+                        } finally {
+                            if (outstanding.decrementAndGet() == 0) {
+                                int n = counted.get();
+                                multipliers.put(name, n == 0 ? 1.0 : total.sum() / n);
+                            }
+                        }
+                    });
                 }
             }
+            if (outstanding.get() == 0) multipliers.put(name, 1.0);
 
-            sampleCursor.put(world.getName(), (cursor + perPlayer) % 64);
-            multipliers.put(world.getName(), counted == 0 ? 1.0 : total / counted);
+            sampleCursor.put(name, (cursor + perPlayer) % 64);
         }
     }
 

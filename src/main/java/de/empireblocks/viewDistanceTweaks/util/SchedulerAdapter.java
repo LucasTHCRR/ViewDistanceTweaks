@@ -1,6 +1,7 @@
 package de.empireblocks.viewDistanceTweaks.util;
 
 import org.bukkit.Bukkit;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -40,6 +41,8 @@ public final class SchedulerAdapter {
     private Method entityGetScheduler;
     private Method entityRun;
     private Method entityRunDelayed;
+    private Object regionScheduler;
+    private Method regionExecute;
 
     private BukkitTask repeatingTask; // Paper only; Folia cancels via cancelTasks(plugin)
 
@@ -58,6 +61,12 @@ public final class SchedulerAdapter {
                 globalCancelTasks    = global.getMethod("cancelTasks", Plugin.class);
 
                 asyncRunNow = asyncScheduler.getClass().getMethod("runNow", Plugin.class, Consumer.class);
+
+                // Work that touches a chunk has to run on the thread owning that chunk's
+                // region — see runForChunk().
+                regionScheduler = Bukkit.class.getMethod("getRegionScheduler").invoke(null);
+                regionExecute = regionScheduler.getClass().getMethod(
+                        "execute", Plugin.class, World.class, int.class, int.class, Runnable.class);
 
                 entityGetScheduler = Class.forName("org.bukkit.entity.Entity").getMethod("getScheduler");
                 Class<?> entityScheduler = Class.forName("io.papermc.paper.threadedregions.scheduler.EntityScheduler");
@@ -176,6 +185,33 @@ public final class SchedulerAdapter {
             entityRunDelayed.invoke(entityScheduler, plugin, wrap(task), (Runnable) () -> {}, delay);
         } catch (Throwable t) {
             plugin.getLogger().warning("Could not schedule a delayed per-player task on Folia: " + t);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Chunk-bound tasks
+    // -------------------------------------------------------------------------
+
+    /**
+     * Runs something that touches one chunk, on the thread allowed to touch it.
+     *
+     * On Folia every chunk belongs to a region, and only that region's thread may read or
+     * load it. Calling from the global thread does not merely race: {@code isChunkGenerated}
+     * and friends block the caller on a future that the very thread they blocked would have
+     * had to complete, so the global region stops responding and the watchdog starts
+     * printing — a frozen server, not a warning.
+     *
+     * On Paper this executes INLINE, so behaviour there is byte-for-byte what it was.
+     */
+    public void runForChunk(World world, int chunkX, int chunkZ, Runnable task) {
+        if (!isFolia() || regionExecute == null) {
+            task.run();
+            return;
+        }
+        try {
+            regionExecute.invoke(regionScheduler, plugin, world, chunkX, chunkZ, task);
+        } catch (Throwable t) {
+            plugin.getLogger().warning("Could not schedule a chunk task on Folia: " + t);
         }
     }
 

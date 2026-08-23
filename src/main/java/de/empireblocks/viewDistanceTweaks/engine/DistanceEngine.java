@@ -231,6 +231,11 @@ public final class DistanceEngine {
             emergencyRelief.restoreAll();
         }
 
+        // Lifting relief cannot depend on reaching the end of checkWorld(): six branches
+        // return before that, and two of them stay reachable while relief is engaged. See
+        // EmergencyRelief#releaseRecovered.
+        emergencyRelief.releaseRecovered(cachedMspt);
+
         if (!config.pluginEnabled) return;
         if (tickCounter - enableTick < config.startDelay) return;
 

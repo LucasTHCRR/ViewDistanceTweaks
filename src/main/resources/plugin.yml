@@ -1,11 +1,13 @@
 name: ViewDistanceTweaks
-version: '2.10.0-RELEASE'
+version: '2.10.1-RELEASE'
 main: de.empireblocks.viewDistanceTweaks.ViewDistanceTweaks
 api-version: '1.21'
 description: Dynamic view & simulation distance adjustment per world — automatic, MSPT-aware.
 author: LucasTHCR
 website: https://dc.gg/paperstream
-softdepend: [PlaceholderAPI]
+# Essentials is listed so Bukkit loads it first: the AFK hook is resolved during our
+# onEnable, and without this the load order decides whether it is found at all.
+softdepend: [PlaceholderAPI, Essentials]
 
 # NEW in 2.6: Folia refuses to load any plugin that doesn't explicitly declare this.
 # Removing this single line is all it takes to hold Folia support back — the

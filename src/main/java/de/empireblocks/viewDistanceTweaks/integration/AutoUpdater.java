@@ -40,6 +40,17 @@ public final class AutoUpdater {
     private final JavaPlugin plugin;
     private final UpdateChecker checker;
 
+    /**
+     * Guards against two downloads at once.
+     *
+     * FIX: run() is reachable from the startup check and from /vdt update download, both
+     * asynchronous. Overlapping calls wrote the same .part file from two threads, and the
+     * resulting hash mismatch was reported as "corrupted or tampered with" — an admin
+     * reading that concludes they were attacked, when it was this plugin racing itself.
+     */
+    private final java.util.concurrent.atomic.AtomicBoolean running =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
     public AutoUpdater(JavaPlugin plugin, UpdateChecker checker) {
         this.plugin = plugin;
         this.checker = checker;
@@ -52,6 +63,17 @@ public final class AutoUpdater {
      * @param ownJar this plugin's own jar file, used only for its file name
      */
     public Result run(java.io.File ownJar) {
+        if (!running.compareAndSet(false, true)) {
+            return new Result(Status.FAILED, null, "a download is already in progress");
+        }
+        try {
+            return download(ownJar);
+        } finally {
+            running.set(false);
+        }
+    }
+
+    private Result download(java.io.File ownJar) {
         ModrinthVersion target = checker.getLatest();
         if (target == null) {
             return new Result(Status.FAILED, null, "no version information available (run the check first)");
@@ -94,16 +116,25 @@ public final class AutoUpdater {
             Path part = updateDir.resolve(ownJar.getName() + ".part");
             Files.deleteIfExists(part);
 
-            String actualHash = download(target, part);
+            // FIX: only the hash-mismatch branch used to clean up. A dropped connection or
+            // a file over the size limit left the partial download in the update folder,
+            // where the next attempt would delete it — and if auto-update was switched off
+            // in between, it simply stayed there. Bukkit ignores it, since only an exact
+            // name match is staged, but litter in a folder that installs things on startup
+            // is worth not leaving behind.
+            try {
+                String actualHash = fetch(target, part);
 
-            if (!target.sha512().equalsIgnoreCase(actualHash)) {
-                Files.deleteIfExists(part);
-                return new Result(Status.FAILED, target.versionNumber(),
-                        "SHA-512 mismatch — the download was corrupted or tampered with, discarded");
+                if (!target.sha512().equalsIgnoreCase(actualHash)) {
+                    return new Result(Status.FAILED, target.versionNumber(),
+                            "SHA-512 mismatch - the download was corrupted or tampered with, discarded");
+                }
+
+                Files.move(part, staged, StandardCopyOption.REPLACE_EXISTING);
+                return new Result(Status.STAGED, target.versionNumber(), staged.toAbsolutePath().toString());
+            } finally {
+                Files.deleteIfExists(part);   // a no-op once the move above succeeded
             }
-
-            Files.move(part, staged, StandardCopyOption.REPLACE_EXISTING);
-            return new Result(Status.STAGED, target.versionNumber(), staged.toAbsolutePath().toString());
 
         } catch (Exception e) {
             return new Result(Status.FAILED, target.versionNumber(), String.valueOf(e));
@@ -111,8 +142,15 @@ public final class AutoUpdater {
     }
 
     /** Streams the file to disk and returns its SHA-512, computed on the way through. */
-    private String download(ModrinthVersion target, Path dest) throws Exception {
-        HttpURLConnection conn = (HttpURLConnection) new URL(target.downloadUrl()).openConnection();
+    private String fetch(ModrinthVersion target, Path dest) throws Exception {
+        URL url = new URL(target.downloadUrl());
+        // The URL and the hash both come from the same HTTPS response, so a substituted
+        // file is caught either way. Insisting on HTTPS here costs nothing and keeps a
+        // plaintext hop from ever being part of the path.
+        if (!"https".equalsIgnoreCase(url.getProtocol())) {
+            throw new IllegalStateException("refusing a non-HTTPS download URL: " + url.getProtocol());
+        }
+        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         try {
             conn.setRequestMethod("GET");
             conn.setRequestProperty("User-Agent", checker.userAgent());

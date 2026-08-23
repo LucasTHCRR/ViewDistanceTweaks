@@ -198,6 +198,13 @@ public final class ViewDistanceTweaks extends JavaPlugin {
             config.applyProfile("normal", getLogger());
         }
         messages.load(this);
-        if (engine != null) engine.emergencyRelief().restoreAll();
+        if (engine != null) {
+            engine.emergencyRelief().restoreAll();
+            // FIX: the Essentials hook was resolved once at startup and never again, so
+            // switching afk-use-essentials on and reloading left the plugin quietly using
+            // Paper's idle timer until the next restart, with no line to say so. Resolving
+            // it here also picks up an EssentialsX that was installed since.
+            engine.afkTracker().hookEssentials();
+        }
     }
 }

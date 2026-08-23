@@ -27,10 +27,27 @@ public final class MsptTracker {
         try {
             long[] tickTimes = Bukkit.getServer().getTickTimes();
             if (tickTimes == null || tickTimes.length == 0) return;
+
+            // FIX: this took tickTimes[length - 1] as "the tick that just finished". The
+            // API promises no such thing — its whole contract is "a sample of the servers
+            // last tick times", with nothing said about order. A ring buffer written
+            // modulo its length, which is the ordinary way to keep the last N of anything,
+            // puts the newest entry at a position that moves every tick; the last index
+            // would then hold the same reading for a hundred ticks at a stretch and this
+            // window would record it a hundred times over.
+            //
+            // The mean of the whole sample needs no such assumption and is right either
+            // way. It costs the per-tick resolution the old line appeared to have but
+            // never reliably had, and over a collection-period spanning many samples the
+            // long-run average is the same.
+            double mean = 0.0;
+            for (long t : tickTimes) mean += t / 1_000_000.0;
+            mean /= tickTimes.length;
+
             // synchronized: bStats reads this same deque from its own timer thread via
             // getAverageMspt(), while this runs on the main thread every tick
             synchronized (collectionWindow) {
-                collectionWindow.addLast(tickTimes[tickTimes.length - 1] / 1_000_000.0);
+                collectionWindow.addLast(mean);
                 while (collectionWindow.size() > Math.max(config.msptCollectionPeriod, 1)) {
                     collectionWindow.pollFirst();
                 }
@@ -77,7 +94,10 @@ public final class MsptTracker {
         }
     }
 
-    // most recent last, capped at msptVarianceSampleWindow; empty if this server jar doesn't support it
+    // A sample of recent tick times, capped at msptVarianceSampleWindow; empty if this
+    // server jar doesn't support it. Deliberately not described as ordered: the API makes
+    // no promise about that, and standard deviation does not care which order a sample
+    // arrives in. Only the mean and the spread are read from this.
     public double[] getRecentTickTimesMs() {
         try {
             long[] tickTimes = Bukkit.getServer().getTickTimes();

@@ -114,6 +114,38 @@ public final class EmergencyRelief {
         plugin.getLogger().info("[" + name + "] Emergency relief lifted: weather and daylight cycle restored.");
     }
 
+    /**
+     * Lifts relief on every world whose tick time has recovered, wherever we are called from.
+     *
+     * FIX: the only thing that could lift relief was evaluate(), which sits at the very end
+     * of DistanceEngine#checkWorld() behind six early returns. Engaging was safe — those
+     * branches only run when a world wants to grow, which cannot happen while it is pinned
+     * at its minimum — but lifting was not. A world that engaged relief and then recovered
+     * its tick time while free heap stayed low took the memory-safeguard return every cycle
+     * and never reached the check, so its weather stayed cleared and its clock stayed frozen
+     * for as long as memory was tight. A temporary override did the same thing permanently,
+     * because that return is the first statement in the method.
+     *
+     * Recovery does not depend on any of that, so it is checked on its own.
+     */
+    public void releaseRecovered(double currentMspt) {
+        if (active.isEmpty()) return;
+        if (currentMspt >= config.reliefRecoverMspt) return;
+        for (String name : Set.copyOf(active)) {
+            World world = plugin.getServer().getWorld(name);
+            if (world != null) restore(world);
+            else forget(name);
+        }
+    }
+
+    /** Drops the bookkeeping for a world that is no longer loaded. */
+    private void forget(String name) {
+        active.remove(name);
+        originalStorm.remove(name);
+        originalThunder.remove(name);
+        originalDaylight.remove(name);
+    }
+
     /** Called on /vdt reload and plugin disable so nothing stays frozen behind our back. */
     public void restoreAll() {
         for (String name : Set.copyOf(active)) {
@@ -121,11 +153,8 @@ public final class EmergencyRelief {
             if (world != null) {
                 restore(world);
             } else {
-                // World was unloaded while relief was active — drop the bookkeeping.
-                active.remove(name);
-                originalStorm.remove(name);
-                originalThunder.remove(name);
-                originalDaylight.remove(name);
+                // World was unloaded while relief was active - drop the bookkeeping.
+                forget(name);
             }
         }
     }

@@ -120,7 +120,6 @@ update:
   already-staged: "&a{version} is already waiting in the update folder. &7Restart to apply it."
   download-failed: "&cDownload failed: &7{reason}"
   auto-disabled: "&7Auto-update is off. Enable auto-update.enabled in config.yml, or run &f/vdt update download&7."
-  ahead: "&aYou are running &f{version}&a, which is newer than the latest accepted version (&f{latest}&a). &7Nothing will be offered until a version in your accepted-release-types passes it."
 
 # --- /vdt preset --------------------------------------------
 preset:

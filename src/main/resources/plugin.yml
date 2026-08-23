@@ -1,5 +1,5 @@
 name: ViewDistanceTweaks
-version: '2.10.1-RELEASE'
+version: '2.10.2-RELEASE'
 main: de.empireblocks.viewDistanceTweaks.ViewDistanceTweaks
 api-version: '1.21'
 description: Dynamic view & simulation distance adjustment per world — automatic, MSPT-aware.
@@ -26,11 +26,11 @@ permissions:
     default: op
 
   viewdistancetweaks.vdt.command.reload:
-    description: /vdt reload and enable/disable
+    description: /vdt reload, enable/disable and update (checks and stages a new jar)
     default: op
 
   viewdistancetweaks.vdt.command.status:
-    description: /vdt status
+    description: /vdt status, /vdt history and /vdt mspt
     default: op
 
   viewdistancetweaks.vdt.command.simulationdistance:

@@ -122,7 +122,15 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                 config.pluginEnabled = false;
                 sender.sendMessage(messages.get("disabled"));
             }
-            case "mspt" -> sendMspt(sender, args);
+            // FIX: the only subcommand with no node of its own — it fell through to the
+            // base /vdt permission while every other read-only view (status, history,
+            // simulate) required one. Reuses the status node rather than inventing a new
+            // one, so nobody's existing grants change meaning: it reads the same figures
+            // /vdt status already prints.
+            case "mspt" -> {
+                if (!requirePermission(sender, "viewdistancetweaks.vdt.command.status")) return true;
+                sendMspt(sender, args);
+            }
             case "update" -> {
                 if (!requirePermission(sender, "viewdistancetweaks.vdt.command.reload")) return true;
                 // "download" stages the new jar right away, even with auto-update switched

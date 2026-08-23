@@ -438,16 +438,17 @@ public final class DistanceEngine {
             boolean anyIncrease    = simIncreasing || viewIncreasing;
             boolean anyDecrease    = targetSim < currentSim || targetView < currentView;
 
-            boolean blockedByVarianceIncrease = varianceOverload && config.msptVarianceBlockIncrease && anyIncrease && !anyDecrease;
+            // Same veto list checkWorld() applies, from the same method — see increaseVeto().
+            String veto = increaseVeto(world.getName(), varianceOverload, anyIncrease, anyDecrease);
             boolean blockedByPrediction = false;
             if (!anyDecrease && anyIncrease && config.msptPredictionEnabled) {
                 blockedByPrediction = wouldPredictionBlock(targetSim);
             }
 
             boolean wouldApplyNow;
-            if (blockedByVarianceIncrease) {
+            if (veto != null) {
                 wouldApplyNow = false;
-                reason.append(" | increase blocked by high MSPT variance");
+                reason.append(" | ").append(veto);
                 targetSim = currentSim;
                 targetView = currentView;
             } else if (anyDecrease) {
@@ -776,27 +777,9 @@ public final class DistanceEngine {
         boolean anyIncrease    = simIncreasing || viewIncreasing;
         boolean anyDecrease    = simDecreasing || viewDecreasing;
 
-        // FEATURE: mspt-variance / block-increase-on-high-variance — even if the
-        // computed target moved up, refuse to actually apply an increase while the
-        // server is tick-unstable, regardless of the passed-checks-for-increase delay.
-        if (varianceOverload && config.msptVarianceBlockIncrease && anyIncrease && !anyDecrease) {
-            increaseCounters.put(key, 0);
-            return;
-        }
-
-        // FEATURE: memory-safeguard — MSPT can look perfect right up until the heap fills
-        // and the JVM spends every tick in GC, at which point MSPT reacts far too late.
-        // Free heap is an independent veto on growth; decreases stay allowed.
-        if (isMemoryBlocking() && anyIncrease && !anyDecrease) {
-            increaseCounters.put(key, 0);
-            return;
-        }
-
-        // FEATURE: chunk-generation-safeguard / lock-increase-during-gen — growing view
-        // distance while terrain is being generated feeds the exact thing that is
-        // stalling the server, and produces the rubber-banding this is meant to avoid.
-        if (config.chunkGenLockIncrease && chunkGenTracker.isGenerating(key)
-                && anyIncrease && !anyDecrease) {
+        // Variance, free heap and active terrain generation each veto growth on their own.
+        // Shared with the /vdt simulate preview via increaseVeto() — see there.
+        if (increaseVeto(key, varianceOverload, anyIncrease, anyDecrease) != null) {
             increaseCounters.put(key, 0);
             return;
         }
@@ -847,6 +830,51 @@ public final class DistanceEngine {
                     String.format("emergency relief engaged (mspt=%.1f, already at minimum)", currentMspt)));
             while (history.size() > HISTORY_SIZE) history.pollFirst();
         }
+    }
+
+    /**
+     * Why an increase must not be applied right now, or null if nothing forbids it.
+     *
+     * FIX: these three vetoes lived inline in checkWorld() and only the variance one had a
+     * counterpart in computePlan(). The memory safeguard and the chunk-generation lock were
+     * therefore invisible to /vdt simulate, which announced an increase the engine went on
+     * to refuse — on a server with a tight heap, every single cycle. computeTarget() is
+     * shared precisely so the preview cannot drift from the real decision; the vetoes sit
+     * one level above it and needed the same treatment. Sharing them also makes the reason
+     * string the preview prints the same condition the engine acted on, rather than a
+     * second wording that can fall out of step.
+     *
+     * Decreases are never vetoed: every one of these conditions describes a server that
+     * has too much load already, so giving distance back must always stay possible. A
+     * cycle that wants both (sim up, view down) counts as a decrease and passes.
+     */
+    private String increaseVeto(String worldName, boolean varianceOverload,
+                                boolean anyIncrease, boolean anyDecrease) {
+        if (!anyIncrease || anyDecrease) return null;
+
+        // FEATURE: mspt-variance / block-increase-on-high-variance — even if the computed
+        // target moved up, refuse to grow while the server is tick-unstable, regardless of
+        // the passed-checks-for-increase delay.
+        if (varianceOverload && config.msptVarianceBlockIncrease) {
+            return "increase blocked by high MSPT variance";
+        }
+
+        // FEATURE: memory-safeguard — MSPT can look perfect right up until the heap fills
+        // and the JVM spends every tick in GC, at which point MSPT reacts far too late.
+        // Free heap is an independent veto on growth.
+        if (isMemoryBlocking()) {
+            return String.format("increase blocked by the memory safeguard (free heap %.1f%% below %.1f%%)",
+                    cachedFreeMemoryPercent, config.memoryMinFreePercent);
+        }
+
+        // FEATURE: chunk-generation-safeguard / lock-increase-during-gen — growing view
+        // distance while terrain is being generated feeds the exact thing that is stalling
+        // the server, and produces the rubber-banding this is meant to avoid.
+        if (config.chunkGenLockIncrease && chunkGenTracker.isGenerating(worldName)) {
+            return "increase blocked while terrain is being generated ("
+                    + chunkGenTracker.getRate(worldName) + " chunks/s)";
+        }
+        return null;
     }
 
     /**

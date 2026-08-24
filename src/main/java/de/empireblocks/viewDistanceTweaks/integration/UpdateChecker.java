@@ -79,7 +79,8 @@ public final class UpdateChecker {
     public void checkForUpdates() {
         HttpURLConnection conn = null;
         try {
-            URL url = new URL("https://api.modrinth.com/v2/project/" + modrinthProjectId + "/version");
+            URL url = java.net.URI.create("https://api.modrinth.com/v2/project/"
+                    + modrinthProjectId + "/version").toURL();
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("GET");
             conn.setRequestProperty("User-Agent", userAgent());

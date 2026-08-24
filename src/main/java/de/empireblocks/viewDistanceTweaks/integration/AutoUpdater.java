@@ -143,7 +143,9 @@ public final class AutoUpdater {
 
     /** Streams the file to disk and returns its SHA-512, computed on the way through. */
     private String fetch(ModrinthVersion target, Path dest) throws Exception {
-        URL url = new URL(target.downloadUrl());
+        // URI.create rejects a malformed URL here rather than at connect time; either way
+        // it lands in the caller's catch and the download is reported as failed.
+        URL url = java.net.URI.create(target.downloadUrl()).toURL();
         // The URL and the hash both come from the same HTTPS response, so a substituted
         // file is caught either way. Insisting on HTTPS here costs nothing and keeps a
         // plaintext hop from ever being part of the path.

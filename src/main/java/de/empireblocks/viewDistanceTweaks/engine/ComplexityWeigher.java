@@ -2,7 +2,6 @@ package de.empireblocks.viewDistanceTweaks.engine;
 
 import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
 import de.empireblocks.viewDistanceTweaks.util.SchedulerAdapter;
-import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.World;
 import org.bukkit.block.BlockState;
@@ -88,14 +87,32 @@ public final class ComplexityWeigher {
             final String name = world.getName();
             final DoubleAdder total = new DoubleAdder();
             final AtomicInteger counted = new AtomicInteger();
-            final AtomicInteger outstanding = new AtomicInteger();
+
+            // FIX: the pass used to publish from whichever sample finished last, detected as
+            // "outstanding hit zero", and then wrote 1.0 after the loop if outstanding was
+            // already zero by then. On Paper runForChunk executes INLINE, so every sample
+            // finished inside the loop and outstanding was always zero afterwards — that
+            // line therefore overwrote the measured multiplier with 1.0 on every cycle, and
+            // use-complexity-weighting silently did nothing at all on Paper.
+            //
+            // The dispatch loop now counts as an outstanding participant of its own and
+            // releases itself at the end. Whoever drops the counter to zero publishes: the
+            // loop itself when every sample already ran inline, the last callback when they
+            // are still in flight. There is no longer a state where nobody publishes, and
+            // none where a finished result is overwritten.
+            final AtomicInteger outstanding = new AtomicInteger(1);
+
+            // FIX: the cap read `outstanding`, which is back at zero after every inline
+            // sample, so on Paper it never tripped and a world with more players than the
+            // budget sampled one chunk per player instead. Count what was dispatched.
+            int dispatched = 0;
 
             for (PlayerSnapshot.Snap player : players) {
-                for (int i = 0; i < perPlayer; i++) {
-                    if (outstanding.get() >= budget) break;
+                for (int i = 0; i < perPlayer && dispatched < budget; i++) {
                     int[] offset = spiralOffset(cursor + i);
                     final int cx = player.chunkX() + offset[0];
                     final int cz = player.chunkZ() + offset[1];
+                    dispatched++;
                     outstanding.incrementAndGet();
                     scheduler.runForChunk(world, cx, cz, () -> {
                         try {
@@ -109,18 +126,23 @@ public final class ComplexityWeigher {
                             // Chunk went away between the check and the read; it simply
                             // contributes nothing to this pass.
                         } finally {
-                            if (outstanding.decrementAndGet() == 0) {
-                                int n = counted.get();
-                                multipliers.put(name, n == 0 ? 1.0 : total.sum() / n);
-                            }
+                            publishIfDone(name, total, counted, outstanding);
                         }
                     });
                 }
             }
-            if (outstanding.get() == 0) multipliers.put(name, 1.0);
+            publishIfDone(name, total, counted, outstanding);   // the loop releases itself
 
             sampleCursor.put(name, (cursor + perPlayer) % 64);
         }
+    }
+
+    /** Publishes this world's multiplier once the dispatch loop and every sample are done. */
+    private void publishIfDone(String world, DoubleAdder total, AtomicInteger counted,
+                               AtomicInteger outstanding) {
+        if (outstanding.decrementAndGet() != 0) return;
+        int n = counted.get();
+        multipliers.put(world, n == 0 ? 1.0 : total.sum() / n);
     }
 
     /**

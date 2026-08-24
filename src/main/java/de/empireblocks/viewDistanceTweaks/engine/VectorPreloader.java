@@ -81,16 +81,35 @@ public final class VectorPreloader {
         // from the global thread, Location#getWorld and the chunk calls below reach across
         // regions; on Paper this dispatches inline, so nothing changes there.
         //
-        // The budget is shared across players and is now decremented from several region
-        // threads at once, so it has to be atomic. A cycle can overshoot it by less than
-        // one player's lookahead, which is not worth a lock.
-        AtomicInteger budget = new AtomicInteger(config.preloadMaxChunksPerCycle);
+        // FIX: the shared budget used to be handed to every player and spent inside their
+        // task. On Folia none of those tasks have run by the time the loop has dispatched
+        // them all, so every online player saw the full budget and max-chunks-per-cycle
+        // stopped being a cap at all: forty players with lookahead-chunks 4 could submit
+        // 160 requests in a cycle configured for 8. Each player's share is taken out of the
+        // pool up front instead, and whatever they do not spend goes back — so a player who
+        // is standing still still costs nothing, and the total can no longer be exceeded.
+        AtomicInteger pool = new AtomicInteger(config.preloadMaxChunksPerCycle);
         for (Player player : Bukkit.getOnlinePlayers()) {
-            if (budget.get() <= 0) break;
+            int share = reserve(pool, config.preloadLookaheadChunks);
+            if (share <= 0) break;
+            AtomicInteger own = new AtomicInteger(share);
             scheduler.runForPlayerNow(player, () -> {
-                if (!player.isOnline() || budget.get() <= 0) return;
-                preloadFor(player, budget);
+                try {
+                    if (player.isOnline()) preloadFor(player, own);
+                } finally {
+                    pool.addAndGet(own.getAndSet(0));   // give back what was not needed
+                }
             });
+        }
+    }
+
+    /** Takes up to {@code want} out of the shared pool, or less if that is all there is. */
+    private static int reserve(AtomicInteger pool, int want) {
+        while (true) {
+            int available = pool.get();
+            if (available <= 0) return 0;
+            int take = Math.min(available, want);
+            if (pool.compareAndSet(available, available - take)) return take;
         }
     }
 

@@ -114,6 +114,11 @@ public final class DistanceEngine {
     // and startup-grace, which the fixed-view feature must not wait for.
     private int fixedViewCycleCounter = 0;
 
+    // Ticks since the last player-position snapshot. Deliberately separate from
+    // globalCycleCounter for the same reason fixedViewCycleCounter is: everything that
+    // reads the snapshot has to keep working while the distance engine itself is idle.
+    private int snapshotCycleCounter = 0;
+
     // The two permission-driven per-player overrides. See PerPlayerOverride at the
     // bottom of this class for why they need to remember what they applied.
     // Built in the constructor, not here: their suppliers read `config`, which a field
@@ -213,6 +218,19 @@ public final class DistanceEngine {
         // disabled — which is exactly the "permission does nothing" report. They also
         // piggybacked on globalCycleCounter, which only advances past those returns.
         // Own counter, before the returns, now.
+        // FIX: the snapshot used to be refreshed inside refreshGlobalSnapshot(), which sits
+        // behind the plugin-enabled / start-delay / startup-grace returns below — while the
+        // AFK sweep that feeds off it deliberately runs in front of them. So during the
+        // five minutes of startup grace, throughout start-delay, and for as long as the
+        // plugin was disabled, the throttle was actively changing player distances while
+        // /vdt status reported "AFK players throttled: 0" and /vdt status --fixed listed
+        // nothing at all, because every entry it reads comes from this map. Refreshed on
+        // its own counter, in front of the same returns, now.
+        if (++snapshotCycleCounter >= FIXED_VIEW_CHECK_INTERVAL) {
+            snapshotCycleCounter = 0;
+            if (needsPlayerSnapshot()) playerSnapshot.refresh();
+        }
+
         // FIX (2.7.1): afkThrottleEnabled was missing from this gate, so a server that
         // enabled ONLY afk-player-throttling — with both per-player-fixed features left at
         // their default false — never ran the sweep and the throttle silently did nothing.
@@ -494,9 +512,8 @@ public final class DistanceEngine {
         // FEATURE: memory-safeguard — sampled here so every world's check in this cycle
         // sees one consistent figure instead of each re-reading a drifting value.
         cachedFreeMemoryPercent = MemoryMonitor.freePercent();
-        // Where everyone is, gathered from each player's own region — the input both
-        // features below need and neither may read directly. See PlayerSnapshot.
-        playerSnapshot.refresh();
+        // The snapshot both features below read is refreshed from tick(), on its own
+        // cadence and in front of the returns this method sits behind — see there.
         // FEATURE: complexity-weighting — re-sample chunk complexity on the same cadence.
         complexityWeigher.refresh(Bukkit.getWorlds(), playerSnapshot);
         // FEATURE: density-based-scaling — same cadence, same reason: one consistent
@@ -921,6 +938,14 @@ public final class DistanceEngine {
     // "<permission-prefix><value>", e.g. "viewdistancetweaks.fixed.20" -> view distance 20.
     // If a player holds several such permissions, the highest value wins.
 
+    /** True when anything actually reads the player snapshot, so an idle server skips it. */
+    private boolean needsPlayerSnapshot() {
+        return config.afkThrottleEnabled
+                || config.perPlayerFixedViewEnabled || config.perPlayerFixedSimEnabled
+                || config.densityScalingEnabled || config.complexityWeightingEnabled
+                || hasPerPlayerOverrides();
+    }
+
     /** Re-evaluates both per-player overrides for every online player. */
     public void applyPerPlayerOverrides() {
         fixedView.applyAll();
@@ -973,8 +998,8 @@ public final class DistanceEngine {
             World world = Bukkit.getWorld(worldName);
             if (world == null) continue;
 
-            Integer view = fixedView.appliedValueIfOverridden(player, world.getViewDistance());
-            Integer sim  = fixedSim.appliedValueIfOverridden(player, world.getSimulationDistance());
+            Integer view = fixedView.appliedValueIfOverridden(player);
+            Integer sim  = fixedSim.appliedValueIfOverridden(player);
             if (view == null && sim == null) continue;
             out.add(new FixedOverrideInfo(
                     player.getName(),
@@ -1000,10 +1025,22 @@ public final class DistanceEngine {
     // jar — so it lives here once instead of being duplicated per dimension.
     private final class PerPlayerOverride {
 
+        /**
+         * One value we handed a player, and why.
+         *
+         * FIX: only the number used to be stored, so "is this player overridden?" had to be
+         * guessed by comparing it against the world's current distance. A player holding
+         * viewdistancetweaks.fixed.16 in a world that happened to sit at 16 was therefore
+         * reported as not overridden by /vdt status --fixed — the one command whose entire
+         * job is showing what the plugin is doing. The reason is recorded now instead of
+         * inferred.
+         */
+        private record Applied(int value, boolean override) {}
+
         private final String label;                        // used in log output
         // Concurrent because on Folia the actual setter call — and therefore this map's
         // write — happens on each player's own region thread, not the global one.
-        private final Map<UUID, Integer> applied = new ConcurrentHashMap<>();
+        private final Map<UUID, Applied> applied = new ConcurrentHashMap<>();
         private volatile boolean apiUnavailable = false;
 
         private final BooleanSupplier         enabled;
@@ -1040,14 +1077,14 @@ public final class DistanceEngine {
          * job is to show what the plugin is doing: a value we recorded is a fact, a value
          * re-resolved at display time is a second opinion that can disagree with it.
          *
-         * A player we released back to their world's value stays in the map on purpose
-         * (see apply()), so an entry equal to the world's own distance is not an override.
+         * A player we released back to their world's value keeps their entry on purpose
+         * (see applyNow()), which is why the entry carries whether it is an override
+         * rather than that being inferred from the number.
          */
-        Integer appliedValueIfOverridden(Player player, int worldValueNow) {
+        Integer appliedValueIfOverridden(Player player) {
             if (apiUnavailable) return null;
-            Integer held = applied.get(player.getUniqueId());
-            if (held == null || held == worldValueNow) return null;
-            return held;
+            Applied held = applied.get(player.getUniqueId());
+            return held != null && held.override() ? held.value() : null;
         }
 
         /** True if this player's override comes from the AFK throttle, not a permission. */
@@ -1094,7 +1131,8 @@ public final class DistanceEngine {
             }
 
             int desired;
-            if (fixed >= MIN_DISTANCE) {
+            boolean isOverride = fixed >= MIN_DISTANCE;
+            if (isOverride) {
                 desired = fixed;
             } else if (applied.containsKey(id)) {
                 // FIX: nothing ever released a player from their override. Losing the
@@ -1117,10 +1155,17 @@ public final class DistanceEngine {
             // ever installed and the player silently followed the world on the next change.
             // That's why the feature appeared to work for some players and not others.
             // Track what we actually applied instead of asking the server what it reports.
-            Integer already = applied.get(id);
-            if (!force && already != null && already == desired) return;
+            Applied already = applied.get(id);
+            if (!force && already != null && already.value() == desired) {
+                // Same number as last time, so the client needs nothing. The reason behind
+                // it can still have changed — a player who lost their permission in a world
+                // that already sat at that value goes from overridden to released without
+                // any value moving — and /vdt status --fixed reads exactly that flag.
+                if (already.override() != isOverride) applied.put(id, new Applied(desired, isOverride));
+                return;
+            }
 
-            setAndRecord(player, desired, id);
+            setAndRecord(player, desired, id, isOverride);
         }
 
         /** Highest value across all "<prefix><number>" permissions the player has, or -1. */
@@ -1143,14 +1188,14 @@ public final class DistanceEngine {
             return best;
         }
 
-        /** Applies the value and records what was applied. */
-        private void setAndRecord(Player player, int value, UUID id) {
+        /** Applies the value and records what was applied, and why. */
+        private void setAndRecord(Player player, int value, UUID id, boolean override) {
             int clamped = Math.max(MIN_DISTANCE, Math.min(MAX_DISTANCE, value));
             // Already on the player's own region thread — apply() dispatched the whole
             // evaluation there, so this must not dispatch a second time.
             try {
                 setter.accept(player, clamped);
-                applied.put(id, clamped);
+                applied.put(id, new Applied(clamped, override));
             } catch (Throwable t) {
                 // FIX: this used to be an empty catch, so an unsupported server jar
                 // looked exactly like a mis-configured permission — no output either way.

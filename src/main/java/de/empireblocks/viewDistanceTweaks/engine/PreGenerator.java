@@ -59,6 +59,9 @@ public final class PreGenerator {
      */
     private static final int SCAN_BUDGET_FACTOR = 64;
 
+    /** Passed for a chunk request that is not part of the spiral's progress tracking. */
+    private static final int NO_INDEX = -1;
+
     private final JavaPlugin      plugin;
     private final VdtConfig       config;
     private final MsptTracker     msptTracker;
@@ -86,7 +89,15 @@ public final class PreGenerator {
     private int    index     = 0;   // position in the square spiral
     /** Incremented from the async chunk callback, so it cannot be a plain int. */
     private final AtomicInteger generated = new AtomicInteger(0);
-    private int    alreadyPresent = 0; // chunks that turned out to exist already
+    /**
+     * Chunks that turned out to exist already.
+     *
+     * FIX: this was a plain int while `generated` right above it is an AtomicInteger for
+     * exactly the stated reason — both are now incremented from the asynchronous chunk
+     * callback, on Folia from several region threads at once. Increments were being lost
+     * and the main thread could read a stale value into /vdt pregen status and the state file.
+     */
+    private final AtomicInteger alreadyPresent = new AtomicInteger(0);
 
     /** Chunk requests handed to the server that have not completed yet. */
     private final AtomicInteger inFlight = new AtomicInteger(0);
@@ -95,12 +106,29 @@ public final class PreGenerator {
     private final AtomicInteger probesInFlight = new AtomicInteger(0);
 
     /**
-     * Chunks a probe found missing while the generation budget was full, packed as
-     * (x &lt;&lt; 32 | z &amp; 0xffffffff). Bounded by the probe cap above, and drained in order at
-     * the top of every batch so the spiral is still walked outwards.
+     * Spiral positions a probe found missing while the generation budget was full. Bounded
+     * by the probe window, and drained in order at the top of every batch so the run still
+     * walks outwards. Positions rather than coordinates, because spiralOffset() turns one
+     * into the other deterministically and the position is what progress is measured in.
      */
-    private final java.util.concurrent.ConcurrentLinkedDeque<Long> pendingGeneration =
+    private final java.util.concurrent.ConcurrentLinkedDeque<Integer> pendingGeneration =
             new java.util.concurrent.ConcurrentLinkedDeque<>();
+
+    /**
+     * Every spiral position this run has started and not yet finished — probed but not
+     * answered, answered but not yet generated, or generating right now.
+     *
+     * FIX: progress used to be derived by subtracting the *count* of outstanding work from
+     * the probe frontier. That is only correct if the unfinished chunks are the most
+     * recently probed ones, and probes complete out of order, so they are not: with
+     * position 5 still waiting and the frontier at 100, the saved resume point was 99 and
+     * chunk 5 was never built. A sorted set of the actual positions answers the question
+     * the state file needs — the lowest position that is not finished — instead of
+     * approximating it. It also covers chunks that have left the pending queue and are
+     * mid-generation, which the old arithmetic counted as done before they existed.
+     */
+    private final java.util.concurrent.ConcurrentSkipListSet<Integer> unresolved =
+            new java.util.concurrent.ConcurrentSkipListSet<>();
 
     /**
      * Identifies the current run, so a chunk that completes after its run ended is ignored.
@@ -173,7 +201,7 @@ public final class PreGenerator {
         radius    = radiusChunks;
         index     = 0;
         generated.set(0);
-        alreadyPresent = 0;
+        alreadyPresent.set(0);
         running   = true;
         paused    = false;
         autoPaused = false;
@@ -254,6 +282,7 @@ public final class PreGenerator {
         inFlight.set(0);
         probesInFlight.set(0);
         pendingGeneration.clear();
+        unresolved.clear();
         stateProbed = true;
     }
 
@@ -380,8 +409,7 @@ public final class PreGenerator {
         // Chunks a probe already found missing, waiting for a generation slot. Draining
         // these first keeps the spiral in order and bounds how far probing runs ahead.
         while (generateBudget > 0 && !pendingGeneration.isEmpty()) {
-            long packed = pendingGeneration.pollFirst();
-            beginGeneration(world, (int) (packed >> 32), (int) packed);
+            beginGeneration(world, pendingGeneration.pollFirst());
             generateBudget--;
         }
 
@@ -390,10 +418,7 @@ public final class PreGenerator {
                 finishWhenDrained();
                 return;
             }
-            int[] offset = ComplexityWeigher.spiralOffset(index++);
-            int cx = centerX + offset[0];
-            int cz = centerZ + offset[1];
-            probe(world, cx, cz);
+            probe(world, index++);
         }
         // FIX: this used to write the progress file after every batch — several times a
         // second, for a run lasting hours. The file only has to be recent enough that a
@@ -407,43 +432,46 @@ public final class PreGenerator {
      * Runs on the region that owns the chunk (inline on Paper) because that is the only
      * thread allowed to answer the question on Folia.
      */
-    private void probe(World world, int cx, int cz) {
+    private void probe(World world, int idx) {
         final int token = runToken.get();
+        final int cx = centerX + ComplexityWeigher.spiralOffset(idx)[0];
+        final int cz = centerZ + ComplexityWeigher.spiralOffset(idx)[1];
+        unresolved.add(idx);
         probesInFlight.incrementAndGet();
         scheduler.runForChunk(world, cx, cz, () -> {
-            if (runToken.get() != token) { probesInFlight.decrementAndGet(); return; }
+            // FIX: the counter used to be decremented on this path too, but abandonInFlight()
+            // has already zeroed it by the time a stale callback arrives, so every one of
+            // them drove it negative — which then widened the probe window of the run that
+            // came after. Guarded the way inFlight always was.
+            if (runToken.get() != token) return;
             try {
                 world.getChunkAtAsync(cx, cz, false).whenComplete((chunk, error) -> {
-                    if (runToken.get() != token) { probesInFlight.decrementAndGet(); return; }
+                    if (runToken.get() != token) return;
                     probesInFlight.decrementAndGet();
-                    if (error != null) {
-                        // Treat an unanswerable probe as "needs generating" rather than
+                    if (error != null || chunk == null) {
+                        // An unanswerable probe counts as "needs generating" rather than
                         // silently skipping ground the run is responsible for.
-                        pendingGeneration.addLast(pack(cx, cz));
+                        pendingGeneration.addLast(idx);
                         return;
                     }
-                    if (chunk != null) {
-                        alreadyPresent++;   // existed already, nothing to build
-                    } else {
-                        pendingGeneration.addLast(pack(cx, cz));
-                    }
+                    alreadyPresent.incrementAndGet();   // existed already, nothing to build
+                    unresolved.remove(idx);
                 });
             } catch (Throwable t) {
                 probesInFlight.decrementAndGet();
+                unresolved.remove(idx);
                 handleRequestFailure(t, cx, cz);
             }
         });
     }
 
     /** Claims a chunk for pre-generation and asks for it to be built. */
-    private void beginGeneration(World world, int cx, int cz) {
+    private void beginGeneration(World world, int idx) {
+        int cx = centerX + ComplexityWeigher.spiralOffset(idx)[0];
+        int cz = centerZ + ComplexityWeigher.spiralOffset(idx)[1];
         chunkGenTracker.claimForPreGen(worldName, cx, cz);
         inFlight.incrementAndGet();
-        requestChunk(world, cx, cz);
-    }
-
-    private static long pack(int cx, int cz) {
-        return ((long) cx << 32) | (cz & 0xffffffffL);
+        requestChunk(world, cx, cz, idx);
     }
 
     /**
@@ -452,7 +480,8 @@ public final class PreGenerator {
      * only ends once nothing is outstanding.
      */
     private void finishWhenDrained() {
-        if (probesInFlight.get() > 0 || inFlight.get() > 0 || !pendingGeneration.isEmpty()) return;
+        if (probesInFlight.get() > 0 || inFlight.get() > 0
+                || !pendingGeneration.isEmpty() || !unresolved.isEmpty()) return;
         finish();
     }
 
@@ -471,12 +500,20 @@ public final class PreGenerator {
      * stopped run instead of a broken plugin.
      */
     private void requestChunk(World world, int cx, int cz) {
-        // Same reasoning as probe(): the chunk belongs to a region, and on Folia only that
-        // region's thread may ask for it. Inline on Paper.
-        scheduler.runForChunk(world, cx, cz, () -> requestChunkNow(world, cx, cz));
+        requestChunk(world, cx, cz, NO_INDEX);
     }
 
-    private void requestChunkNow(World world, int cx, int cz) {
+    /**
+     * @param idx the chunk's spiral position, released once it is built, or {@link #NO_INDEX}
+     *            when the caller is not tracking progress for it
+     */
+    private void requestChunk(World world, int cx, int cz, int idx) {
+        // Same reasoning as probe(): the chunk belongs to a region, and on Folia only that
+        // region's thread may ask for it. Inline on Paper.
+        scheduler.runForChunk(world, cx, cz, () -> requestChunkNow(world, cx, cz, idx));
+    }
+
+    private void requestChunkNow(World world, int cx, int cz, int idx) {
         final int token = runToken.get();
         try {
             java.util.concurrent.CompletableFuture<?> future =
@@ -485,6 +522,10 @@ public final class PreGenerator {
                 // The run this chunk belonged to is over — its counters are not ours to touch.
                 if (runToken.get() != token) return;
                 inFlight.decrementAndGet();
+                // Released either way: a chunk that could not be built is not going to be
+                // built by leaving it outstanding, and holding it would stall both the
+                // resume point and the end of the run behind a chunk nobody retries.
+                release(idx);
                 if (error != null) {
                     plugin.getLogger().warning("Pre-generation failed for chunk " + cx + "," + cz + ": " + error);
                     return;
@@ -492,9 +533,16 @@ public final class PreGenerator {
                 generated.incrementAndGet();
             });
         } catch (Throwable t) {
-            if (runToken.get() == token) inFlight.decrementAndGet();
+            if (runToken.get() == token) {
+                inFlight.decrementAndGet();
+                release(idx);
+            }
             handleRequestFailure(t, cx, cz);
         }
+    }
+
+    private void release(int idx) {
+        if (idx != NO_INDEX) unresolved.remove(idx);
     }
 
     /**
@@ -530,7 +578,7 @@ public final class PreGenerator {
 
     private void finish() {
         plugin.getLogger().info("Pre-generation for " + worldName + " complete: "
-                + generated.get() + " chunks generated, " + alreadyPresent + " already existed.");
+                + generated.get() + " chunks generated, " + alreadyPresent.get() + " already existed.");
         running = false;
         paused = false;
         chunkGenTracker.clearPreGenClaims();
@@ -574,7 +622,7 @@ public final class PreGenerator {
     public String  world()     { return worldName; }
     public int     radius()    { return radius; }
     public int     generatedCount()      { return generated.get(); }
-    public int     alreadyPresentCount() { return alreadyPresent; }
+    public int     alreadyPresentCount() { return alreadyPresent.get(); }
     public int     centerChunkX() { return centerX; }
     public int     centerChunkZ() { return centerZ; }
 
@@ -595,15 +643,18 @@ public final class PreGenerator {
     public int processedCount() { return Math.min(resolvedIndex(), totalChunks()); }
 
     /**
-     * The lowest position in the spiral that is definitely finished.
+     * The position everything below is finished at.
      *
-     * Probes complete out of order, so this is deliberately conservative: it treats every
-     * outstanding probe and every queued generation as unfinished. On resume a handful of
-     * chunks may therefore be probed a second time, which costs one cheap lookup each and
-     * cannot lose work — the opposite trade to the one that would drop them entirely.
+     * FIX: this used to subtract the *number* of outstanding chunks from the probe
+     * frontier, which only lands in the right place if the unfinished ones are the most
+     * recently probed. Probes complete out of order, so a chunk left waiting at position 5
+     * while the frontier stood at 100 produced a resume point of 99 and was never built.
+     * The lowest position actually outstanding is the honest answer, and it also holds
+     * back for chunks that are mid-generation rather than counting them as done.
      */
     private int resolvedIndex() {
-        return Math.max(index - pendingGeneration.size() - probesInFlight.get(), 0);
+        Integer lowest = unresolved.isEmpty() ? null : unresolved.first();
+        return lowest == null ? index : Math.min(lowest, index);
     }
 
     public double percentComplete() {
@@ -696,7 +747,7 @@ public final class PreGenerator {
         // not be able to skip chunks that were queued but never built.
         o.addProperty("index", resolvedIndex());
         o.addProperty("generated", generated.get());
-        o.addProperty("alreadyPresent", alreadyPresent);
+        o.addProperty("alreadyPresent", alreadyPresent.get());
         o.addProperty("paused", paused && !autoPaused);
         o.addProperty("manual", startedManually);
         try {
@@ -736,13 +787,15 @@ public final class PreGenerator {
             }
             if (index < 0) index = 0;
             generated.set(o.has("generated") ? o.get("generated").getAsInt() : 0);
-            alreadyPresent = o.has("alreadyPresent") ? o.get("alreadyPresent").getAsInt() : 0;
+            alreadyPresent.set(o.has("alreadyPresent") ? o.get("alreadyPresent").getAsInt() : 0);
             paused    = o.has("paused") && o.get("paused").getAsBoolean();
             startedManually = o.has("manual") && o.get("manual").getAsBoolean();
             autoPaused = false;
             pauseReason = paused ? "paused before the last restart" : "";
             running   = true;
             rateSamples.clear();
+            pendingGeneration.clear();
+            unresolved.clear();
             return true;
         } catch (Exception e) {
             plugin.getLogger().warning("Could not read " + STATE_FILE + " (" + e.getMessage()

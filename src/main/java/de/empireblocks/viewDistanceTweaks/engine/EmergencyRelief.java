@@ -24,6 +24,40 @@ import java.util.Set;
  */
 public final class EmergencyRelief {
 
+    /**
+     * The daylight-cycle gamerule.
+     *
+     * FIX: this was GameRule.DO_DAYLIGHT_CYCLE, which is deprecated and marked for removal
+     * in the Paper API — three warnings, and a build failure on whichever release finally
+     * drops it. Its successor is GameRules.ADVANCE_TIME, but that class only exists from
+     * 1.21.11 on and this plugin still loads on 1.21.x, where naming it directly would be a
+     * NoClassDefFoundError instead.
+     *
+     * So the rule is resolved once, at class load, from whichever source the running server
+     * has: the unambiguous legacy name first, because "doDaylightCycle" says exactly which
+     * rule is meant on every version that still answers to it, and the new constant only if
+     * that lookup has stopped working. If neither is there the field stays null and
+     * freeze-time reports itself unavailable rather than taking the plugin down with it.
+     */
+    private static final GameRule<Boolean> DAYLIGHT_CYCLE = resolveDaylightCycle();
+
+    @SuppressWarnings({"deprecation", "removal", "unchecked"})
+    private static GameRule<Boolean> resolveDaylightCycle() {
+        try {
+            GameRule<Boolean> byName = GameRule.getByName("doDaylightCycle");
+            if (byName != null) return byName;
+        } catch (Throwable ignored) {
+            // The whole lookup is gone; fall through to the constant below.
+        }
+        try {
+            Object rule = Class.forName("org.bukkit.GameRules").getField("ADVANCE_TIME").get(null);
+            if (rule instanceof GameRule<?> g) return (GameRule<Boolean>) g;
+        } catch (Throwable ignored) {
+            // Older server without the new class, or renamed again.
+        }
+        return null;
+    }
+
     private final Plugin    plugin;
     private final VdtConfig config;
 
@@ -88,15 +122,29 @@ public final class EmergencyRelief {
             world.setThundering(false);
             world.setStorm(false);
         }
-        if (config.reliefFreezeTime) {
-            Boolean current = world.getGameRuleValue(GameRule.DO_DAYLIGHT_CYCLE);
+        boolean froze = false;
+        if (config.reliefFreezeTime && DAYLIGHT_CYCLE != null) {
+            Boolean current = world.getGameRuleValue(DAYLIGHT_CYCLE);
             originalDaylight.put(name, current == null || current);
-            world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, false);
+            world.setGameRule(DAYLIGHT_CYCLE, false);
+            froze = true;
+        } else if (config.reliefFreezeTime) {
+            // Configured on, but this server has no gamerule we can drive. Saying so beats
+            // a line claiming the clock was frozen when it is still running.
+            plugin.getLogger().warning("[" + name + "] freeze-time is enabled but this server exposes no "
+                    + "daylight-cycle gamerule — only the weather part of emergency relief is available.");
         }
 
         active.add(name);
+        // FIX: the line used to name both measures whatever was actually taken, so a server
+        // with clear-weather off read "weather cleared" while nothing had touched it.
+        StringBuilder what = new StringBuilder();
+        if (config.reliefClearWeather) what.append("weather cleared");
+        if (config.reliefClearWeather && froze) what.append(" and ");
+        if (froze) what.append("daylight cycle frozen");
+        if (what.isEmpty()) what.append("nothing left to shed");
         plugin.getLogger().warning("[" + name + "] Emergency relief engaged: distances are at minimum and the server "
-                + "is still overloaded — weather cleared and daylight cycle frozen.");
+                + "is still overloaded — " + what + ".");
     }
 
     public void restore(World world) {
@@ -109,7 +157,7 @@ public final class EmergencyRelief {
         if (thunder != null) world.setThundering(thunder);
 
         Boolean daylight = originalDaylight.remove(name);
-        if (daylight != null) world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, daylight);
+        if (daylight != null && DAYLIGHT_CYCLE != null) world.setGameRule(DAYLIGHT_CYCLE, daylight);
 
         plugin.getLogger().info("[" + name + "] Emergency relief lifted: weather and daylight cycle restored.");
     }

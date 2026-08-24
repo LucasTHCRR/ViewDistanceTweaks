@@ -22,60 +22,64 @@
 [![bStats](https://bstats.org/signatures/bukkit/ViewDistance-Tweaks.svg)](https://bstats.org/plugin/bukkit/ViewDistance-Tweaks/32343)
 
 # ViewDistanceTweaks
-### *Your server. Your performance.*
 
-> Sets view and simulation distance per world, on its own, based on what the server can actually carry at that moment.
+Sets view and simulation distance per world, on its own, based on what the server can handle at that moment.
 
 ---
 
-Pick a view distance in `server.properties` and you are picking it for the worst minute your server will ever have. Ten players online at 3am and you are throwing away distance nobody asked you to save. Sixty players at an event and that same number is why the TPS meter is on the floor.
+The number in `server.properties` has to be safe enough for your worst minute, which means it's too low for every other minute. Ten people on at 3am and you're saving distance nobody asked you to save. Sixty people at an event and that same number is why the TPS meter is on the floor.
 
-This plugin moves that number for you. It watches MSPT and how many chunks your players are really loading, gives distance back while there is headroom, and takes it away before anyone notices. Each world keeps its own floor and ceiling, so the Nether can sit at 6 while the main world runs at 16.
+This moves it for you. It watches MSPT and how many chunks are actually loaded, gives distance back while there's headroom, and takes it away before players notice. Each world has its own floor and ceiling, so the Nether can sit at 6 while your main world runs at 16.
 
-There is nothing to wire up. Drop the jar in, restart, and the defaults already do something reasonable.
+Drop the jar in and restart. The defaults do something sensible without any setup.
 
 ---
 
 ## Requirements
 
-| | |
-|---|---|
-| **Paper 1.21.x / 26.x** | required, [papermc.io](https://papermc.io/) |
-| **Folia** | supported, distances go through the regionised scheduler |
-| **PlaceholderAPI** | optional, only for the placeholders, [Modrinth](https://modrinth.com/plugin/placeholderapi) |
-| **EssentialsX** | optional, only to read AFK state if you turn AFK throttling on, [Modrinth](https://modrinth.com/plugin/essentialsx) |
+- **Paper 1.21.x / 26.x** or a fork (Purpur, Pufferfish, Leaves)
+- **Folia** works, tested on 1.21.11
+- **PlaceholderAPI** - optional, only if you want the placeholders
+- **EssentialsX** - optional, only to read AFK state if you turn AFK throttling on
+
+It loads on Spigot and Bukkit, but a few parts need Paper's API and switch themselves off with a line in the console if it isn't there: per-player distances, pre-generation and pre-loading. The distance engine itself still works, it just falls back to a coarser tick-time reading.
 
 ---
 
 ## How it decides
 
-MSPT is sampled every tick. Every `ticks-per-check` (30 seconds out of the box) each world gets looked at once and the answer is up, down, or leave it alone.
+MSPT is sampled every tick. Every `ticks-per-check` (30 seconds by default) each world is looked at once and the answer is up, down, or leave it alone.
 
-**Four modes.** `proactive` works from a chunk budget: you say how many ticking and non-ticking chunks the server should carry in total, and it solves for the distance that fits. `reactive` ignores chunk counts and only watches MSPT against two thresholds. `mixed` runs both and lets the more pessimistic one win, which is the right answer on most servers. `off` never touches view or simulation distance at all. That suits servers that want only the pre-generation and pre-loading subsystems, which run independently of the distance engine.
+**Four modes:**
 
-**It does not repeat mistakes.** A linear regression over the last 30 minutes of chunk-count and MSPT pairs predicts what the next step up would cost. If that prediction lands above the decrease threshold, the increase simply never happens. This is what breaks the usual raise, lag, drop, raise again loop.
+- `proactive` - you give it a chunk budget (how many ticking and non-ticking chunks the server should carry in total) and it solves for the distance that fits
+- `reactive` - ignores chunk counts, just watches MSPT against two thresholds
+- `mixed` - runs both and takes whichever is more pessimistic. Right answer for most servers, and the default
+- `off` - never touches view or simulation distance. For servers that only want the pre-generation and pre-loading parts
 
-**Averages lie, so the spread gets watched too.** A server can average a comfortable 30ms while single ticks bounce between 8 and 55, and nobody enjoys playing on it. Standard deviation across Paper's last 100 tick samples catches that. Above `variance-threshold`, once the average is high enough for the number to mean anything, the server counts as overloaded even though the average looked fine.
+On top of the mode itself:
 
-**Down is allowed to be faster than up.** `max-increase-step` and `max-decrease-step` are separate values. A common pair is 1 and 4: climb one notch at a time, bail out in one go. On top of that, `revert-increase-if-overloaded` re-checks right after an increase and rolls it back immediately if it hurt, instead of crawling back down over the next ten cycles.
+**It won't repeat an increase that already hurt.** A linear regression over the last 30 minutes of chunk-count/MSPT pairs predicts what the next step up would cost. If that lands above the decrease threshold, the increase doesn't happen. That's what breaks the usual raise-lag-drop-raise loop.
 
-**Simulation first, view second.** With `prioritize-simulation-distance` on, view distance is not touched until simulation distance already sits at the world minimum. Simulation distance is the one that costs TPS. View distance is the one players see. Spend the cheap one first.
+**It watches the spread, not just the average.** A server can average a comfortable 30ms while single ticks bounce between 8 and 55, and nobody enjoys playing on that. Standard deviation across Paper's last 100 tick samples catches it, so above `variance-threshold` the server counts as overloaded even though the average looked fine.
+
+**Down can be faster than up.** `max-increase-step` and `max-decrease-step` are separate. 1 and 4 is a common pair: climb one notch at a time, bail out in one go. `revert-increase-if-overloaded` also re-checks right after an increase and rolls it straight back if it hurt.
+
+**Simulation first, view second.** With `prioritize-simulation-distance` on, view distance isn't touched until simulation distance is already at the world minimum. Simulation is the one that costs TPS, view is the one players see, so spend the cheap one first.
 
 ---
 
 ## Safety nets
 
-MSPT is not the only thing worth reacting to, so a handful of subsystems watch other signals. Everything here except the memory safeguard is off by default.
+MSPT isn't the only thing worth reacting to. Everything here except the memory safeguard is off by default.
 
-| | |
-|---|---|
-| **Memory safeguard** | Free heap under `min-free-percent` blocks every increase no matter what MSPT says. A server can idle at 20ms and still be one ring of chunks away from spending the whole tick in GC, and by the time MSPT shows it, it is too late. On by default at 15%. |
-| **Chunk generation safeguard** | Counts chunks that are genuinely being generated, not merely read off disk. Past a per-second rate it stops increases, and can clamp view distance outright, until generation calms down. This is the someone-is-flying-an-elytra-through-fresh-terrain case. |
-| **AFK throttling** | A player standing at spawn does not need 16 chunks. Their personal distances drop to the AFK values and what they free up goes back into the global budget. Uses EssentialsX AFK state when it is installed, so `/afk` counts right away, otherwise Paper's idle timer. |
-| **Density scaling** | Twenty players at one community farm load almost the same chunks. The proactive formula assumes twenty separate rings and starves the world for nothing. When enough players sit close together, the world gets bonus distance scaled by how much of its population is in that cluster. |
-| **Complexity weighting** | An ocean chunk is free, a chunk holding a 500-hopper sorter can eat a tick by itself, and `(2d+1)²` counts both as one. This samples a bounded number of chunks around players each cycle and derives an average multiplier, so a redstone-heavy world gets a smaller budget than one full of water. |
-| **Emergency relief** | Last resort. World already at minimum sim and view, MSPT still over the line, nothing left to take from distances. So it sheds thunderstorms and the daylight cycle instead. Both come back once MSPT recovers, on `/vdt disable` and on shutdown, and the world's original weather and gamerule state are remembered on the way in. |
-| **Startup grace** | Holds a low fixed distance for the first few minutes after start, before the normal cycle takes over. Keeps a cold server from being hit at max distance while it is still finding its feet. |
+- **Memory safeguard** - free heap under `min-free-percent` blocks any increase, whatever MSPT says. A server can idle at 20ms and still be one ring of chunks away from spending every tick in GC. On by default at 15%.
+- **Chunk generation safeguard** - counts chunks genuinely being generated, not ones read off disk. Past a per-second rate it stops increases and can clamp view distance until generation calms down. This is the someone-just-flew-an-elytra-into-fresh-terrain case.
+- **AFK throttling** - a player standing at spawn doesn't need 16 chunks. Their personal distances drop to the AFK values and what they free up goes back into the budget. Uses EssentialsX AFK state if it's installed so `/afk` counts immediately, otherwise Paper's idle timer.
+- **Density scaling** - twenty players at one farm load nearly the same chunks, but the proactive formula assumes twenty separate rings and starves the world for nothing. When enough players sit close together the world gets bonus distance, scaled by how much of its population is in that group.
+- **Complexity weighting** - an ocean chunk is free, a chunk with a 500-hopper sorter can eat a tick by itself, and `(2d+1)²` counts both as one. Samples a bounded number of chunks around players and derives an average multiplier, so a redstone-heavy world gets a smaller budget than one full of water.
+- **Emergency relief** - last resort. World is at minimum sim and view, MSPT is still over the line, nothing left to take. So it sheds thunderstorms and the daylight cycle instead. Both come back when MSPT recovers, on `/vdt disable`, and on shutdown. The world's original weather and gamerule state are remembered on the way in.
+- **Startup grace** - holds a low distance for the first few minutes after a restart. Keeps a cold server from getting hit at max distance while it's still finding its feet.
 
 ---
 
@@ -84,57 +88,59 @@ MSPT is not the only thing worth reacting to, so a handful of subsystems watch o
 Two permission families set a distance for one player without touching the world:
 
 ```
-viewdistancetweaks.fixed.<n>      view distance for that player
-viewdistancetweaks.simfixed.<n>   simulation distance for that player
+viewdistancetweaks.fixed.<n>      view distance
+viewdistancetweaks.simfixed.<n>   simulation distance
 ```
 
-Values from 2 to 32, highest one wins if a player holds several, and taking the permission away hands them back to the world value with no relog. Both features have to be switched on in the config first, and they need different permission prefixes or one node would set both at once.
+Values 2 to 32, highest wins if someone holds several, and taking the permission away hands them back to the world value without a relog. Both have to be switched on in the config first. They need different prefixes, otherwise one node would set both at once.
 
-The view distance one is client-side and costs the server nothing extra. The simulation distance one genuinely does cost, so keep it for staff rather than selling it as a donor perk.
+The view distance one is client-side and costs the server nothing. The simulation one genuinely does cost, so keep it for staff instead of selling it as a donor perk.
 
-`/vdt status --fixed` shows who currently holds what, and whether the value came from a permission or from the AFK throttle.
+`/vdt status --fixed` shows who currently holds what, and whether it came from a permission or the AFK throttle.
 
 ---
 
 ## Presets and profiles
 
-Two different things with annoyingly similar names.
+Two different things with annoyingly similar names, sorry about that.
 
-**`/vdt preset <small-server|large-network|performance-first>`** writes into your config.yml. It is a starting point for people who do not want to tune forty values by hand, not a final answer.
+`/vdt preset <small-server|large-network|performance-first>` writes into your config.yml. It's a starting point if you don't want to tune forty values by hand, not a final answer.
 
-**`/vdt profile <name>`** lays a temporary overlay over whatever is configured, defined under `profiles:` in the config. Nothing is written to disk and `normal` puts it all back. It exists so you can move to event settings for two hours without editing the config in the middle of the event. `max-view-distance-cap` and `max-simulation-distance-cap` are hard ceilings applied after every other rule, so a cap of 8 really is 8 and `never-reduce-below-players` cannot talk it out of that.
+`/vdt profile <name>` lays a temporary overlay over whatever is configured, defined under `profiles:` in the config. Nothing is written to disk and `normal` puts it all back. It's there so you can move to event settings for two hours without editing config.yml in the middle of an event. `max-view-distance-cap` and `max-simulation-distance-cap` are hard ceilings applied after every other rule, so a cap of 8 really is 8.
 
 ---
 
 ## Pre-generating terrain
 
-Generating a chunk is the most expensive thing a server does, and the one everything else here can only react to. Building the terrain in advance removes the cause: what already exists is read from disk, which is cheap, and the chunk-generation safeguard never has to trip.
+Generating a chunk is the most expensive thing a server does, and the one everything else here can only react to. Building the terrain in advance removes the cause: what already exists gets read from disk, which is cheap, and the chunk-generation safeguard never has to trip.
 
-Switch on `idle-pregeneration` and it runs whenever the last player logs off, pausing the moment somebody joins. Or drive it by hand:
+Turn on `idle-pregeneration` and it runs whenever the last player logs off, pausing the moment somebody joins. Or drive it yourself:
 
 ```
 /vdt pregen start world 500        centred on the world spawn
-/vdt pregen start world 500 --here centred on where you are standing
+/vdt pregen start world 500 --here centred on where you're standing
 /vdt pregen status                 progress, rate and ETA
 /vdt pregen stop                   pause for good, progress kept
 /vdt pregen cancel --confirm       throw the progress away
 ```
 
-Three things keep it from becoming the problem it solves. It throttles against the same rolling MSPT average the distance engine uses, so the two never disagree about whether the server is busy. It **stops** rather than slows when free heap runs low, because a slower path to an OutOfMemoryError is still an OutOfMemoryError. And it writes progress to disk, so a crash or a nightly reboot resumes exactly where it left off instead of quietly losing hours of work.
+Three things keep it from becoming the problem it solves. It throttles against the same rolling MSPT average the distance engine uses, so the two never disagree about whether the server is busy. It *stops* rather than slows when free heap runs low, because a slower path to an OutOfMemoryError is still an OutOfMemoryError. And it writes progress to disk, so a crash or a nightly reboot picks up where it left off.
 
-It also excludes its own chunks from the chunk-generation safeguard. Without that, starting a run would make the plugin think players were outrunning the generator and clamp everyone's view distance, the plugin fighting itself.
+It also excludes its own chunks from the chunk-generation safeguard. Without that, starting a run would make the plugin think players were outrunning the generator and clamp everyone's view distance. The plugin fighting itself.
+
+Watch the radius. The workload is `(2*radius+1)²`, so 250 is about 251,000 chunks and 1000 is over four million. Match it to your world border rather than picking a round number.
 
 ---
 
 ## Predictive pre-loading
 
-Loads chunks along the path of a fast-moving player, so arriving somewhere does not stall the tick.
+Loads chunks along the path of a fast-moving player so arriving somewhere doesn't stall the tick.
 
-Worth being precise about what this is: it makes chunks ready **server-side**. It does not let anyone see further, because the client still receives only what its own view distance covers. What you notice is the absence of a hitch, not a wider horizon.
+Worth being clear about what this is: it makes chunks ready **server-side**. Nobody sees further, because the client still only receives what its own view distance covers. What you notice is the absence of a hitch, not a wider horizon.
 
-Prediction follows the movement vector rather than where the player is looking. During elytra flight the view swings around constantly while the flight path stays straight, and it is the path that decides which chunks the server will need. Look direction can be blended in at half weight for players about to turn, but it is off by default.
+It follows the movement vector rather than where the player is looking. During elytra flight the view swings around constantly while the flight path stays straight, and it's the path that decides which chunks the server will need. Look direction can be blended in at half weight, but it's off by default.
 
-Generation is off by default too, and should stay that way. With it on this stops being a loader and becomes a second, uncontrolled terrain generator driven by whoever is flying fastest, the exact load spike the rest of the plugin exists to contain. Unexplored terrain is what pre-generation is for.
+Generation is off by default too and should stay that way. With it on, this stops being a loader and becomes a second, uncontrolled terrain generator driven by whoever is flying fastest, which is the exact load spike the rest of the plugin exists to contain. Unexplored terrain is what pre-generation is for.
 
 ---
 
@@ -769,9 +775,11 @@ world-settings:
 
 </details>
 
-`messages.yml` holds every player- and staff-facing string, with colours via `&` and `{placeholder}` substitution. It is copied into the data folder on first start. Every key also has a hardcoded fallback inside the jar, so a messages.yml left over from an older version keeps working instead of rendering blank lines, and anything missing is listed in the console once at load.
+`messages.yml` has every string players and staff see, with `&` colours and `{placeholder}` substitution. It's copied into the data folder on first start. Every key also has a fallback inside the jar, so an older messages.yml keeps working instead of rendering blank lines, and anything missing gets listed in the console once at load.
 
-Distances are counted in **chunks** and timings in **ticks**, so `ticks-per-check: 600` is 30 seconds. The `--duration` flag on the two override commands is the one exception, that one takes minutes.
+Distances are in **chunks**, timings are in **ticks**, so `ticks-per-check: 600` is 30 seconds. The `--duration` flag on the two override commands is the exception, that one takes minutes.
+
+An older config.yml gets topped up on start with whatever a newer build added, and your previous file is kept as `config.yml.bak`. Nothing existing is rewritten.
 
 ---
 
@@ -794,12 +802,12 @@ Distances are counted in **chunks** and timings in **ticks**, so `ticks-per-chec
 
 ### Permissions
 
-Everything below defaults to OP, except the two numeric families which are never granted by default.
+Everything defaults to OP, except the two numeric families at the bottom, which are never granted automatically.
 
 | Node | Grants |
 |---|---|
-| `viewdistancetweaks.command.vdt` | Access to `/vdt` at all, and `/vdt mspt` |
-| `viewdistancetweaks.vdt.command.status` | `/vdt status` and `/vdt history` |
+| `viewdistancetweaks.command.vdt` | Access to `/vdt` at all |
+| `viewdistancetweaks.vdt.command.status` | `/vdt status`, `/vdt history` and `/vdt mspt` |
 | `viewdistancetweaks.vdt.command.simulate` | `/vdt simulate` |
 | `viewdistancetweaks.vdt.command.viewdistance` | `/vdt viewdistance` |
 | `viewdistancetweaks.vdt.command.simulationdistance` | `/vdt simulationdistance` |
@@ -815,7 +823,7 @@ Everything below defaults to OP, except the two numeric families which are never
 
 ## Placeholders
 
-Needs [PlaceholderAPI](https://modrinth.com/plugin/placeholderapi). All of them are prefixed `%viewdistancetweaks_`.
+Needs [PlaceholderAPI](https://modrinth.com/plugin/placeholderapi). Everything is prefixed `%viewdistancetweaks_`.
 
 **Server-wide**
 
@@ -852,13 +860,11 @@ Needs [PlaceholderAPI](https://modrinth.com/plugin/placeholderapi). All of them 
 
 ---
 
-## Credits
+## Support
 
-| | |
-|---|---|
-| **LucasTHCR** | Creator & maintainer |
+Made and maintained by LucasTHCR.
 
-Questions, bug reports and feature ideas: [dc.gg/paperstream](https://dc.gg/paperstream)
+Questions, bug reports and feature ideas go to [dc.gg/paperstream](https://dc.gg/paperstream). I read everything there, and a bug report with your config.yml and the output of `/vdt status` saves us both a round of guessing.
 
 ---
 
@@ -874,8 +880,8 @@ This program is distributed in the hope that it will be useful, but **WITHOUT AN
 WARRANTY**; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
 PARTICULAR PURPOSE. See the [GNU General Public License](LICENSE) for details.
 
-In short: use it, study it, change it, pass it on. Anything you distribute that
-is built on it has to be GPLv3 as well and has to ship its source.
+Short version: use it, study it, change it, pass it on. Anything you distribute
+that's built on it has to be GPLv3 too and has to ship its source.
 
 Releases up to and including 2.6-RELEASE were published under the MIT License;
 copies obtained under those terms stay governed by them.

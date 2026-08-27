@@ -378,8 +378,7 @@ public final class PreGenerator {
         // terrain that already exists advanced at the same few chunks per batch as one
         // building new terrain. Resuming a large run near spawn crawled for hours over
         // ground it had nothing to do on. Existence is a cheap lookup next to a generation
-        // pass, so it gets its own, far larger allowance.
-        int scanBudget = Math.max(generateBudget, 1) * SCAN_BUDGET_FACTOR;
+        // pass, so it gets its own, far larger allowance — computed as probeBudget below.
 
         // FIX (Folia): the existence check used to be world.isChunkGenerated(cx, cz), a
         // synchronous call that blocks inside CraftWorld on a CompletableFuture. On Folia

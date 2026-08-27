@@ -803,6 +803,16 @@ public final class DistanceEngine {
         // Shared with the /vdt simulate preview via increaseVeto() — see there.
         if (increaseVeto(key, varianceOverload, anyIncrease, anyDecrease) != null) {
             increaseCounters.put(key, 0);
+            // FIX: this returned outright, and the emergency-relief evaluation is the last
+            // statement of this method — so relief could never ENGAGE while a veto was
+            // standing. In proactive mode a world pinned at its minimum still computes a
+            // target above it (the budget says it could afford more), which makes the cycle
+            // an increase, which the memory safeguard or the chunk-generation lock then
+            // vetoes. That is exactly the situation relief exists for: at the floor, still
+            // overloaded, nothing left to reduce — and it was the one situation that could
+            // not reach it. EmergencyRelief#releaseRecovered already covers the lifting side
+            // for the same reason; engaging needed the same treatment.
+            evaluateRelief(world, ws, currentMspt);
             return;
         }
 
@@ -838,15 +848,25 @@ public final class DistanceEngine {
             decreaseCounters.put(key, 0);
         }
 
-        // FEATURE: emergency-relief — evaluated last, once we know this cycle's outcome.
-        // Only fires when there is genuinely nothing left to reduce: both values already
-        // sit at their configured minimum (or are excluded) and the server is still over
-        // the threshold. Shedding weather and the daylight cycle is the cheapest load
-        // left to give up before the server starts dropping ticks outright.
+        evaluateRelief(world, ws, currentMspt);
+    }
+
+    /**
+     * FEATURE: emergency-relief — evaluated once this cycle's outcome is known.
+     *
+     * Only fires when there is genuinely nothing left to reduce: both values already sit at
+     * their configured minimum (or are excluded) and the server is still over the threshold.
+     * Shedding weather and the daylight cycle is the cheapest load left to give up before
+     * the server starts dropping ticks outright.
+     *
+     * Reads the world's distances back rather than trusting this cycle's targets, because
+     * it runs after whatever was applied — the question is where the world stands now.
+     */
+    private void evaluateRelief(World world, WorldSettings ws, double currentMspt) {
         boolean simAtFloor  = ws.excludeSimulation || world.getSimulationDistance() <= ws.minSimDistance;
         boolean viewAtFloor = ws.excludeView       || world.getViewDistance()       <= ws.minViewDistance;
         if (emergencyRelief.evaluate(world, simAtFloor && viewAtFloor, currentMspt)) {
-            history.addLast(new HistoryEntry(System.currentTimeMillis(), key,
+            history.addLast(new HistoryEntry(System.currentTimeMillis(), world.getName(),
                     world.getSimulationDistance(), world.getSimulationDistance(),
                     world.getViewDistance(), world.getViewDistance(),
                     String.format("emergency relief engaged (mspt=%.1f, already at minimum)", currentMspt)));
@@ -1413,10 +1433,19 @@ public final class DistanceEngine {
         }
         if (!changed) return;
 
+        // FIX: everything below reported the REQUESTED numbers while the history entry
+        // recorded the applied ones. On a world with exclude-simulation-distance the two
+        // setters above are skipped, so the console line announced "Sim: 12→6" and the
+        // chat format's {newSim} said 6 for a value nothing had touched — contradicting
+        // /vdt history, which is the command an admin reaches for to check exactly that.
+        // Read back what the world actually holds and use it everywhere.
+        int appliedSim  = world.getSimulationDistance();
+        int appliedView = world.getViewDistance();
+
         // Record before the side effects below, so /vdt history reflects exactly the
         // changes that were actually applied to the world.
         history.addLast(new HistoryEntry(System.currentTimeMillis(), world.getName(),
-                oldSim, world.getSimulationDistance(), oldView, world.getViewDistance(), reason));
+                oldSim, appliedSim, oldView, appliedView, reason));
         while (history.size() > HISTORY_SIZE) history.pollFirst();
 
         // FIX: re-apply per-player overrides right away instead of waiting for the next
@@ -1432,15 +1461,15 @@ public final class DistanceEngine {
 
         if (log && config.logChanges) {
             plugin.getLogger().info(String.format("[%s] Sim: %d→%d | View: %d→%d",
-                    world.getName(), oldSim, simDist, oldView, viewDist));
+                    world.getName(), oldSim, appliedSim, oldView, appliedView));
         }
         if (config.announceChangesInChat) {
             String msg = colorize(config.announceFormat
                     .replace("{world}",   world.getName())
                     .replace("{oldSim}",  String.valueOf(oldSim))
-                    .replace("{newSim}",  String.valueOf(simDist))
+                    .replace("{newSim}",  String.valueOf(appliedSim))
                     .replace("{oldView}", String.valueOf(oldView))
-                    .replace("{newView}", String.valueOf(viewDist)));
+                    .replace("{newView}", String.valueOf(appliedView)));
             // FIX: only send if players are online and have permission
             Bukkit.getOnlinePlayers().stream()
                     .filter(p -> p.hasPermission("viewdistancetweaks.notify"))

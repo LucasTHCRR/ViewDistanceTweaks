@@ -494,6 +494,17 @@ public final class VdtConfig {
      */
     public boolean applyProfile(String name, Logger logger) {
         String key = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
+        boolean toNormal = key.equals("normal") || key.isEmpty();
+
+        // FIX: the overlay was torn down before the name was looked up, so a mistyped
+        // /vdt profile reverted whatever profile was running and THEN reported "unknown
+        // profile" — the command said it had done nothing while it had just dropped every
+        // value the active profile set, and activeProfile went on naming that profile, so
+        // /vdt status kept reporting it as in effect for the rest of the session. Nothing
+        // is touched until the name is known to be one we can apply.
+        Map<String, Object> values = toNormal ? null : profiles.get(key);
+        if (!toNormal && values == null) return false;
+
         profileMaxViewCap = -1;
         profileMaxSimCap  = -1;
 
@@ -507,12 +518,10 @@ public final class VdtConfig {
         // the config and the command claim it means.
         restoreProfileBase();
 
-        if (key.equals("normal") || key.isEmpty()) {
+        if (toNormal) {
             activeProfile = "normal";
             return true;
         }
-        Map<String, Object> values = profiles.get(key);
-        if (values == null) return false;
 
         for (Map.Entry<String, Object> e : values.entrySet()) {
             Object v = e.getValue();

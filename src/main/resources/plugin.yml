@@ -1,5 +1,7 @@
 name: ViewDistanceTweaks
-version: '2.10.4-RELEASE'
+# Filled in from the POM at build time (resource filtering is on), so the jar's
+# version and the one the update checker compares can never drift apart.
+version: '${project.version}'
 main: de.empireblocks.viewDistanceTweaks.ViewDistanceTweaks
 api-version: '1.21'
 description: Dynamic view & simulation distance adjustment per world — automatic, MSPT-aware.

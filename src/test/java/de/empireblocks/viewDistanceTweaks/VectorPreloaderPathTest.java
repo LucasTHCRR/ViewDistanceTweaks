@@ -203,4 +203,43 @@ class VectorPreloaderPathTest {
         assertTrue(requested.isEmpty(),
                 "nothing may be requested for a world the server no longer has: " + requested);
     }
+
+    @SuppressWarnings("unchecked")
+    private java.util.Map<UUID, Location> lastSeen() throws Exception {
+        java.lang.reflect.Field f = VectorPreloader.class.getDeclaredField("lastSeen");
+        f.setAccessible(true);
+        return (java.util.Map<UUID, Location>) f.get(preloader);
+    }
+
+    /**
+     * A pause has to end the tracking, not freeze it.
+     *
+     * Speed is (distance since the last sample) / preload-tick-interval, so a gate that
+     * returns with the samples left standing charges however far everybody travelled during
+     * the entire pause against one interval. The first cycle afterwards then reads a player
+     * who walked off and stopped as flying, along a vector pointing down a path they already
+     * finished — chunk requests for ground nobody is heading for, at exactly the moment the
+     * server was too busy to preload in the first place.
+     */
+    @Test
+    @DisplayName("a pause drops the position samples instead of measuring across it")
+    void pausingClearsTrackedPositions() throws Exception {
+        World world = world("busyworld");
+        Location[] at = {new Location(world, 0, 64, 0)};
+        Player player = player(at);
+
+        preload(player, 100);
+        assertEquals(1, lastSeen().size(), "the player is tracked before the pause");
+
+        // The stubbed server answers none of the tick-time APIs, so MsptTracker falls all
+        // the way back to 20 TPS -> 50ms. Anything below that is a tripped gate.
+        config.preloadEnabled       = true;
+        config.preloadPauseAboveMspt = 10.0;
+
+        preloader.tick();
+
+        assertTrue(lastSeen().isEmpty(),
+                "samples kept across a pause make the next cycle measure the whole pause as one interval");
+        assertTrue(requested.isEmpty(), "a paused pre-loader requests nothing: " + requested);
+    }
 }

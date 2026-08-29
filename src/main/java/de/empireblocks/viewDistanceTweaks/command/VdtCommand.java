@@ -327,7 +327,16 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
     private void sendFixedStatus(CommandSender sender) {
         sender.sendMessage(messages.get("status.fixed.header"));
 
-        if (!config.perPlayerFixedViewEnabled && !config.perPlayerFixedSimEnabled) {
+        // FIX: afk-player-throttling was missing from this gate. It installs its distances
+        // through the same PerPlayerOverride machinery the two permission features use, so a
+        // server running ONLY the throttle had its players actively overridden while the one
+        // command whose job is to show that answered "disabled" and listed nothing. The rows
+        // were already built for it — FixedOverrideInfo carries viewFromAfk/simFromAfk and
+        // the renderer below prints status.fixed.source-afk for them — only the gate never
+        // let anyone reach them. Same shape as the 2.7.1 sweep bug: a feature gated on an
+        // unrelated flag, which is why DistanceEngine#tick() lists all three.
+        if (!config.perPlayerFixedViewEnabled && !config.perPlayerFixedSimEnabled
+                && !config.afkThrottleEnabled) {
             sender.sendMessage(messages.get("status.fixed.disabled"));
             return;
         }

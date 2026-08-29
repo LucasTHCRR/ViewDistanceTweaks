@@ -72,9 +72,23 @@ public final class VectorPreloader {
         // Preloading is a comfort feature. It must be the first thing to go when the server
         // is under pressure, not something that competes with the distance engine's own
         // attempts to recover.
-        if (msptTracker.getAverageMspt() > config.preloadPauseAboveMspt) return;
+        // FIX: these two used to return with the position samples left standing. A player's
+        // vector is derived from the gap between their last sample and this one, and the
+        // speed from that gap divided by preload-tick-interval alone — so the first cycle
+        // after a pause measured however far everyone had travelled during the whole pause
+        // against a single interval. Somebody who had walked away and stopped read as flying,
+        // and the direction pointed along a path they had already finished, which is the one
+        // case where preloading requests chunks nobody is heading for. Dropping the samples
+        // makes the next cycle re-seed instead (previous == null returns without acting).
+        if (msptTracker.getAverageMspt() > config.preloadPauseAboveMspt) {
+            lastSeen.clear();
+            return;
+        }
         if (config.memorySafeguardEnabled
-                && MemoryMonitor.freePercent() < config.memoryMinFreePercent) return;
+                && MemoryMonitor.freePercent() < config.memoryMinFreePercent) {
+            lastSeen.clear();
+            return;
+        }
 
         // FIX (Folia): every line of preloadFor() reads state that belongs to one player's
         // region — their location first of all — and then asks for chunks near them. Run

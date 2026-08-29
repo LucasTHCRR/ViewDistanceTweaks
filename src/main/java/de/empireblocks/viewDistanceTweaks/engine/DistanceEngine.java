@@ -298,6 +298,8 @@ public final class DistanceEngine {
         pendingIncreaseRevert.remove(worldName);
         cachedClusterBonus.remove(worldName);
         temporaryOverrides.remove(worldName);
+        // Keyed by world name for the same reason and forgotten for the same reason.
+        complexityWeigher.forget(worldName);
     }
 
     public long getTickCounter() {
@@ -347,7 +349,13 @@ public final class DistanceEngine {
             return;
         }
         startupGraceActive  = true;
-        startupGraceEndTick = config.startupGraceDurationTicks; // compared against tickCounter, which starts at 0
+        // Measured from now rather than from tick 0. The two are the same on the only call
+        // site there is today — onEnable(), where tickCounter is still 0 — but a duration
+        // stored as an absolute tick is only correct for that one caller, and tick() compares
+        // it against a counter that never resets. Anything calling this later (an /vdt enable
+        // that wanted grace back, say) would have set an end tick already in the past and the
+        // grace period would have expired the instant it began.
+        startupGraceEndTick = tickCounter + config.startupGraceDurationTicks;
         for (World world : Bukkit.getWorlds()) {
             WorldSettings ws = config.getSettings(world.getName());
             int sim  = ws.excludeSimulation ? world.getSimulationDistance() : Math.min(config.startupGraceSim,  ws.maxSimDistance);

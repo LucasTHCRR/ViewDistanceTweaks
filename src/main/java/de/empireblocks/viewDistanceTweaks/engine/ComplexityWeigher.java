@@ -190,6 +190,19 @@ public final class ComplexityWeigher {
         return weight;
     }
 
+    /**
+     * Drops the bookkeeping for a world that is no longer loaded.
+     *
+     * FIX: both maps are keyed by world name and nothing removed them, so a server that
+     * creates and discards worlds at runtime — minigame arenas, per-player plots — kept an
+     * entry per world for the lifetime of the process. DistanceEngine#forgetWorld() exists
+     * for exactly this and cleared its own six maps, but not these two.
+     */
+    public void forget(String worldName) {
+        multipliers.remove(worldName);
+        sampleCursor.remove(worldName);
+    }
+
     /** For /vdt status: the sampled multiplier rendered for display. */
     public String describe(String worldName) {
         if (!config.complexityWeightingEnabled) return "off";

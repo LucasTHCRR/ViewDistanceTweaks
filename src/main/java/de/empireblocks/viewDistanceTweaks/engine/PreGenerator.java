@@ -46,6 +46,19 @@ public final class PreGenerator {
     /** Progress file, kept in the plugin's data folder next to config.yml. */
     private static final String STATE_FILE = "pregen.json";
 
+    /**
+     * Records the area an AUTOMATIC run has finished, so it is not immediately built again.
+     *
+     * FIX: finish() deleted the progress file and left nothing behind saying the work was
+     * done, while abandonInFlight() set stateProbed, so maybeAutoStart() skipped loadState()
+     * and simply called start() again on the same spawn centre and radius. An idle server
+     * therefore re-walked the whole area forever — 251,001 chunks per lap at the default
+     * radius of 250, each probe pulling its chunk into the heap. The marker is compared
+     * against the area the config currently asks for, so raising the radius or pointing the
+     * feature at another world still starts a run; only repeating finished work is stopped.
+     */
+    private static final String DONE_FILE = "pregen-done.json";
+
     /** How many completed chunks to remember for the rolling rate shown by /vdt pregen status. */
     private static final int RATE_WINDOW = 64;
 
@@ -151,6 +164,18 @@ public final class PreGenerator {
     private boolean stateProbed = false;
 
     /**
+     * The area a completed automatic run covered, or null if none is on record.
+     *
+     * Deliberately NOT reset by abandonInFlight() the way stateProbed is: that method draws
+     * a line under one run, while this outlives every run and is only replaced when another
+     * automatic one finishes.
+     */
+    private String completedSignature = null;
+
+    /** Whether {@link #DONE_FILE} has been read yet this session. */
+    private boolean completedProbed = false;
+
+    /**
      * Rolling {timestampMs, processedCount} samples behind the rate and ETA.
      *
      * FIX: this used to record only completed GENERATIONS, so a run skipping over terrain
@@ -216,9 +241,19 @@ public final class PreGenerator {
         return null;
     }
 
-    /** Admin-requested pause. Progress is kept and stays on disk. */
+    /**
+     * Admin-requested pause. Progress is kept and stays on disk.
+     *
+     * FIX: this returned early on `paused`, which also covers an AUTOMATIC pause — the
+     * engine's own hold for players online, high MSPT or a tight heap. So /vdt pregen pause
+     * during one of those did nothing at all while the command reported "paused", and the
+     * moment the blocker cleared, tick() lifted its own pause and the run carried on. Only
+     * a pause an operator already set is worth refusing; an automatic one is exactly what
+     * this command has to be able to take over, which is what stop() has always done.
+     */
     public void pause() {
-        if (!running || paused) return;
+        if (!running) return;
+        if (paused && !autoPaused) return;
         paused = true;
         autoPaused = false;
         pauseReason = "paused by an operator";
@@ -509,11 +544,25 @@ public final class PreGenerator {
     private void requestChunk(World world, int cx, int cz, int idx) {
         // Same reasoning as probe(): the chunk belongs to a region, and on Folia only that
         // region's thread may ask for it. Inline on Paper.
-        scheduler.runForChunk(world, cx, cz, () -> requestChunkNow(world, cx, cz, idx));
+        //
+        // FIX: the token used to be read inside requestChunkNow(), i.e. after the hop to the
+        // region thread. On Paper runForChunk is inline and the two are the same instant, so
+        // the guard held; on Folia a run that was cancelled or finished in between left the
+        // task reading the token of the run that came NEXT. Its callback then decremented
+        // that run's inFlight (past zero, widening its batch budget), counted a chunk it had
+        // not built, and released an index from its `unresolved` set — which is exactly what
+        // resolvedIndex() and therefore the saved resume point are derived from, so the new
+        // run skipped ground it never generated. probe() has always captured at dispatch;
+        // this path has to do the same.
+        final int token = runToken.get();
+        scheduler.runForChunk(world, cx, cz, () -> requestChunkNow(world, cx, cz, idx, token));
     }
 
-    private void requestChunkNow(World world, int cx, int cz, int idx) {
-        final int token = runToken.get();
+    private void requestChunkNow(World world, int cx, int cz, int idx, int token) {
+        // The run ended between the dispatch above and this task reaching its region. Its
+        // counters were reset by abandonInFlight(), so there is nothing to decrement and no
+        // reason to build a chunk for a run that no longer exists.
+        if (runToken.get() != token) return;
         try {
             java.util.concurrent.CompletableFuture<?> future =
                     world.getChunkAtAsync(cx, cz, true);
@@ -581,8 +630,22 @@ public final class PreGenerator {
         running = false;
         paused = false;
         chunkGenTracker.clearPreGenClaims();
+        // Remembered before abandonInFlight() clears the run's parameters is not a concern —
+        // it does not touch them — but the marker has to be written before the progress file
+        // is deleted, or a crash in between would leave nothing on record at all.
+        // Only automatic runs: a manual one was asked for explicitly and is not something
+        // the zero-player trigger would have started, so it says nothing about that area.
+        if (!startedManually) {
+            completedSignature = signature(worldName, centerX, centerZ, radius);
+            saveCompleted();
+        }
         abandonInFlight();
         deleteState();
+    }
+
+    /** Identifies one area of work, so a finished run can be told apart from a different one. */
+    private static String signature(String world, int cx, int cz, int radius) {
+        return world + ":" + cx + ":" + cz + ":" + radius;
     }
 
     /** Starts a run automatically once the server empties, if one is configured. */
@@ -607,6 +670,15 @@ public final class PreGenerator {
         }
         int spawnChunkX = world.getSpawnLocation().getBlockX() >> 4;
         int spawnChunkZ = world.getSpawnLocation().getBlockZ() >> 4;
+
+        // Work this trigger has already completed is not started again. See DONE_FILE.
+        if (!completedProbed) {
+            completedProbed = true;
+            loadCompleted();
+        }
+        String wanted = signature(world.getName(), spawnChunkX, spawnChunkZ, config.pregenAutoRadius);
+        if (wanted.equals(completedSignature)) return;
+
         start(world, spawnChunkX, spawnChunkZ, config.pregenAutoRadius, false);
     }
 
@@ -800,6 +872,44 @@ public final class PreGenerator {
             plugin.getLogger().warning("Could not read " + STATE_FILE + " (" + e.getMessage()
                     + ") — starting without a resumed run.");
             return false;
+        }
+    }
+
+    private Path donePath() {
+        return plugin.getDataFolder().toPath().resolve(DONE_FILE);
+    }
+
+    /** Records the area the automatic trigger has just finished, so it is not rebuilt. */
+    private void saveCompleted() {
+        JsonObject o = new JsonObject();
+        o.addProperty("world", worldName);
+        o.addProperty("centerX", centerX);
+        o.addProperty("centerZ", centerZ);
+        o.addProperty("radius", radius);
+        try {
+            Files.createDirectories(donePath().getParent());
+            Files.writeString(donePath(), o.toString(), StandardCharsets.UTF_8);
+            plugin.getLogger().info("Idle pre-generation will not repeat this area. Raise "
+                    + "idle-pregeneration.radius, or delete " + DONE_FILE + " from the plugin "
+                    + "folder, to have it run again.");
+        } catch (IOException e) {
+            // Not fatal: the marker is only there to stop repeated work, and the in-memory
+            // copy already does that for the rest of this session.
+            plugin.getLogger().warning("Could not record completed pre-generation: " + e.getMessage());
+        }
+    }
+
+    /** Reads the completed-area marker, once per session. Absent or unreadable means "none". */
+    private void loadCompleted() {
+        Path path = donePath();
+        if (!Files.isRegularFile(path)) return;
+        try {
+            JsonObject o = JsonParser.parseString(Files.readString(path, StandardCharsets.UTF_8)).getAsJsonObject();
+            completedSignature = signature(o.get("world").getAsString(),
+                    o.get("centerX").getAsInt(), o.get("centerZ").getAsInt(), o.get("radius").getAsInt());
+        } catch (Exception e) {
+            plugin.getLogger().warning("Could not read " + DONE_FILE + " (" + e.getMessage()
+                    + ") — idle pre-generation will treat the area as unfinished.");
         }
     }
 

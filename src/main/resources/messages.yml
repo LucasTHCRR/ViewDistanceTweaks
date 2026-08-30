@@ -42,7 +42,7 @@ status:
   fixed:
     header: "&6=== Active per-player overrides ==="
     none: "&7No player currently has a fixed view or simulation distance."
-    disabled: "&7Both per-player override features are disabled in config.yml."
+    disabled: "&7No per-player distance feature is enabled in config.yml &8(per-player-fixed-view-distance, per-player-fixed-simulation-distance, afk-player-throttling)."
     entry: "&e{player} &7in &f{world}"
     view: "  &7View: &a{value} &8(world: {worldValue}) {source}"
     sim: "  &7Sim:  &a{value} &8(world: {worldValue}) {source}"
@@ -162,5 +162,5 @@ help:
   mspt: "&e/vdt mspt                                &7- Show MSPT, TPS & variance"
   preset: "&e/vdt preset <{presets}>"
   profile: "&e/vdt profile [name]                      &7- Show or switch the active profile"
-  update: "&e/vdt update                              &7- Check for updates"
+  update: "&e/vdt update [download]                   &7- Check for updates, or download one now"
   pregen: "&e/vdt pregen <start|pause|resume|stop|cancel|status>  &7- Pre-generate terrain"

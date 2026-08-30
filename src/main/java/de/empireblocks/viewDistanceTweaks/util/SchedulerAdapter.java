@@ -44,7 +44,16 @@ public final class SchedulerAdapter {
     private Object regionScheduler;
     private Method regionExecute;
 
-    private BukkitTask repeatingTask; // Paper only; Folia cancels via cancelTasks(plugin)
+    /**
+     * Paper only; Folia cancels everything at once via cancelTasks(plugin).
+     *
+     * FIX: this was a single field, so a second runRepeating() overwrote the first and
+     * cancelAll() then cancelled only the newer one — leaving the engine's per-tick driver
+     * running against a disabled plugin after a reload or an unload. Nothing needed two
+     * repeating tasks until the update re-check was added, which is exactly the kind of
+     * change that would have walked into it.
+     */
+    private final java.util.List<BukkitTask> repeatingTasks = new java.util.ArrayList<>();
 
     public SchedulerAdapter(Plugin plugin) {
         this.plugin = plugin;
@@ -115,7 +124,7 @@ public final class SchedulerAdapter {
         if (isFolia()) {
             invoke(globalRunAtFixedRate, globalScheduler, plugin, wrap(task), delay, period);
         } else {
-            repeatingTask = Bukkit.getScheduler().runTaskTimer(plugin, task, initialDelayTicks, period);
+            repeatingTasks.add(Bukkit.getScheduler().runTaskTimer(plugin, task, initialDelayTicks, period));
         }
     }
 
@@ -222,9 +231,9 @@ public final class SchedulerAdapter {
     public void cancelAll() {
         if (isFolia()) {
             invoke(globalCancelTasks, globalScheduler, plugin);
-        } else if (repeatingTask != null) {
-            repeatingTask.cancel();
-            repeatingTask = null;
+        } else {
+            for (BukkitTask task : repeatingTasks) task.cancel();
+            repeatingTasks.clear();
         }
     }
 

@@ -57,7 +57,7 @@ public final class Messages {
         // --- status --fixed ---
         DEFAULTS.put("status.fixed.header", "&6=== Active per-player overrides ===");
         DEFAULTS.put("status.fixed.none", "&7No player currently has a fixed view or simulation distance.");
-        DEFAULTS.put("status.fixed.disabled", "&7Both per-player override features are disabled in config.yml.");
+        DEFAULTS.put("status.fixed.disabled", "&7No per-player distance feature is enabled in config.yml &8(per-player-fixed-view-distance, per-player-fixed-simulation-distance, afk-player-throttling).");
         DEFAULTS.put("status.fixed.entry", "&e{player} &7in &f{world}");
         DEFAULTS.put("status.fixed.view", "  &7View: &a{value} &8(world: {worldValue}) {source}");
         DEFAULTS.put("status.fixed.sim", "  &7Sim:  &a{value} &8(world: {worldValue}) {source}");
@@ -231,12 +231,13 @@ public final class Messages {
         String raw = messages.get(key);
         if (raw == null) raw = DEFAULTS.getOrDefault(key, key);
 
-        if (replacements.length % 2 != 0) {
-            // Programming error on our side; render what we can rather than throwing
-            // inside a command handler and showing the player a stack trace.
-            throw new IllegalArgumentException("Odd number of replacement arguments for message key '" + key + "'");
-        }
-        for (int i = 0; i < replacements.length; i += 2) {
+        // A dangling replacement is a mistake on our side, and every call site is currently
+        // correct. But this runs inside command handlers, where throwing would replace an
+        // admin's output with a stack trace over a cosmetic slip — so the complete pairs are
+        // substituted and the odd one out is ignored. The comment here used to promise
+        // exactly that while the code threw.
+        int pairs = replacements.length - (replacements.length % 2);
+        for (int i = 0; i < pairs; i += 2) {
             raw = raw.replace("{" + replacements[i] + "}", String.valueOf(replacements[i + 1]));
         }
         return colorize(prefix + raw);

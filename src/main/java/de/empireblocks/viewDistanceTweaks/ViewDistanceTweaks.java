@@ -27,6 +27,9 @@ public final class ViewDistanceTweaks extends JavaPlugin {
     // Modrinth project ID for update checking
     public static final String MODRINTH_PROJECT_ID = "X7x1kZUF";
 
+    /** How often to re-check Modrinth after the one at startup: six hours. */
+    private static final long UPDATE_RECHECK_TICKS = 6L * 60L * 60L * 20L;
+
     private final VdtConfig config   = new VdtConfig();
     private final Messages  messages = new Messages();
 
@@ -106,16 +109,16 @@ public final class ViewDistanceTweaks extends JavaPlugin {
 
         // Update checker (async, doesn't block server startup)
         if (config.updateCheckerEnabled) {
-            scheduler.runAsync(() -> {
-                updateChecker.checkForUpdates();
-                // FEATURE: auto-update — runs inside the same async task so the download
-                // only starts once the check that justifies it has actually finished, and
-                // so neither ever touches the main thread. The new jar goes to Bukkit's
-                // update folder and is installed on the next start; see AutoUpdater.
-                if (config.autoUpdateEnabled && updateChecker.isNewerAvailable()) {
-                    autoUpdater.logResult(autoUpdater.run(getFile()));
-                }
-            });
+            runUpdateCheck();
+            // FIX: the check used to run exactly once, here. Since a staged jar is only
+            // installed by the NEXT restart, that made every update cost two: one to notice
+            // and stage it, one to apply it — and a server that stays up for weeks never
+            // noticed at all, because its single check happened before the release existed.
+            // Re-checking on a timer means the jar is already waiting whenever the server
+            // does restart, so one restart is enough. Six hours is frequent enough for that
+            // and quiet enough for Modrinth; there is deliberately no config key for it,
+            // since update-notify already decides whether any of this runs.
+            scheduler.runRepeating(this::runUpdateCheck, UPDATE_RECHECK_TICKS, UPDATE_RECHECK_TICKS);
         }
 
         getLogger().info("ViewDistanceTweaks started. Mode: " + config.adjustmentMode
@@ -134,6 +137,27 @@ public final class ViewDistanceTweaks extends JavaPlugin {
             engine.preGenerator().shutdown();
         }
         getLogger().info("ViewDistanceTweaks disabled.");
+    }
+
+    /**
+     * One update check, off the main thread, plus the download it may justify.
+     *
+     * The re-check reads config.updateCheckerEnabled again rather than relying on the flag
+     * that scheduled it, so switching update-notify off and reloading stops the timer's
+     * effect immediately instead of at the next restart.
+     */
+    private void runUpdateCheck() {
+        if (!config.updateCheckerEnabled) return;
+        scheduler.runAsync(() -> {
+            updateChecker.checkForUpdates();
+            // FEATURE: auto-update — runs inside the same async task so the download
+            // only starts once the check that justifies it has actually finished, and
+            // so neither ever touches the main thread. The new jar goes to Bukkit's
+            // update folder and is installed on the next start; see AutoUpdater.
+            if (config.autoUpdateEnabled && updateChecker.isNewerAvailable()) {
+                autoUpdater.logResult(autoUpdater.run(getFile()));
+            }
+        });
     }
 
     /** The scheduler abstraction — Bukkit's main-thread scheduler, or Folia's regionized ones. */

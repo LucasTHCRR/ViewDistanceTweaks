@@ -68,14 +68,28 @@ public final class ConfigUpgrader {
                 if (shippedBlocks.containsKey(key) && !declaresKey(existing, key)) missing.add(key);
             }
 
+            // FIX: only whole top-level blocks were ever considered, so an option added
+            // INSIDE a block the file already has could never arrive. Measured against a
+            // real 2.6 config, that left 17 options behind — the entire complexity-weighting
+            // feature, which lives under proactive-mode-settings — while the version marker
+            // was bumped to current, which silences checkVersion() for good. The admin was
+            // told ten blocks had been added and nothing about the seventeen that had not.
+            // Worse than absent: use-complexity-weighting reads false, so someone who found
+            // the option in the documentation and typed it in by hand got a feature that
+            // computes a 1.0 multiplier for every world, because complexity-weights was
+            // missing too. One level of nesting is enough to cover every option this plugin
+            // has ever added; a deeper merge would be guesswork about somebody's file.
+            List<String> addedKeys = new ArrayList<>(missing);
+            String merged = mergeMissingChildren(existing, shippedYaml, addedKeys);
+
             boolean needsVersion = readVersion(existing) < targetVersion;
-            if (missing.isEmpty() && !needsVersion) return Result.nothing();
+            if (missing.isEmpty() && !needsVersion && merged.equals(existing)) return Result.nothing();
 
             // One backup per upgrade, taken before anything is written.
             Files.copy(userConfig, userConfig.resolveSibling(userConfig.getFileName() + ".bak"),
                     StandardCopyOption.REPLACE_EXISTING);
 
-            StringBuilder out = new StringBuilder(setVersion(existing, targetVersion));
+            StringBuilder out = new StringBuilder(setVersion(merged, targetVersion));
             if (!missing.isEmpty()) {
                 if (out.charAt(out.length() - 1) != '\n') out.append('\n');
                 out.append("\n\n# ============================================================\n");
@@ -91,7 +105,7 @@ public final class ConfigUpgrader {
             }
 
             Files.writeString(userConfig, out.toString(), StandardCharsets.UTF_8);
-            return new Result(missing, needsVersion, null);
+            return new Result(addedKeys, needsVersion, null);
         } catch (IOException | RuntimeException e) {
             // An upgrade that cannot be completed must not stop the plugin from starting on
             // the config the server already has.
@@ -132,6 +146,158 @@ public final class ConfigUpgrader {
             i = end;
         }
         return blocks;
+    }
+
+    /**
+     * Adds options the shipped file has inside a block the user's file already declares.
+     *
+     * Appending such an option at the top level is not an option: a second
+     * {@code proactive-mode-settings:} is a duplicate mapping key, which is an error rather
+     * than a merge. So the missing children are spliced into the end of the block that owns
+     * them, in the user's own file, with their comments.
+     *
+     * @param addedKeys collects "parent.child" for each option added, for the caller's report
+     * @return the document, unchanged if there was nothing to add
+     */
+    static String mergeMissingChildren(String userYaml, String shippedYaml, List<String> addedKeys) {
+        Map<String, String> shippedBlocks = topLevelBlocks(shippedYaml);
+        String[] lines = userYaml.split("\n", -1);
+
+        // Splices are collected first and applied back to front, so that an insertion never
+        // shifts the line numbers of one still to be made.
+        List<int[]> at = new ArrayList<>();
+        List<List<String>> insert = new ArrayList<>();
+
+        for (Map.Entry<String, int[]> block : topLevelRanges(lines).entrySet()) {
+            String shipped = shippedBlocks.get(block.getKey());
+            if (shipped == null) continue;
+
+            int start = block.getValue()[0], stop = block.getValue()[1];
+            // A block written inline ("foo: {}" or "foo: bar") owns no child lines, and
+            // hanging children off it would contradict the value already there.
+            if (!lines[start].replaceFirst("^[^:]*:", "").trim().isEmpty()) continue;
+
+            Map<String, String> want = childBlocks(shipped);
+            if (want.isEmpty()) continue;
+            Map<String, String> have = childBlocks(String.join("\n",
+                    java.util.Arrays.copyOfRange(lines, start, stop)));
+
+            // Match the file's own indentation: siblings of one mapping must all sit at the
+            // same column, so shipped text indented differently would not merely look odd,
+            // it would not parse.
+            int targetIndent = have.isEmpty() ? indentOf(want.values().iterator().next())
+                                              : indentOf(have.values().iterator().next());
+
+            List<String> add = new ArrayList<>();
+            for (Map.Entry<String, String> child : want.entrySet()) {
+                if (have.containsKey(child.getKey())) continue;
+                addedKeys.add(block.getKey() + "." + child.getKey());
+                add.add(reindent(child.getValue(), targetIndent));
+            }
+            if (add.isEmpty()) continue;
+
+            at.add(new int[]{stop});
+            insert.add(add);
+        }
+
+        if (at.isEmpty()) return userYaml;
+
+        List<String> out = new ArrayList<>(java.util.Arrays.asList(lines));
+        for (int i = at.size() - 1; i >= 0; i--) {
+            List<String> block = new ArrayList<>();
+            for (String text : insert.get(i)) {
+                block.add("");
+                block.addAll(java.util.Arrays.asList(text.split("\n", -1)));
+            }
+            out.addAll(at.get(i)[0], block);
+        }
+        return String.join("\n", out);
+    }
+
+    /** Every top-level key in the document, mapped to {firstLine, lineAfterItsContent}. */
+    static Map<String, int[]> topLevelRanges(String[] lines) {
+        Map<String, int[]> ranges = new LinkedHashMap<>();
+        Pattern topLevel = Pattern.compile("^([A-Za-z0-9_-]+):.*$");
+        int i = 0;
+        while (i < lines.length) {
+            if (!topLevel.matcher(lines[i]).matches()) { i++; continue; }
+            int end = i + 1;
+            while (end < lines.length && !topLevel.matcher(lines[end]).matches()) end++;
+            // Trailing blanks and comments introduce whatever comes next, so the block's own
+            // content ends before them — which is also where anything added to it belongs.
+            int stop = end;
+            while (stop > i + 1 && (lines[stop - 1].isBlank() || lines[stop - 1].strip().startsWith("#"))) stop--;
+            ranges.put(topLevel.matcher(lines[i]).replaceFirst("$1"), new int[]{i, stop});
+            i = end;
+        }
+        return ranges;
+    }
+
+    /**
+     * The direct children of one block, each with the comment lines above it.
+     *
+     * "Direct" means at the shallowest indentation the block uses; anything deeper travels
+     * along inside its parent's text rather than being listed separately.
+     */
+    static Map<String, String> childBlocks(String blockText) {
+        Map<String, String> children = new LinkedHashMap<>();
+        String[] lines = blockText.split("\n", -1);
+        Pattern child = Pattern.compile("^(\\s+)([A-Za-z0-9_-]+):.*$");
+
+        int depth = Integer.MAX_VALUE;
+        for (String line : lines) {
+            Matcher m = child.matcher(line);
+            if (m.matches()) depth = Math.min(depth, m.group(1).length());
+        }
+        if (depth == Integer.MAX_VALUE) return children;
+
+        int i = 0;
+        while (i < lines.length) {
+            Matcher m = child.matcher(lines[i]);
+            if (!m.matches() || m.group(1).length() != depth) { i++; continue; }
+
+            int start = i;
+            while (start > 0 && lines[start - 1].strip().startsWith("#")) start--;
+
+            int end = i + 1;
+            while (end < lines.length) {
+                Matcher next = child.matcher(lines[end]);
+                if (next.matches() && next.group(1).length() == depth) break;
+                end++;
+            }
+            int stop = end;
+            while (stop > i + 1 && (lines[stop - 1].isBlank() || lines[stop - 1].strip().startsWith("#"))) stop--;
+
+            children.put(m.group(2), String.join("\n", java.util.Arrays.copyOfRange(lines, start, stop)));
+            i = end;
+        }
+        return children;
+    }
+
+    /** Indentation of the first key line in a block of text. */
+    private static int indentOf(String text) {
+        for (String line : text.split("\n", -1)) {
+            if (line.isBlank() || line.strip().startsWith("#")) continue;
+            return line.length() - line.stripLeading().length();
+        }
+        return 2;
+    }
+
+    /** Shifts a block of text so its first key line sits at {@code indent} columns. */
+    private static String reindent(String text, int indent) {
+        int shift = indent - indentOf(text);
+        if (shift == 0) return text;
+        StringBuilder out = new StringBuilder();
+        for (String line : text.split("\n", -1)) {
+            if (out.length() > 0) out.append('\n');
+            if (line.isBlank()) { out.append(line); continue; }
+            if (shift > 0) out.append(" ".repeat(shift)).append(line);
+            else {
+                int drop = Math.min(-shift, line.length() - line.stripLeading().length());
+                out.append(line.substring(drop));
+            }
+        }
+        return out.toString();
     }
 
     /** Whether the document sets this key at the top level, ignoring commented-out copies. */

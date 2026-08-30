@@ -50,7 +50,9 @@ public final class VdtPlaceholderExpansion extends PlaceholderExpansion {
     }
 
     @Override public @NotNull String getIdentifier() { return "viewdistancetweaks"; }
-    @Override public @NotNull String getAuthor()     { return "EmpireBlocks"; }
+    // FIX: this said "EmpireBlocks" — a leftover from the package name — while plugin.yml
+    // names LucasTHCR. /papi info viewdistancetweaks showed the wrong person as the author.
+    @Override public @NotNull String getAuthor()     { return "LucasTHCR"; }
     @Override public @NotNull String getVersion()    { return plugin.getDescription().getVersion(); }
     @Override public boolean persist()               { return true; }
 

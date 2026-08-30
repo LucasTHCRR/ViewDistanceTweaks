@@ -173,6 +173,109 @@ class ConfigUpgraderTest {
                 "the next key's comments belong to it, not to this block: " + block);
     }
 
+    // -------------------------------------------------------------------------
+    // Options added inside a block the file already has
+    // -------------------------------------------------------------------------
+
+    /** A shipped file whose existing block grew a new option since the user's copy. */
+    private static final String SHIPPED_GREW = """
+            version: 2
+
+            # How the target distance is worked out.
+            proactive-mode-settings:
+              # Chunks the whole server may tick.
+              global-ticking-chunk-count-target: 5780
+              # Weigh chunks by what is in them.
+              use-complexity-weighting: false
+              complexity-weights:
+                HOPPER: 0.05
+                SPAWNER: 0.2
+            """;
+
+    /** The same block from an older build: the first option only. */
+    private static final String USER_GREW = """
+            version: 2
+
+            # How the target distance is worked out.
+            proactive-mode-settings:
+              # I raised this on purpose.
+              global-ticking-chunk-count-target: 9000
+            """;
+
+    @Test
+    @DisplayName("an option added inside an existing block is merged into that block")
+    void newChildOfAnExistingBlockIsAdded(@TempDir Path dir) throws Exception {
+        Path user = write(dir, USER_GREW);
+
+        ConfigUpgrader.Result result = ConfigUpgrader.upgrade(user, SHIPPED_GREW, 2);
+        String out = Files.readString(user, StandardCharsets.UTF_8);
+
+        assertTrue(result.added().contains("proactive-mode-settings.use-complexity-weighting"),
+                "the added option has to be reported by name, or the admin never learns it exists: "
+                        + result.added());
+        assertTrue(out.contains("use-complexity-weighting: false"), out);
+        assertTrue(out.contains("HOPPER: 0.05"),
+                "a value map is worth nothing half-added: " + out);
+
+        // The option belongs INSIDE the block. Appending a second
+        // "proactive-mode-settings:" at the top level would be a duplicate mapping key,
+        // which is an error rather than a merge.
+        assertEquals(1, out.lines().filter(l -> l.startsWith("proactive-mode-settings:")).count(),
+                "the parent key must not be repeated: " + out);
+        assertTrue(out.contains("  use-complexity-weighting: false"),
+                "and it must be indented as a child: " + out);
+
+        assertTrue(out.contains("global-ticking-chunk-count-target: 9000"),
+                "the value the admin tuned survives untouched: " + out);
+        assertTrue(out.contains("# I raised this on purpose."),
+                "and so does their comment: " + out);
+        assertTrue(out.contains("# Weigh chunks by what is in them."),
+                "the shipped comment comes along, or the new option arrives unexplained: " + out);
+    }
+
+    @Test
+    @DisplayName("merging matches the file's own indentation")
+    void mergeFollowsTheUsersIndentation(@TempDir Path dir) throws Exception {
+        // Siblings of one mapping must all sit at the same column. Splicing two-space
+        // shipped text into a four-space file does not merely look wrong, it stops parsing.
+        Path user = write(dir, USER_GREW.replace("  global-ticking", "    global-ticking"));
+
+        ConfigUpgrader.upgrade(user, SHIPPED_GREW, 2);
+        String out = Files.readString(user, StandardCharsets.UTF_8);
+
+        assertTrue(out.contains("    use-complexity-weighting: false"),
+                "added at the file's own depth: " + out);
+        assertFalse(out.contains("\n  use-complexity-weighting"),
+                "and not at the shipped depth beside it: " + out);
+    }
+
+    @Test
+    @DisplayName("a file that already has everything is left alone")
+    void completeFileIsNotRewritten(@TempDir Path dir) throws Exception {
+        Path user = write(dir, SHIPPED_GREW);
+        String before = Files.readString(user, StandardCharsets.UTF_8);
+
+        ConfigUpgrader.Result result = ConfigUpgrader.upgrade(user, SHIPPED_GREW, 2);
+
+        assertFalse(result.changedAnything(), "nothing was missing: " + result.added());
+        assertEquals(before, Files.readString(user, StandardCharsets.UTF_8),
+                "an upgrade with nothing to do must not touch the file at all");
+    }
+
+    @Test
+    @DisplayName("upgrading twice changes nothing the second time")
+    void upgradeIsIdempotent(@TempDir Path dir) throws Exception {
+        Path user = write(dir, USER_GREW);
+
+        ConfigUpgrader.upgrade(user, SHIPPED_GREW, 2);
+        String afterFirst = Files.readString(user, StandardCharsets.UTF_8);
+        ConfigUpgrader.Result second = ConfigUpgrader.upgrade(user, SHIPPED_GREW, 2);
+
+        assertFalse(second.changedAnything(), "the second pass found work to do: " + second.added());
+        assertEquals(afterFirst, Files.readString(user, StandardCharsets.UTF_8),
+                "every restart would otherwise grow the file again");
+    }
+
     private static void assertArrayEquals(byte[] a, byte[] b, String message) {
         org.junit.jupiter.api.Assertions.assertArrayEquals(a, b, message);
     }

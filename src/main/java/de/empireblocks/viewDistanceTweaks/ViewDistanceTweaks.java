@@ -7,6 +7,7 @@ import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
 import de.empireblocks.viewDistanceTweaks.engine.DistanceEngine;
 import de.empireblocks.viewDistanceTweaks.engine.FixedViewListener;
 import de.empireblocks.viewDistanceTweaks.engine.MsptTracker;
+import de.empireblocks.viewDistanceTweaks.engine.PerWorldMsptTracker;
 import de.empireblocks.viewDistanceTweaks.integration.AutoUpdater;
 import de.empireblocks.viewDistanceTweaks.integration.UpdateChecker;
 import de.empireblocks.viewDistanceTweaks.integration.VdtPlaceholderExpansion;
@@ -34,6 +35,7 @@ public final class ViewDistanceTweaks extends JavaPlugin {
     private final Messages  messages = new Messages();
 
     private MsptTracker      msptTracker;
+    private PerWorldMsptTracker perWorldMspt;
     private DistanceEngine   engine;
     private UpdateChecker    updateChecker;
     private AutoUpdater      autoUpdater;
@@ -49,7 +51,8 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         // and is a no-op wrapper on plain Paper.
         scheduler     = new SchedulerAdapter(this);
         msptTracker   = new MsptTracker(config);
-        engine        = new DistanceEngine(this, config, msptTracker, scheduler);
+        perWorldMspt  = new PerWorldMsptTracker(this, config);
+        engine        = new DistanceEngine(this, config, msptTracker, scheduler, perWorldMspt);
         updateChecker = new UpdateChecker(this, config, MODRINTH_PROJECT_ID, scheduler);
         autoUpdater   = new AutoUpdater(this, updateChecker);
 
@@ -136,6 +139,8 @@ public final class ViewDistanceTweaks extends JavaPlugin {
             // Flush pre-generation progress, so a planned restart costs nothing.
             engine.preGenerator().shutdown();
         }
+        // Hands hosting over to another consumer if this plugin was the one measuring.
+        if (perWorldMspt != null) perWorldMspt.shutdown();
         getLogger().info("ViewDistanceTweaks disabled.");
     }
 
@@ -222,6 +227,10 @@ public final class ViewDistanceTweaks extends JavaPlugin {
             config.applyProfile("normal", getLogger());
         }
         messages.load(this);
+        // FEATURE: per-world-mspt — restarted rather than left alone, so toggling the
+        // feature or changing its sample interval takes effect on /vdt reload instead of
+        // needing a restart. start() shuts down any previous instance first.
+        if (perWorldMspt != null) perWorldMspt.start();
         if (engine != null) {
             engine.emergencyRelief().restoreAll();
             // FIX: the Essentials hook was resolved once at startup and never again, so

@@ -105,6 +105,13 @@ mspt:
   minmax: "&7Min: &f{min} &7Max: &f{max}"
   last10: "&7Last 10: &f{values}"
   unavailable: "&cgetTickTimes() unavailable on this server jar: {error}"
+  perworld:
+    header: "&7Per-world MSPT &8(&f{source}&8)&7:"
+    entry: "&7  {world}: &f{mspt}ms &7({share}% of tick){flags}"
+    judged: "&7    judged at &f{effective}ms &7(x{factor} of server-wide)"
+    off: "&7Per-world MSPT: &f{state}"
+    estimated: " &8(estimated)"
+    over: " &c(over budget)"
 
 # --- /vdt update --------------------------------------------
 update:

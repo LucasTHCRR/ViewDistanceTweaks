@@ -57,7 +57,21 @@
                                     <pattern>org.bstats</pattern>
                                     <shadedPattern>de.empireblocks.viewdistancetweaks.libs.bstats</shadedPattern>
                                 </relocation>
+                                <!-- Deliberately only ...worldmspttracker.impl. The .api package
+                                     is left where it is so it resolves to the same class for
+                                     every plugin that bundles it. -->
+                                <relocation>
+                                    <pattern>de.empireblocks.worldmspttracker.impl</pattern>
+                                    <shadedPattern>de.empireblocks.viewdistancetweaks.libs.worldmspttracker</shadedPattern>
+                                </relocation>
                             </relocations>
+                            <transformers>
+                                <!-- Required, not optional: the api finds the impl through
+                                     META-INF/services and nothing else. Relocating the classes
+                                     without rewriting that file leaves it pointing at packages
+                                     that no longer exist, and obtain() fails at runtime. -->
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                            </transformers>
                         </configuration>
                     </execution>
                 </executions>
@@ -103,6 +117,24 @@
             <scope>provided</scope>
         </dependency>
         <!-- bStats -->
+        <!-- Per-world MSPT. The api artifact carries the types every consumer shares and
+             must NOT be relocated: the ServicesManager lookup that lets several plugins
+             share one measurement is keyed on the WorldMsptTracker class object, so
+             relocating it would make this plugin invisible to the others. The impl
+             artifact is relocated below, which is what keeps versions independent. -->
+        <dependency>
+            <groupId>de.empireblocks.worldmspttracker</groupId>
+            <artifactId>api</artifactId>
+            <version>1.0.0</version>
+            <scope>compile</scope>
+        </dependency>
+        <dependency>
+            <groupId>de.empireblocks.worldmspttracker</groupId>
+            <artifactId>impl</artifactId>
+            <version>1.0.0</version>
+            <scope>compile</scope>
+        </dependency>
+
         <dependency>
             <groupId>org.bstats</groupId>
             <artifactId>bstats-bukkit</artifactId>

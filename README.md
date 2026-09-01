@@ -67,6 +67,35 @@ On top of the mode itself:
 
 **Simulation first, view second.** With `prioritize-simulation-distance` on, view distance isn't touched until simulation distance is already at the world minimum. Simulation is the one that costs TPS, view is the one players see, so spend the cheap one first.
 
+**It can tell your worlds apart.** The server publishes one MSPT figure for everything, so a single world melting down drags every other world's distance down with it — the quiet ones get punished for their neighbour. With `per-world-mspt` on, the tick is split between worlds and each is judged by the part it actually causes. Off by default; see below.
+
+---
+
+## Per-world MSPT
+
+One number for the whole server is the wrong shape for a per-world decision. If your nether farm is eating 30ms, the overworld didn't do anything wrong, and shrinking it doesn't help.
+
+Turn on `per-world-mspt.enabled` and each world is judged by its own share of the tick instead:
+
+```
+fair share    = 1 / number of worlds with players
+attribution   = this world's share / fair share      (clamped, 0.5x to 2.0x by default)
+judged at     = server MSPT x attribution
+```
+
+So a world pulling exactly its weight is judged by the plain server figure, unchanged. A world pulling twice its weight is judged at twice the figure and shrinks first; a quiet one is judged at less and is left alone, or keeps growing while its neighbour gives ground.
+
+**Your thresholds keep meaning what they meant.** This scales the figure the existing `decrease-mspt-threshold` is compared against — it does not replace it with a smaller per-world number. Nothing needs re-tuning, and on a single-world server the feature changes nothing at all.
+
+Where the numbers come from depends on the platform:
+
+- **Paper** estimates. There's no per-world timing to read, so the tick is split by what each world made the server walk — entities, tickable block entities, loaded chunks. Reliable for ranking worlds; it will misjudge a world that's cheap by volume and expensive by content, like a few hundred hoppers feeding each other.
+- **Folia** measures region tick times directly. Note that a healthy region ticks at 50ms whether it's idle or busy, so the figure only becomes informative once a region falls behind — and a laggy region with no players near it isn't probed at all.
+
+`/vdt mspt` shows the breakdown, which world is worst, and whether each figure is measured or estimated. `/vdt simulate` says so in its reason line when a world is being judged by an adjusted figure.
+
+If the measurement is unavailable for any reason — still warming up, or the library failed to start — every world falls back to the plain server-wide figure, which is what the plugin did before this existed.
+
 ---
 
 ## Safety nets
@@ -526,6 +555,55 @@ reactive-mode-settings:
 # never sees more chunks than their own client render-distance setting allows.
 # Taking the permission away again hands the player back to their world's
 # normal, plugin-managed view distance, no relog needed.
+# ---------------------------------------------------------------------------
+# PER-WORLD MSPT
+# ---------------------------------------------------------------------------
+# The server reports one MSPT figure for everything. When a single world is
+# responsible for the load, that one number drags every world down with it and
+# all of them get throttled — including the quiet ones that were not the
+# problem.
+#
+# With this on, the plugin splits the server tick between worlds and judges
+# each world by its own share. The world causing the lag shrinks first; the
+# quiet ones are left alone, or may even keep growing.
+#
+# IMPORTANT: this does NOT change what the thresholds above mean. A world
+# carrying exactly its fair share of the tick is still judged against the same
+# decrease-mspt-threshold as before. Only worlds that pull more (or less) than
+# their share see an adjusted figure, so nothing has to be re-tuned.
+# On a single-world server this feature changes nothing at all.
+per-world-mspt:
+
+  # Default: false. Turning this on changes which world gets throttled first.
+  enabled: false
+
+  # How many ticks between per-world cost readings. The server tick time itself
+  # is read every tick regardless, so raising this does not make the plugin
+  # slower to notice lag spikes — it only makes the split between worlds
+  # refresh less often. Raise it on servers with very many worlds.
+  # Default: 20 (once per second)
+  sample-interval: 20
+
+  # On Folia, measure region tick times directly instead of estimating from
+  # world contents. Ignored on Paper, which has no per-region timing to read.
+  # Default: true
+  prefer-exact-source: true
+
+  # How far a world's figure may be scaled away from the server-wide one.
+  # A factor of 1.0 means "this world carries exactly its fair share".
+  #   min - floor, so a quiet world on a struggling server is not told
+  #         everything is fine and allowed to grow without limit
+  #   max - ceiling, so one world briefly holding the whole tick does not get
+  #         slammed to its minimum distance over a momentary spike
+  # Default: 0.5 and 2.0
+  min-attribution-factor: 0.5
+  max-attribution-factor: 2.0
+
+  # Log a line whenever a world is judged by an adjusted figure. Useful when
+  # first turning this on to see what it is actually doing; noisy afterwards.
+  # Default: false
+  log-attribution: false
+
 per-player-fixed-view-distance:
   # Must be true for the viewdistancetweaks.fixed.<value> permissions to do
   # anything. Works independently of the "enabled" master switch at the top.

@@ -7,10 +7,12 @@ import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
 import de.empireblocks.viewDistanceTweaks.config.WorldSettings;
 import de.empireblocks.viewDistanceTweaks.engine.DistanceEngine;
 import de.empireblocks.viewDistanceTweaks.engine.MsptTracker;
+import de.empireblocks.viewDistanceTweaks.engine.PerWorldMsptTracker;
 import de.empireblocks.viewDistanceTweaks.engine.PlanEntry;
 import de.empireblocks.viewDistanceTweaks.engine.PreGenerator;
 import de.empireblocks.viewDistanceTweaks.integration.AutoUpdater;
 import de.empireblocks.viewDistanceTweaks.integration.UpdateChecker;
+import de.empireblocks.worldmspttracker.api.WorldMsptSample;
 import static de.empireblocks.viewDistanceTweaks.util.TextUtil.parseInt;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
@@ -443,6 +445,10 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                     "stddev", String.format("%.2f", msptTracker.getMsptStdDev()),
                     "threshold", String.format("%.1f", config.msptVarianceThreshold)));
         }
+        // FEATURE: per-world-mspt — the whole point of the feature is being able to name
+        // the world responsible, so /vdt mspt is where that has to show up.
+        sendPerWorldMspt(sender);
+
         // DEBUG: show raw Paper tick-time samples backing getAverageMspt()
         if (args.length > 1 && args[1].equalsIgnoreCase("debug")) {
             try {
@@ -765,4 +771,48 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         for (String o : options) if (o.toLowerCase().startsWith(input.toLowerCase())) result.add(o);
         return result;
     }
+
+    /** Per-world breakdown for /vdt mspt. Says why it has nothing to show when it does not. */
+    private void sendPerWorldMspt(CommandSender sender) {
+        PerWorldMsptTracker perWorld = engine.perWorldMspt();
+        List<WorldMsptSample> samples = perWorld.samples();
+
+        if (samples.isEmpty()) {
+            // "disabled", "warming up", or the reason it could not start — an admin who
+            // turned this on and sees nothing needs to be told which of those it is.
+            sender.sendMessage(messages.get("mspt.perworld.off", "state", perWorld.describe()));
+            return;
+        }
+
+        sender.sendMessage(messages.get("mspt.perworld.header", "source", perWorld.describe()));
+
+        double globalMspt = msptTracker.getAverageMspt();
+        int activeWorlds = 0;
+        for (World world : Bukkit.getWorlds()) {
+            if (!world.getPlayers().isEmpty()) activeWorlds++;
+        }
+        activeWorlds = Math.max(activeWorlds, 1);
+
+        for (WorldMsptSample sample : samples) {
+            String flags = "";
+            if (!sample.exact())    flags += messages.get("mspt.perworld.estimated");
+            if (sample.overBudget()) flags += messages.get("mspt.perworld.over");
+
+            sender.sendMessage(messages.get("mspt.perworld.entry",
+                    "world", sample.world().getName(),
+                    "mspt",  String.format("%.2f", sample.mspt()),
+                    "share", String.format("%.0f", sample.shareOfTotal() * 100.0),
+                    "flags", flags));
+
+            // Only worth a second line when attribution actually moved the figure this
+            // world is judged by — otherwise it just repeats the server-wide number.
+            double factor = perWorld.attributionFactor(sample.world(), activeWorlds);
+            if (factor != 1.0) {
+                sender.sendMessage(messages.get("mspt.perworld.judged",
+                        "effective", String.format("%.2f", globalMspt * factor),
+                        "factor",    String.format("%.2f", factor)));
+            }
+        }
+    }
+
 }

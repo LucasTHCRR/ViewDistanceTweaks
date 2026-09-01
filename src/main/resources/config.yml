@@ -374,6 +374,55 @@ reactive-mode-settings:
 # never sees more chunks than their own client render-distance setting allows.
 # Taking the permission away again hands the player back to their world's
 # normal, plugin-managed view distance, no relog needed.
+# ---------------------------------------------------------------------------
+# PER-WORLD MSPT
+# ---------------------------------------------------------------------------
+# The server reports one MSPT figure for everything. When a single world is
+# responsible for the load, that one number drags every world down with it and
+# all of them get throttled — including the quiet ones that were not the
+# problem.
+#
+# With this on, the plugin splits the server tick between worlds and judges
+# each world by its own share. The world causing the lag shrinks first; the
+# quiet ones are left alone, or may even keep growing.
+#
+# IMPORTANT: this does NOT change what the thresholds above mean. A world
+# carrying exactly its fair share of the tick is still judged against the same
+# decrease-mspt-threshold as before. Only worlds that pull more (or less) than
+# their share see an adjusted figure, so nothing has to be re-tuned.
+# On a single-world server this feature changes nothing at all.
+per-world-mspt:
+
+  # Default: false. Turning this on changes which world gets throttled first.
+  enabled: false
+
+  # How many ticks between per-world cost readings. The server tick time itself
+  # is read every tick regardless, so raising this does not make the plugin
+  # slower to notice lag spikes — it only makes the split between worlds
+  # refresh less often. Raise it on servers with very many worlds.
+  # Default: 20 (once per second)
+  sample-interval: 20
+
+  # On Folia, measure region tick times directly instead of estimating from
+  # world contents. Ignored on Paper, which has no per-region timing to read.
+  # Default: true
+  prefer-exact-source: true
+
+  # How far a world's figure may be scaled away from the server-wide one.
+  # A factor of 1.0 means "this world carries exactly its fair share".
+  #   min - floor, so a quiet world on a struggling server is not told
+  #         everything is fine and allowed to grow without limit
+  #   max - ceiling, so one world briefly holding the whole tick does not get
+  #         slammed to its minimum distance over a momentary spike
+  # Default: 0.5 and 2.0
+  min-attribution-factor: 0.5
+  max-attribution-factor: 2.0
+
+  # Log a line whenever a world is judged by an adjusted figure. Useful when
+  # first turning this on to see what it is actually doing; noisy afterwards.
+  # Default: false
+  log-attribution: false
+
 per-player-fixed-view-distance:
   # Must be true for the viewdistancetweaks.fixed.<value> permissions to do
   # anything. Works independently of the "enabled" master switch at the top.

@@ -57,6 +57,14 @@ public final class VdtConfig {
     // Reactive
     public double  increaseMsptThreshold;
     public double  decreaseMsptThreshold;
+
+    // Per-world MSPT attribution (see PerWorldMsptTracker)
+    public boolean perWorldMsptEnabled;
+    public int     perWorldMsptSampleInterval;
+    public boolean perWorldMsptPreferExact;
+    public double  perWorldMsptMinFactor;
+    public double  perWorldMsptMaxFactor;
+    public boolean perWorldMsptLogAttribution;
     public boolean prioritizeSimulationDistance;
     public int     maxIncreaseStep;
     public int     maxDecreaseStep;
@@ -235,6 +243,20 @@ public final class VdtConfig {
         // at least this high, so a smooth-but-low-load server with occasional harmless
         // spikes doesn't get treated the same as one that's actually under load.
         msptVarianceMinAvgMspt = Math.max(cfg.getDouble("reactive-mode-settings.mspt-tracker-settings.mspt-variance.min-avg-mspt-to-trigger", 25.0), 0.0);
+
+        // Per-world MSPT. Off by default: it changes which world gets throttled first, and
+        // that is a behaviour change existing installs should opt into rather than inherit
+        // from an update.
+        perWorldMsptEnabled        = cfg.getBoolean("per-world-mspt.enabled", false);
+        perWorldMsptSampleInterval = Math.max(cfg.getInt("per-world-mspt.sample-interval", 20), 1);
+        perWorldMsptPreferExact    = cfg.getBoolean("per-world-mspt.prefer-exact-source", true);
+        // Clamped so a misconfigured pair can never invert. min > max would otherwise make
+        // Math.max(min, Math.min(max, f)) return min for every input, pinning every world to
+        // the same factor and silently disabling the feature it looks like it configures.
+        perWorldMsptMinFactor      = Math.max(cfg.getDouble("per-world-mspt.min-attribution-factor", 0.5), 0.0);
+        perWorldMsptMaxFactor      = Math.max(cfg.getDouble("per-world-mspt.max-attribution-factor", 2.0),
+                                              perWorldMsptMinFactor);
+        perWorldMsptLogAttribution = cfg.getBoolean("per-world-mspt.log-attribution", false);
 
         // Per-player fixed view distance
         perPlayerFixedViewEnabled    = cfg.getBoolean("per-player-fixed-view-distance.enabled", false);

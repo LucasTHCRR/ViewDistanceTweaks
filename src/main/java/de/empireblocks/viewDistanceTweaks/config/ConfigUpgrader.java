@@ -40,7 +40,8 @@ public final class ConfigUpgrader {
             "update-notify", "auto-update", "idle-pregeneration", "predictive-preloading",
             "afk-player-throttling", "chunk-generation-safeguard", "density-based-scaling",
             "emergency-relief", "memory-safeguard", "profiles", "startup-grace",
-            "per-player-fixed-view-distance", "per-player-fixed-simulation-distance");
+            "per-player-fixed-view-distance", "per-player-fixed-simulation-distance",
+            "per-world-mspt");
 
     /** What an upgrade did, so the caller can report it and tests can assert on it. */
     public record Result(List<String> added, boolean versionBumped, String failure) {

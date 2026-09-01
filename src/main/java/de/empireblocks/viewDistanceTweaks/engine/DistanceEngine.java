@@ -61,6 +61,7 @@ public final class DistanceEngine {
     private final JavaPlugin plugin;
     private final VdtConfig config;
     private final MsptTracker msptTracker;
+    private final PerWorldMsptTracker perWorldMspt;
     private final SchedulerAdapter scheduler;
 
     // 2.7 subsystems. Each answers one narrow question the core loop then acts on.
@@ -136,6 +137,9 @@ public final class DistanceEngine {
     private double  cachedMsptStdDev      = 0.0;
     private boolean cachedVarianceOverload = false;
     private double  cachedWeightSum       = 0.0001;
+    // How many worlds are competing for the tick. Attribution is relative to an even split
+    // between these, so it has to be counted on the same cadence as everything else.
+    private int     cachedActiveWorlds    = 1;
 
     // bStats: how often revert-increase-if-overloaded has fired since the last bStats
     // submission. Reset every time it's read — see getAndResetRevertEventCount().
@@ -144,9 +148,18 @@ public final class DistanceEngine {
 
     public DistanceEngine(JavaPlugin plugin, VdtConfig config, MsptTracker msptTracker,
                           SchedulerAdapter scheduler) {
+        // An un-started tracker reports itself inactive, and every attribution factor it
+        // returns is 1.0 — i.e. plain server-wide behaviour. That is what makes this
+        // overload safe for callers that do not care about per-world attribution.
+        this(plugin, config, msptTracker, scheduler, new PerWorldMsptTracker(plugin, config));
+    }
+
+    public DistanceEngine(JavaPlugin plugin, VdtConfig config, MsptTracker msptTracker,
+                          SchedulerAdapter scheduler, PerWorldMsptTracker perWorldMspt) {
         this.plugin = plugin;
         this.config = config;
         this.msptTracker = msptTracker;
+        this.perWorldMspt = perWorldMspt;
         this.scheduler = scheduler;
 
         this.afkTracker        = new AfkTracker(plugin, config);
@@ -254,7 +267,9 @@ public final class DistanceEngine {
         // Lifting relief cannot depend on reaching the end of checkWorld(): six branches
         // return before that, and two of them stay reachable while relief is engaged. See
         // EmergencyRelief#releaseRecovered.
-        emergencyRelief.releaseRecovered(cachedMspt);
+        // FEATURE: per-world-mspt — same scale the engage side uses, see releaseRecovered().
+        emergencyRelief.releaseRecovered(cachedMspt,
+                w -> perWorldMspt.effectiveMspt(w, cachedMspt, cachedActiveWorlds));
 
         if (!config.pluginEnabled) return;
         if (tickCounter - enableTick < config.startDelay) return;
@@ -393,12 +408,21 @@ public final class DistanceEngine {
         List<PlanEntry> plan = new ArrayList<>();
         if (!config.pluginEnabled) return plan;
 
-        double currentMspt = msptTracker.getAverageMspt();
+        double globalMspt  = msptTracker.getAverageMspt();
         double msptStdDev  = msptTracker.getMsptStdDev();
         boolean varianceOverload = config.msptVarianceEnabled
                 && msptTracker.hasEnoughVarianceSamples()
                 && msptStdDev > config.msptVarianceThreshold
-                && currentMspt >= config.msptVarianceMinAvgMspt;
+                && globalMspt >= config.msptVarianceMinAvgMspt;
+
+        // FEATURE: per-world-mspt — counted here rather than read from cachedActiveWorlds so
+        // the preview stands on its own and stays correct when it runs before the first
+        // snapshot refresh.
+        int planActiveWorlds = 0;
+        for (World world : Bukkit.getWorlds()) {
+            if (!world.getPlayers().isEmpty()) planActiveWorlds++;
+        }
+        planActiveWorlds = Math.max(planActiveWorlds, 1);
 
         // FIX: this used to inline "chunkWeight * (priorityWorld ? 1.5 : 1)" while the live
         // path in refreshGlobalSnapshot() uses weightOf(), which additionally divides by the
@@ -438,6 +462,8 @@ public final class DistanceEngine {
 
             // Same target-calculation pipeline the tick dispatcher uses (see checkWorld()) —
             // computeTarget() is shared so this preview can never drift from the real thing.
+            // FEATURE: per-world-mspt — resolved per world for the same reason.
+            double currentMspt = perWorldMspt.effectiveMspt(world, globalMspt, planActiveWorlds);
             int[] target = computeTarget(world, ws, currentSim, currentView, currentMspt, varianceOverload, weightSum);
             int targetSim  = target[0];
             int targetView = target[1];
@@ -455,6 +481,10 @@ public final class DistanceEngine {
                     }
                 }
                 default -> reason.append("unknown adjustment-mode");
+            }
+            if (currentMspt != globalMspt) {
+                reason.append(String.format(" | per-world: carries %.0f%% of the tick, judged at %.1f instead of server-wide %.1f",
+                        Math.max(perWorldMspt.shareOf(world), 0.0) * 100.0, currentMspt, globalMspt));
             }
             if (varianceOverload) {
                 reason.append(String.format(" | high MSPT variance (stddev=%.1fms > %.1fms): forcing decrease",
@@ -563,6 +593,16 @@ public final class DistanceEngine {
             }
         }
         cachedWeightSum = Math.max(totalWeight, 0.0001); // avoid division by zero
+
+        // FEATURE: per-world-mspt — the divisor for "fair share". Counted over worlds with
+        // players because those are the ones this engine actually adjusts; counting empty
+        // worlds too would shrink every fair share and make every populated world look like
+        // it is pulling more than its weight.
+        int activeWorlds = 0;
+        for (World world : Bukkit.getWorlds()) {
+            if (!world.getPlayers().isEmpty()) activeWorlds++;
+        }
+        cachedActiveWorlds = Math.max(activeWorlds, 1);
 
         // Prediction sample
         if (config.msptPredictionEnabled) {
@@ -763,9 +803,20 @@ public final class DistanceEngine {
         // from the top of tick(), unconditionally, so they are unaffected by this.
         if (config.adjustmentMode.equals("off")) return;
 
-        double currentMspt = cachedMspt;
+        // FEATURE: per-world-mspt — judge this world by the part of the tick it is
+        // responsible for rather than by the server-wide figure, so one heavy world stops
+        // dragging every other world's distance down with it. Returns cachedMspt unchanged
+        // when the feature is off, still warming up, or this world carries its fair share.
+        double currentMspt = perWorldMspt.effectiveMspt(world, cachedMspt, cachedActiveWorlds);
         boolean varianceOverload = cachedVarianceOverload;
         double weightSum = cachedWeightSum;
+
+        if (config.perWorldMsptLogAttribution && plugin != null && currentMspt != cachedMspt) {
+            plugin.getLogger().info(String.format(
+                    "%s judged at %.2fms instead of %.2fms (carries %.0f%% of the tick).",
+                    world.getName(), currentMspt, cachedMspt,
+                    Math.max(perWorldMspt.shareOf(world), 0.0) * 100.0));
+        }
 
         int currentSim  = world.getSimulationDistance();
         int currentView = world.getViewDistance();
@@ -1494,6 +1545,7 @@ public final class DistanceEngine {
     public ChunkGenTracker   chunkGenTracker()   { return chunkGenTracker; }
     public ClusterAnalyzer   clusterAnalyzer()   { return clusterAnalyzer; }
     public EmergencyRelief   emergencyRelief()   { return emergencyRelief; }
+    public PerWorldMsptTracker perWorldMspt()     { return perWorldMspt; }
     public ComplexityWeigher complexityWeigher() { return complexityWeigher; }
     public PreGenerator      preGenerator()      { return preGenerator; }
     public VectorPreloader   vectorPreloader()   { return vectorPreloader; }

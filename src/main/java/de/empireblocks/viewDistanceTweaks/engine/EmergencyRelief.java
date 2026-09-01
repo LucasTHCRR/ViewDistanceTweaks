@@ -177,10 +177,28 @@ public final class EmergencyRelief {
      * Recovery does not depend on any of that, so it is checked on its own.
      */
     public void releaseRecovered(double currentMspt) {
+        releaseRecovered(currentMspt, world -> currentMspt);
+    }
+
+    /**
+     * Releases every world whose own figure has recovered.
+     *
+     * <p>Takes a per-world figure rather than one number because engaging and releasing have
+     * to agree on what "overloaded" means. With per-world-mspt on, a world can be judged at
+     * twice the server-wide figure; releasing it on the server-wide one would hand it back
+     * while its own reading still says overloaded, and the next check would engage it again
+     * immediately. That flapping is exactly what reliefRecoverMspt exists to prevent, so the
+     * two sides read the same scale.
+     */
+    public void releaseRecovered(double globalMspt, java.util.function.ToDoubleFunction<World> msptOf) {
         if (active.isEmpty()) return;
-        if (currentMspt >= config.reliefRecoverMspt) return;
         for (String name : Set.copyOf(active)) {
             World world = plugin.getServer().getWorld(name);
+            // A world that is gone has no per-world figure to ask for, so it is judged by
+            // the server-wide one — and is only dropped once that has recovered, which is
+            // what this did before per-world attribution existed.
+            double mspt = world == null ? globalMspt : msptOf.applyAsDouble(world);
+            if (mspt >= config.reliefRecoverMspt) continue;
             if (world != null) restore(world);
             else forget(name);
         }

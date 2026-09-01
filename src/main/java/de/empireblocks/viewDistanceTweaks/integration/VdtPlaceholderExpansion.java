@@ -3,6 +3,7 @@ package de.empireblocks.viewDistanceTweaks.integration;
 import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
 import de.empireblocks.viewDistanceTweaks.engine.DistanceEngine;
 import de.empireblocks.viewDistanceTweaks.engine.MsptTracker;
+import de.empireblocks.worldmspttracker.api.WorldMsptSample;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -97,6 +98,30 @@ public final class VdtPlaceholderExpansion extends PlaceholderExpansion {
         }
         if (p.equals("nonticking_chunk_count") || p.equals("global_no_tick_chunk_count")) {
             int t = 0; for (World w : Bukkit.getWorlds()) t += engine.countChunks(w, config.getSettings(w.getName()))[1]; return String.valueOf(t);
+        }
+
+        // FEATURE: per-world-mspt — the figures behind %vdt_mspt% broken down per world, so
+        // a scoreboard can name the world responsible instead of only showing that the
+        // server as a whole is busy.
+        if (p.equals("per_world_mspt_state")) return engine.perWorldMspt().describe();
+        if (p.equals("worst_world")) {
+            WorldMsptSample worst = engine.perWorldMspt().worstWorld();
+            return worst == null ? "unknown" : worst.world().getName();
+        }
+        if (p.equals("worst_world_mspt")) {
+            WorldMsptSample worst = engine.perWorldMspt().worstWorld();
+            return worst == null ? "0.00" : String.format("%.2f", worst.mspt());
+        }
+        if (p.startsWith("world_mspt_share_")) {
+            World w = Bukkit.getWorld(params.substring("world_mspt_share_".length()));
+            if (w == null) return "unknown";
+            double share = engine.perWorldMspt().shareOf(w);
+            return share < 0 ? "unknown" : String.format("%.0f", share * 100.0);
+        }
+        if (p.startsWith("world_mspt_")) {
+            World w = Bukkit.getWorld(params.substring("world_mspt_".length()));
+            if (w == null) return "unknown";
+            return String.format("%.2f", engine.perWorldMspt().rawMspt(w, msptTracker.getAverageMspt()));
         }
 
         // World-specific

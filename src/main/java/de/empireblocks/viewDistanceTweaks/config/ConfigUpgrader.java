@@ -161,7 +161,16 @@ public final class ConfigUpgrader {
      */
     static String mergeMissingChildren(String userYaml, String shippedYaml, List<String> addedKeys) {
         Map<String, String> shippedBlocks = topLevelBlocks(shippedYaml);
+        // FIX: a file saved on Windows keeps a \r at the end of every line, and Java counts
+        // \r as a line terminator — so ".*$" left it unconsumed and matches() failed on every
+        // single line. The whole merge then found no blocks at all and quietly did nothing,
+        // which is the one outcome indistinguishable from "there was nothing to add".
+        // The endings are stripped for matching and put back when the file is rebuilt.
+        boolean crlf = userYaml.contains("\r\n");
         String[] lines = userYaml.split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            if (lines[i].endsWith("\r")) lines[i] = lines[i].substring(0, lines[i].length() - 1);
+        }
 
         // Splices are collected first and applied back to front, so that an insertion never
         // shifts the line numbers of one still to be made.
@@ -175,7 +184,11 @@ public final class ConfigUpgrader {
             int start = block.getValue()[0], stop = block.getValue()[1];
             // A block written inline ("foo: {}" or "foo: bar") owns no child lines, and
             // hanging children off it would contradict the value already there.
-            if (!lines[start].replaceFirst("^[^:]*:", "").trim().isEmpty()) continue;
+            // FIX: a trailing comment is not a value. "proactive-mode-settings:  # my note"
+            // was read as an inline mapping and the whole block skipped, so a hand-annotated
+            // config — exactly the kind someone has tuned and wants topped up — got nothing.
+            String afterColon = lines[start].replaceFirst("^[^:]*:", "").trim();
+            if (!afterColon.isEmpty() && !afterColon.startsWith("#")) continue;
 
             Map<String, String> want = childBlocks(shipped);
             if (want.isEmpty()) continue;
@@ -211,7 +224,7 @@ public final class ConfigUpgrader {
             }
             out.addAll(at.get(i)[0], block);
         }
-        return String.join("\n", out);
+        return String.join(crlf ? "\r\n" : "\n", out);
     }
 
     /** Every top-level key in the document, mapped to {firstLine, lineAfterItsContent}. */

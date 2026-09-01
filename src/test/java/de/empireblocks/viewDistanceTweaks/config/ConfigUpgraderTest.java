@@ -276,6 +276,40 @@ class ConfigUpgraderTest {
                 "every restart would otherwise grow the file again");
     }
 
+    @Test
+    @DisplayName("a comment after the block key is not mistaken for an inline value")
+    void trailingCommentOnTheKeyLineStillMerges(@TempDir Path dir) throws Exception {
+        // "foo: bar" is a block that owns no children and must be left alone. A trailing
+        // comment looks the same to a naive check and is not a value at all — and a file
+        // somebody has annotated by hand is exactly the file worth topping up.
+        Path user = write(dir, USER_GREW.replace(
+                "proactive-mode-settings:", "proactive-mode-settings:  # my note"));
+
+        ConfigUpgrader.Result result = ConfigUpgrader.upgrade(user, SHIPPED_GREW, 2);
+        String out = Files.readString(user, StandardCharsets.UTF_8);
+
+        assertTrue(result.added().contains("proactive-mode-settings.use-complexity-weighting"),
+                "the block was skipped as if it held a value: " + result.added());
+        assertTrue(out.contains("# my note"), "and the note itself survives: " + out);
+    }
+
+    @Test
+    @DisplayName("a file saved with Windows line endings is merged, not silently skipped")
+    void crlfFileIsMerged(@TempDir Path dir) throws Exception {
+        // Java treats \r as a line terminator, so ".*$" leaves it unconsumed and matches()
+        // fails on every line of a CRLF file. The merge then finds no blocks and does
+        // nothing — an outcome indistinguishable from having nothing to do.
+        Path user = write(dir, USER_GREW.replace("\n", "\r\n"));
+
+        ConfigUpgrader.Result result = ConfigUpgrader.upgrade(user, SHIPPED_GREW, 2);
+        String out = Files.readString(user, StandardCharsets.UTF_8);
+
+        assertTrue(result.added().contains("proactive-mode-settings.use-complexity-weighting"),
+                "nothing was merged into the CRLF file: " + result.added());
+        assertFalse(out.contains("\n\n"), "and the file keeps its CRLF endings throughout");
+        assertTrue(out.contains("use-complexity-weighting"), out);
+    }
+
     private static void assertArrayEquals(byte[] a, byte[] b, String message) {
         org.junit.jupiter.api.Assertions.assertArrayEquals(a, b, message);
     }

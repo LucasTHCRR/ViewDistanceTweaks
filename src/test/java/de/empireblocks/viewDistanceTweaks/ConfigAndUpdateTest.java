@@ -141,4 +141,50 @@ class ConfigAndUpdateTest {
         for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) full.add(List.of(x, z));
         assertEquals(full, seen, "indices 0..80 must be exactly the 9x9 block around the player");
     }
+
+    // -------------------------------------------------------------------------
+    // Complexity weights
+    // -------------------------------------------------------------------------
+
+    /**
+     * A missing key has to mean the documented default, not a disabled feature.
+     *
+     * complexity-weights was the one option in the plugin with no built-in fallback. With
+     * the section absent the map stayed empty, so every chunk weighed the same, every
+     * world's multiplier came out 1.0, and use-complexity-weighting ran and changed
+     * nothing — reporting a tidy 1.00x in /vdt status --weight while doing so. Every
+     * config.yml written before the block existed was in exactly that state.
+     */
+    @Test
+    @DisplayName("an absent complexity-weights section falls back to the built-in weights")
+    void absentComplexityWeightsUseTheDefaults() throws Exception {
+        VdtConfig config = load("enabled: true");
+
+        assertFalse(config.complexityWeights.isEmpty(),
+                "no weights means every chunk weighs the same and the feature is inert");
+        assertEquals(0.5, config.complexityWeights.get("HOPPER"));
+        assertEquals(2.0, config.complexityWeights.get("SPAWNER"));
+    }
+
+    @Test
+    @DisplayName("a section the admin emptied on purpose stays empty")
+    void explicitlyEmptyComplexityWeightsAreRespected() throws Exception {
+        // Absent is "I never said"; "{}" is an answer. Overriding the second would be the
+        // plugin arguing with the person who wrote the file.
+        VdtConfig config = load("proactive-mode-settings:\n  complexity-weights: {}");
+
+        assertTrue(config.complexityWeights.isEmpty(),
+                "an explicit empty map was replaced by the built-in one");
+    }
+
+    @Test
+    @DisplayName("weights written in the file replace the built-in set rather than adding to it")
+    void configuredComplexityWeightsWin() throws Exception {
+        VdtConfig config = load("proactive-mode-settings:\n  complexity-weights:\n    HOPPER: 0.9");
+
+        assertEquals(1, config.complexityWeights.size(),
+                "the built-in weights must not be merged in behind the admin's back: "
+                        + config.complexityWeights);
+        assertEquals(0.9, config.complexityWeights.get("HOPPER"));
+    }
 }

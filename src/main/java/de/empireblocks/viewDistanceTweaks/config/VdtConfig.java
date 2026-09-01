@@ -140,6 +140,22 @@ public final class VdtConfig {
 
     public final Map<String, WorldSettings> worldSettingsMap = new LinkedHashMap<>();
 
+    /**
+     * Built-in surcharges per tile entity, mirroring the shipped config.yml.
+     *
+     * Kept here as well as in the file for the reason every other option has a fallback:
+     * a key missing from someone's config has to mean the documented default, not a
+     * feature that runs and does nothing.
+     */
+    private static final Map<String, Double> DEFAULT_COMPLEXITY_WEIGHTS = Map.ofEntries(
+            Map.entry("HOPPER", 0.5),        Map.entry("SPAWNER", 2.0),
+            Map.entry("CHEST", 0.05),        Map.entry("TRAPPED_CHEST", 0.05),
+            Map.entry("BARREL", 0.05),       Map.entry("FURNACE", 0.1),
+            Map.entry("BLAST_FURNACE", 0.1), Map.entry("SMOKER", 0.1),
+            Map.entry("BREWING_STAND", 0.1), Map.entry("BEACON", 0.5),
+            Map.entry("CONDUIT", 0.5),       Map.entry("PISTON", 0.1),
+            Map.entry("STICKY_PISTON", 0.1));
+
     public void load(FileConfiguration cfg, Logger logger) {
         pluginEnabled           = cfg.getBoolean("enabled", true);
         adjustmentMode          = cfg.getString("adjustment-mode", "mixed").toLowerCase();
@@ -291,6 +307,18 @@ public final class VdtConfig {
             for (String key : cw.getKeys(false)) {
                 complexityWeights.put(key.trim().toUpperCase(Locale.ROOT), Math.max(cw.getDouble(key), 0.0));
             }
+        } else {
+            // FIX: this was the one option in the plugin with no built-in fallback. Every
+            // other key means "use the documented default" when it is absent; this one meant
+            // "no surcharges at all", which is not a degraded feature but a disabled one:
+            // with an empty map every chunk weighs complexity-default-weight, every world's
+            // multiplier comes out 1.0, and use-complexity-weighting changes nothing while
+            // reporting 1.00x in /vdt status --weight. Any config.yml written before the
+            // block existed was in exactly that state.
+            //
+            // Only when the section is ABSENT. A section the admin has deliberately emptied
+            // is an answer, and overriding it would be the plugin arguing with them.
+            complexityWeights.putAll(DEFAULT_COMPLEXITY_WEIGHTS);
         }
 
         // FEATURE: profiles — swap a handful of values wholesale for events/peak hours.
@@ -418,6 +446,11 @@ public final class VdtConfig {
             logger.warning("per-player-fixed-view-distance and per-player-fixed-simulation-distance use the same "
                     + "permission-prefix ('" + perPlayerFixedViewPermPrefix + "') — every permission would set BOTH "
                     + "values. Give them different prefixes.");
+        }
+        if (complexityWeightingEnabled && complexityWeights.isEmpty()) {
+            logger.warning("use-complexity-weighting is on but complexity-weights is empty — every chunk "
+                    + "then weighs the same and the feature has no effect. Remove the empty "
+                    + "complexity-weights block to use the built-in weights.");
         }
         if (increaseMsptThreshold >= decreaseMsptThreshold) {
             logger.warning(String.format(

@@ -89,7 +89,7 @@ So a world pulling exactly its weight is judged by the plain server figure, unch
 
 Where the numbers come from depends on the platform:
 
-- **Paper** estimates. There's no per-world timing to read, so the tick is split by what each world made the server walk — entities, tickable block entities, loaded chunks. Reliable for ranking worlds; it will misjudge a world that's cheap by volume and expensive by content, like a few hundred hoppers feeding each other.
+- **Paper** (and forks like Purpur) estimates. There's no per-world timing to read, so the tick is split by what each world made the server walk — entities, tickable block entities, loaded chunks. Reliable for ranking worlds; it will misjudge a world that's cheap by volume and expensive by content, like a few hundred hoppers feeding each other.
 - **Folia** measures region tick times directly. Note that a healthy region ticks at 50ms whether it's idle or busy, so the figure only becomes informative once a region falls behind — and a laggy region with no players near it isn't probed at all.
 
 `/vdt mspt` shows the breakdown, which world is worst, and whether each figure is measured or estimated. `/vdt simulate` says so in its reason line when a world is being judged by an adjusted figure.

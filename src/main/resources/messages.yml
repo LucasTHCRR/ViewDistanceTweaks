@@ -109,7 +109,7 @@ mspt:
     header: "&7Per-world MSPT &8(&f{source}&8)&7:"
     entry: "&7  {world}: &f{mspt}ms &7({share}% of tick){flags}"
     judged: "&7    judged at &f{effective}ms &7(x{factor} of server-wide)"
-    off: "&7Per-world MSPT: &f{state}"
+    state: "&7Per-world MSPT: &f{state}"
     estimated: " &8(estimated)"
     over: " &c(over budget)"
 

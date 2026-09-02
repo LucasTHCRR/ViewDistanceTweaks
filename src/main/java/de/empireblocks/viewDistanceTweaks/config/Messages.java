@@ -102,7 +102,7 @@ public final class Messages {
         DEFAULTS.put("mspt.perworld.header", "&7Per-world MSPT &8(&f{source}&8)&7:");
         DEFAULTS.put("mspt.perworld.entry", "&7  {world}: &f{mspt}ms &7({share}% of tick){flags}");
         DEFAULTS.put("mspt.perworld.judged", "&7    judged at &f{effective}ms &7(x{factor} of server-wide)");
-        DEFAULTS.put("mspt.perworld.off", "&7Per-world MSPT: &f{state}");
+        DEFAULTS.put("mspt.perworld.state", "&7Per-world MSPT: &f{state}");
         DEFAULTS.put("mspt.perworld.estimated", " &8(estimated)");
         DEFAULTS.put("mspt.perworld.over", " &c(over budget)");
 

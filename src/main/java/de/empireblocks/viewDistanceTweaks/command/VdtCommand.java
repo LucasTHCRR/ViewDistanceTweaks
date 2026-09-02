@@ -780,7 +780,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         if (samples.isEmpty()) {
             // "disabled", "warming up", or the reason it could not start — an admin who
             // turned this on and sees nothing needs to be told which of those it is.
-            sender.sendMessage(messages.get("mspt.perworld.off", "state", perWorld.describe()));
+            sender.sendMessage(messages.get("mspt.perworld.state", "state", perWorld.describe()));
             return;
         }
 

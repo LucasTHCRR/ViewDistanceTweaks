@@ -96,6 +96,17 @@ override:
   label-sim: "Simulation distance"
   label-view: "View distance"
 
+# --- /vdt analyze -------------------------------------------
+analyze:
+  header: "&6--- Config analysis --- &7(suggestions only, nothing is changed)"
+  problem: "&c! &f{option} &7- &f{suggestion}"
+  suggestion: "&e~ &f{option} &7- &f{suggestion}"
+  fine: "&a+ &f{suggestion}"
+  problem-general: "&c! &f{suggestion}"
+  suggestion-general: "&e~ &f{suggestion}"
+  because: "&8    {because}"
+  footer: "&7Apply anything you agree with in config.yml, then &f/vdt reload&7."
+
 # --- /vdt mspt ----------------------------------------------
 mspt:
   avg: "&7MSPT (avg): &f{mspt}"

@@ -5,11 +5,15 @@ import de.empireblocks.viewDistanceTweaks.config.WorldSettings;
 import de.empireblocks.viewDistanceTweaks.engine.DistanceEngine;
 import de.empireblocks.viewDistanceTweaks.engine.MsptTracker;
 import de.empireblocks.viewDistanceTweaks.util.SchedulerAdapter;
+import org.bukkit.Bukkit;
+import org.bukkit.Server;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Proxy;
 import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.LinkedList;
@@ -31,6 +35,43 @@ class MsptPredictionTest {
 
     private VdtConfig config;
     private DistanceEngine engine;
+
+    private static Object previousServer;
+
+    /**
+     * wouldPredictionBlock() asks Bukkit how many players are online, so this class needs a
+     * server of its own.
+     *
+     * It used to borrow whichever one another test class happened to leave behind, which
+     * worked only as long as that class ran first — adding an unrelated test elsewhere was
+     * enough to break it. A test that depends on execution order is a test that will fail on
+     * somebody else's machine.
+     */
+    @BeforeEach
+    void installServer() throws Exception {
+        Server server = (Server) Proxy.newProxyInstance(
+                Server.class.getClassLoader(), new Class<?>[]{Server.class},
+                (p, m, args) -> switch (m.getName()) {
+                    case "getOnlinePlayers" -> java.util.List.of();
+                    case "getLogger" -> java.util.logging.Logger.getLogger("prediction-test");
+                    case "getName" -> "TestServer";
+                    case "hashCode" -> 7;
+                    case "equals" -> p == args[0];
+                    case "toString" -> "TestServer";
+                    default -> null;
+                });
+        Field f = Bukkit.class.getDeclaredField("server");
+        f.setAccessible(true);
+        previousServer = f.get(null);
+        f.set(null, server);
+    }
+
+    @AfterEach
+    void restoreServer() throws Exception {
+        Field f = Bukkit.class.getDeclaredField("server");
+        f.setAccessible(true);
+        f.set(null, previousServer);
+    }
 
     @BeforeEach
     void setUp() {

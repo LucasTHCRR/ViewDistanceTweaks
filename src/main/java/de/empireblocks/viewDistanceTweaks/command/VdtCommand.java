@@ -5,6 +5,7 @@ import de.empireblocks.viewDistanceTweaks.config.ConfigPresets;
 import de.empireblocks.viewDistanceTweaks.config.Messages;
 import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
 import de.empireblocks.viewDistanceTweaks.config.WorldSettings;
+import de.empireblocks.viewDistanceTweaks.engine.ConfigAnalyzer;
 import de.empireblocks.viewDistanceTweaks.engine.DistanceEngine;
 import de.empireblocks.viewDistanceTweaks.engine.MsptTracker;
 import de.empireblocks.viewDistanceTweaks.engine.PerWorldMsptTracker;
@@ -83,6 +84,10 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
             case "history" -> {
                 if (!requirePermission(sender, "viewdistancetweaks.vdt.command.status")) return true;
                 sendHistory(sender);
+            }
+            case "analyze", "analyse" -> {
+                if (!requirePermission(sender, "viewdistancetweaks.vdt.command.status")) return true;
+                sendAnalysis(sender);
             }
             case "simulate" -> {
                 if (!requirePermission(sender, "viewdistancetweaks.vdt.command.simulate")) return true;
@@ -717,7 +722,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1)
-            return filterStart(args[0], "reload","status","history","simulate","simulationdistance","viewdistance","enable","disable","mspt","preset","profile","pregen","update");
+            return filterStart(args[0], "reload","status","history","analyze","simulate","simulationdistance","viewdistance","enable","disable","mspt","preset","profile","pregen","update");
         if (args.length == 2 && args[0].equalsIgnoreCase("profile")) {
             List<String> names = new ArrayList<>();
             names.add("normal");
@@ -770,6 +775,33 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         List<String> result = new ArrayList<>();
         for (String o : options) if (o.toLowerCase().startsWith(input.toLowerCase())) result.add(o);
         return result;
+    }
+
+    /**
+     * Reports what the server's own history says about its settings.
+     *
+     * Suggestions only — nothing here changes a value. Each finding names the option and the
+     * observation behind it, so an admin can disagree with the reasoning rather than having to
+     * take a number on trust.
+     */
+    private void sendAnalysis(CommandSender sender) {
+        List<ConfigAnalyzer.Finding> findings = new ConfigAnalyzer(config).analyse(
+                engine.getMsptChunkSamples(), engine.getHistory(), engine.getTickCounter());
+
+        sender.sendMessage(messages.get("analyze.header"));
+        for (ConfigAnalyzer.Finding f : findings) {
+            // Some findings are about the server rather than about one setting; those carry
+            // "-" as their option and would otherwise render as "! - - text".
+            boolean named = !"-".equals(f.option());
+            String key = switch (f.severity()) {
+                case PROBLEM -> named ? "analyze.problem" : "analyze.problem-general";
+                case SUGGESTION -> named ? "analyze.suggestion" : "analyze.suggestion-general";
+                case FINE -> "analyze.fine";
+            };
+            sender.sendMessage(messages.get(key, "option", f.option(), "suggestion", f.suggestion()));
+            sender.sendMessage(messages.get("analyze.because", "because", f.because()));
+        }
+        sender.sendMessage(messages.get("analyze.footer"));
     }
 
     /** Per-world breakdown for /vdt mspt. Says why it has nothing to show when it does not. */

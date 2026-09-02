@@ -1443,6 +1443,19 @@ public final class DistanceEngine {
                                String reason) {}
 
     /** Most recent change first. */
+    /**
+     * The (chunk count, MSPT) pairs behind the prediction, oldest first.
+     *
+     * Copied rather than shared: this is read from the command thread while tick() appends
+     * to the live list, and handing that out would be a concurrent modification waiting to
+     * happen.
+     */
+    public List<double[]> getMsptChunkSamples() {
+        List<double[]> out = new ArrayList<>(msptChunkHistory.size());
+        for (double[] sample : msptChunkHistory) out.add(new double[]{sample[0], sample[1]});
+        return out;
+    }
+
     public List<HistoryEntry> getHistory() {
         List<HistoryEntry> out = new ArrayList<>(history);
         Collections.reverse(out);

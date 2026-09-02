@@ -99,6 +99,14 @@ public final class Messages {
         DEFAULTS.put("mspt.minmax", "&7Min: &f{min} &7Max: &f{max}");
         DEFAULTS.put("mspt.last10", "&7Last 10: &f{values}");
         DEFAULTS.put("mspt.unavailable", "&cgetTickTimes() unavailable on this server jar: {error}");
+        DEFAULTS.put("analyze.header", "&6--- Config analysis --- &7(suggestions only, nothing is changed)");
+        DEFAULTS.put("analyze.problem", "&c! &f{option} &7- &f{suggestion}");
+        DEFAULTS.put("analyze.suggestion", "&e~ &f{option} &7- &f{suggestion}");
+        DEFAULTS.put("analyze.fine", "&a+ &f{suggestion}");
+        DEFAULTS.put("analyze.problem-general", "&c! &f{suggestion}");
+        DEFAULTS.put("analyze.suggestion-general", "&e~ &f{suggestion}");
+        DEFAULTS.put("analyze.because", "&8    {because}");
+        DEFAULTS.put("analyze.footer", "&7Apply anything you agree with in config.yml, then &f/vdt reload&7.");
         DEFAULTS.put("mspt.perworld.header", "&7Per-world MSPT &8(&f{source}&8)&7:");
         DEFAULTS.put("mspt.perworld.entry", "&7  {world}: &f{mspt}ms &7({share}% of tick){flags}");
         DEFAULTS.put("mspt.perworld.judged", "&7    judged at &f{effective}ms &7(x{factor} of server-wide)");

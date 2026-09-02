@@ -8,7 +8,6 @@ import org.bukkit.World;
 import org.bukkit.plugin.Plugin;
 
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Per-world MSPT attribution, on top of the WorldMSPT Tracker library.
@@ -131,14 +130,21 @@ public final class PerWorldMsptTracker {
     // State
     // -------------------------------------------------------------------------
 
-    /** Whether per-world figures are actually available right now. */
+    /**
+     * Whether per-world figures are actually available right now.
+     *
+     * <p>Guarded like every other call into the library: a handle that was shut down from the
+     * other side throws rather than answering, and this sits on the path of every distance
+     * check. "Cannot tell" has to read as "not available", never as an exception escaping into
+     * the tick.
+     */
     public boolean isActive() {
-        return tracker != null && tracker.hasData();
-    }
-
-    /** True once the feature is on and running, even before the first window has filled. */
-    public boolean isRunning() {
-        return tracker != null;
+        if (tracker == null) return false;
+        try {
+            return tracker.hasData();
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     /** Human-readable state for /vdt mspt and /vdt status. */
@@ -149,16 +155,6 @@ public final class PerWorldMsptTracker {
         }
         if (!tracker.hasData()) return tracker.describeSource() + " (warming up)";
         return tracker.describeSource() + (tracker.isHost() ? " (hosting)" : " (shared)");
-    }
-
-    /** Whether the numbers are measured rather than estimated. Folia measures; Paper estimates. */
-    public boolean isExact(World world) {
-        if (!isActive()) return false;
-        try {
-            return tracker.isExactMeasurement(world);
-        } catch (Throwable ignored) {
-            return false;
-        }
     }
 
     // -------------------------------------------------------------------------
@@ -216,12 +212,6 @@ public final class PerWorldMsptTracker {
         return sample == null ? -1.0 : sample.shareOfTotal();
     }
 
-    /** Whether the library considers this world to be over its own budget. */
-    public boolean isOverBudget(World world) {
-        WorldMsptSample sample = sampleOf(world);
-        return sample != null && sample.overBudget();
-    }
-
     /** Worst-first list of everything observed, or empty when unavailable. */
     public List<WorldMsptSample> samples() {
         if (!isActive()) return List.of();
@@ -236,21 +226,6 @@ public final class PerWorldMsptTracker {
     public WorldMsptSample worstWorld() {
         List<WorldMsptSample> all = samples();
         return all.isEmpty() ? null : all.get(0);
-    }
-
-    /**
-     * One line per world for /vdt mspt, already formatted.
-     * Empty when there is nothing to show.
-     */
-    public List<String> report() {
-        return samples().stream()
-                .map(s -> String.format(Locale.ROOT, "%s: %.2fms (%.0f%% of tick)%s%s",
-                        s.world().getName(),
-                        s.mspt(),
-                        s.shareOfTotal() * 100.0,
-                        s.exact() ? "" : " est.",
-                        s.overBudget() ? " OVER" : ""))
-                .toList();
     }
 
     private WorldMsptSample sampleOf(World world) {

@@ -208,8 +208,8 @@ class PerWorldMsptAttributionTest {
 
         assertEquals(0.7, tracker.shareOf(nether), EPSILON);
         assertEquals("world_nether", tracker.worstWorld().world().getName());
-        assertEquals(2, tracker.report().size());
-        assertTrue(tracker.report().get(0).contains("world_nether"));
+        assertEquals(2, tracker.samples().size());
+        assertEquals("world_nether", tracker.samples().get(0).world().getName(), "worst first");
     }
 
     @Test

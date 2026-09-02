@@ -37,6 +37,7 @@ class PerWorldMsptAttributionTest {
     private VdtConfig config;
     private World overworld;
     private World nether;
+    private World end;
 
     @BeforeEach
     void setUp() {
@@ -48,6 +49,7 @@ class PerWorldMsptAttributionTest {
 
         overworld = BukkitStubs.world("world", 8, 10, 3);
         nether    = BukkitStubs.world("world_nether", 8, 10, 1);
+        end       = BukkitStubs.world("world_the_end", 8, 10, 0);
     }
 
     // -------------------------------------------------------------------------
@@ -70,6 +72,26 @@ class PerWorldMsptAttributionTest {
 
         assertEquals(1.0, tracker.attributionFactor(overworld, 1), EPSILON);
         assertEquals(50.0, tracker.effectiveMspt(overworld, 50.0, 1), EPSILON);
+    }
+
+    @Test
+    @DisplayName("an idle world is spared even when only one world has players")
+    void idleWorldIsNotThrottledForABusyNeighbour() {
+        // Regression, seen on a live server: with all players in the overworld, the empty end
+        // was walked down step for step with it. attributionFactor bailed out at
+        // activeWorlds == 1 and handed every world factor 1.0, so worlds contributing nothing
+        // were judged by the full server-wide figure.
+        PerWorldMsptTracker tracker = trackerWith(Map.of(overworld, 1.0, nether, 0.0));
+
+        assertEquals(1.0, tracker.attributionFactor(overworld, 1), EPSILON,
+                "the world carrying everything is still judged by the plain figure");
+        assertEquals(config.perWorldMsptMinFactor, tracker.attributionFactor(nether, 1), EPSILON,
+                "a world contributing nothing must not be judged by the whole server's figure");
+
+        // With a decrease threshold of 8ms and the server at 9ms, that is the difference
+        // between throttling the idle world and leaving it alone.
+        assertTrue(tracker.effectiveMspt(overworld, 9.0, 1) > 8.0);
+        assertFalse(tracker.effectiveMspt(nether, 9.0, 1) > 8.0);
     }
 
     @Test
@@ -122,6 +144,22 @@ class PerWorldMsptAttributionTest {
 
         assertEquals(1.1, tracker.attributionFactor(nether, 2), EPSILON);
         assertEquals(0.9, tracker.attributionFactor(overworld, 2), EPSILON);
+    }
+
+    @Test
+    @DisplayName("a measured source is never rescaled, because its shares carry no information")
+    void exactSourceIsLeftAlone() {
+        // Regression, seen on a live Folia server. An exact source reports a region's tick
+        // PERIOD, and every region keeping up reports the tick rate — so the shares come out
+        // evenly split regardless of which world is busy. Redistributing by them scaled every
+        // world, including the one holding all the players, by the same arbitrary 0.50.
+        PerWorldMsptTracker tracker = new PerWorldMsptTracker(null, config,
+                exactStub(Map.of(overworld, 0.33, nether, 0.33, end, 0.34)));
+
+        assertEquals(1.0, tracker.attributionFactor(overworld, 1), EPSILON);
+        assertEquals(1.0, tracker.attributionFactor(nether, 1), EPSILON);
+        assertEquals(1.0, tracker.attributionFactor(end, 3), EPSILON);
+        assertEquals(44.0, tracker.effectiveMspt(overworld, 44.0, 1), EPSILON);
     }
 
     // -------------------------------------------------------------------------
@@ -233,8 +271,17 @@ class PerWorldMsptAttributionTest {
         return new PerWorldMsptTracker(null, config, stub(shares, true));
     }
 
+    /** A WorldMsptTracker that reports fixed shares, marked as measured rather than estimated. */
+    private static WorldMsptTracker exactStub(Map<World, Double> shares) {
+        return stub(shares, true, true);
+    }
+
     /** A WorldMsptTracker that reports fixed shares. mspt is derived so the two agree. */
     private static WorldMsptTracker stub(Map<World, Double> shares, boolean hasData) {
+        return stub(shares, hasData, false);
+    }
+
+    private static WorldMsptTracker stub(Map<World, Double> shares, boolean hasData, boolean exact) {
         Map<World, WorldMsptSample> samples = new LinkedHashMap<>();
         shares.forEach((world, share) -> samples.put(world, new WorldMsptSample(
                 world,
@@ -242,7 +289,7 @@ class PerWorldMsptAttributionTest {
                 0.0, 0.0, 0.0,
                 share,
                 false,
-                false)));
+                exact)));
 
         List<WorldMsptSample> worstFirst = new ArrayList<>(samples.values());
         worstFirst.sort((a, b) -> Double.compare(b.shareOfTotal(), a.shareOfTotal()));
@@ -254,7 +301,7 @@ class PerWorldMsptAttributionTest {
                     case "hasData"           -> hasData;
                     case "sample"            -> samples.get((World) args[0]);
                     case "sampleAll"         -> List.copyOf(worstFirst);
-                    case "isExactMeasurement" -> false;
+                    case "isExactMeasurement" -> exact;
                     case "describeSource"    -> "stub";
                     case "isHost"            -> true;
                     case "isActive"          -> true;

@@ -405,6 +405,13 @@ per-world-mspt:
 
   # On Folia, measure region tick times directly instead of estimating from
   # world contents. Ignored on Paper, which has no per-region timing to read.
+  #
+  # Note what this costs: a measured Folia figure is a region's tick PERIOD, and
+  # every region that is keeping up reports the tick rate itself. So the per-world
+  # split comes out even no matter which world is busy, and there is nothing to
+  # attribute — with this on, per-world MSPT has no effect on Folia until regions
+  # actually fall behind. Set it to false to use the estimating proxy on Folia too,
+  # which is less precise but can tell a busy world from an idle one.
   # Default: true
   prefer-exact-source: true
 

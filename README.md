@@ -90,7 +90,7 @@ So a world pulling exactly its weight is judged by the plain server figure, unch
 Where the numbers come from depends on the platform:
 
 - **Paper** (and forks like Purpur) estimates. There's no per-world timing to read, so the tick is split by what each world made the server walk — entities, tickable block entities, loaded chunks. Reliable for ranking worlds; it will misjudge a world that's cheap by volume and expensive by content, like a few hundred hoppers feeding each other.
-- **Folia** measures region tick times directly. Note that a healthy region ticks at 50ms whether it's idle or busy, so the figure only becomes informative once a region falls behind — and a laggy region with no players near it isn't probed at all.
+- **Folia** measures region tick times directly, and that turns out to mean per-world MSPT does nothing there by default. A region that keeps up reports the tick rate itself, so every world reads the same and there is no split to act on; the figure only becomes informative once a region falls behind. Set `prefer-exact-source: false` to run the estimating proxy on Folia instead, which does tell worlds apart. A laggy region with no players near it isn't probed either way.
 
 `/vdt mspt` shows the breakdown, which world is worst, and whether each figure is measured or estimated. `/vdt simulate` says so in its reason line when a world is being judged by an adjusted figure.
 
@@ -586,6 +586,13 @@ per-world-mspt:
 
   # On Folia, measure region tick times directly instead of estimating from
   # world contents. Ignored on Paper, which has no per-region timing to read.
+  #
+  # Note what this costs: a measured Folia figure is a region's tick PERIOD, and
+  # every region that is keeping up reports the tick rate itself. So the per-world
+  # split comes out even no matter which world is busy, and there is nothing to
+  # attribute — with this on, per-world MSPT has no effect on Folia until regions
+  # actually fall behind. Set it to false to use the estimating proxy on Folia too,
+  # which is less precise but can tell a busy world from an idle one.
   # Default: true
   prefer-exact-source: true
 

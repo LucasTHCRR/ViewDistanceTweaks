@@ -179,13 +179,39 @@ public final class PerWorldMsptTracker {
      * its fair share", and is what every caller gets when the feature is off.
      */
     public double attributionFactor(World world, int activeWorlds) {
-        if (!isActive() || activeWorlds <= 1) return 1.0;
+        // Only guards the division. This deliberately does NOT bail out at activeWorlds == 1:
+        // a single-world server needs no special case, because that world's share is 1.0 and
+        // 1.0 / (1/1) is already 1.0. Bailing out early instead made every OTHER world on such
+        // a server — the empty nether, the untouched end — get factor 1.0 too, so they were
+        // judged by the full server-wide figure and throttled alongside the world actually
+        // causing the load. Observed on a live server: world_the_end at 0% of the tick, no
+        // players in it, walked down step for step with the overworld.
+        if (!isActive() || activeWorlds <= 0) return 1.0;
 
         WorldMsptSample sample = sampleOf(world);
         if (sample == null) return 1.0;
 
+        // An exact source reports measured milliseconds on its own scale, not a slice of the
+        // server tick, so redistributing the server-wide figure by its shares is meaningless.
+        // On Folia the figure is a region's tick PERIOD, and every region that is keeping up
+        // reports the tick rate — so three worlds come out at 33/33/34% whether one of them
+        // is carrying everything or all three are idle. Measured on a live Folia server: with
+        // all eight players in the overworld, every world including the two empty ones was
+        // scaled by the same 0.50, the overworld included. Scaling by a number that carries no
+        // information is worse than not scaling, so the plain figure stands.
+        //
+        // This does mean per-world attribution has no effect on Folia while its regions keep
+        // up, which is the honest outcome: below the tick rate the exact source genuinely
+        // cannot tell a busy region from an idle one. Use preferExactSource(false) to get the
+        // load proxy, and with it attribution, on Folia too.
+        if (sample.exact()) return 1.0;
+
         double share = sample.shareOfTotal();
-        if (!Double.isFinite(share) || share <= 0.0) return 1.0;
+        // A share of exactly 0 is a measurement, not a gap: it says this world costs nothing
+        // this cycle. Treating it as "unknown" and falling back to 1.0 is what made idle
+        // worlds get judged by the whole server's figure. Only a nonsensical reading falls
+        // back — a missing one already returned above, where the sample is null.
+        if (!Double.isFinite(share) || share < 0.0) return 1.0;
 
         double fairShare = 1.0 / activeWorlds;
         double factor = share / fairShare;

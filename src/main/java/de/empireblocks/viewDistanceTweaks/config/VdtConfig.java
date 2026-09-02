@@ -166,7 +166,7 @@ public final class VdtConfig {
 
     public void load(FileConfiguration cfg, Logger logger) {
         pluginEnabled           = cfg.getBoolean("enabled", true);
-        adjustmentMode          = cfg.getString("adjustment-mode", "mixed").toLowerCase();
+        adjustmentMode          = readAdjustmentMode(cfg);
         startDelay              = Math.max(cfg.getInt("start-delay", 2400), 0);
         // FIX: ticksPerCheck minimum 20 (1 second), otherwise division-by-zero in the prediction buffer
         ticksPerCheck           = Math.max(cfg.getInt("ticks-per-check", 600), 20);
@@ -450,6 +450,25 @@ public final class VdtConfig {
             logger.warning("Rename config.yml and restart to generate a complete one, or copy the "
                     + "missing blocks from the documentation.");
         }
+    }
+
+    /**
+     * Reads adjustment-mode, working around YAML reading {@code off} as a boolean.
+     *
+     * YAML 1.1 — which SnakeYAML implements — resolves a bare {@code off} to the boolean
+     * false. So an admin who followed the documentation and wrote {@code adjustment-mode: off}
+     * never got that mode: it arrived as a Boolean, {@code getString} turned it into "false",
+     * validation rejected it and fell back to "mixed" while warning about a value nobody had
+     * typed. The whole documented mode was unreachable unless it happened to be quoted.
+     *
+     * "off" is the only mode word that collides with a YAML keyword, and a boolean is the only
+     * shape it can arrive in, so mapping it back is unambiguous. {@code true} maps to "on",
+     * which is not a mode and is rejected by validate() with a message naming what was read.
+     */
+    private static String readAdjustmentMode(org.bukkit.configuration.ConfigurationSection cfg) {
+        Object raw = cfg.get("adjustment-mode");
+        if (raw instanceof Boolean flag) return flag ? "on" : "off";
+        return raw == null ? "mixed" : String.valueOf(raw).toLowerCase(Locale.ROOT);
     }
 
     private void validate(Logger logger) {

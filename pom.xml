@@ -6,7 +6,7 @@
 
     <groupId>de.empireblocks</groupId>
     <artifactId>view-distance-tweaks</artifactId>
-    <version>2.10.8-RELEASE</version>
+    <version>2.11.0-RELEASE</version>
     <packaging>jar</packaging>
 
     <name>view-distance-tweaks</name>
@@ -95,6 +95,11 @@
     </build>
 
     <repositories>
+        <!-- WorldMSPT Tracker, published alongside this plugin. -->
+        <repository>
+            <id>codeberg</id>
+            <url>https://codeberg.org/api/packages/LucasTHCR/maven</url>
+        </repository>
         <repository>
             <id>papermc-repo</id>
             <url>https://repo.papermc.io/repository/maven-public/</url>

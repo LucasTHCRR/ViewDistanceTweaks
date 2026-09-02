@@ -39,7 +39,7 @@ Drop the jar in and restart. The defaults do something sensible without any setu
 
 - **Paper 1.21.x / 26.x** or a fork (Purpur, Pufferfish, Leaves)
 - **Folia** works, tested on 1.21.11
-- **PlaceholderAPI** - optional, only if you want the placeholders
+- **PlaceholderAPI** - optional, only if you want the [placeholders](#placeholders)
 - **EssentialsX** - optional, only to read AFK state if you turn AFK throttling on
 
 It loads on Spigot and Bukkit, but a few parts need Paper's API and switch themselves off with a line in the console if it isn't there: per-player distances, pre-generation and pre-loading. The distance engine itself still works, it just falls back to a coarser tick-time reading.
@@ -95,6 +95,57 @@ Where the numbers come from depends on the platform:
 `/vdt mspt` shows the breakdown, which world is worst, and whether each figure is measured or estimated. `/vdt simulate` says so in its reason line when a world is being judged by an adjusted figure.
 
 If the measurement is unavailable for any reason — still warming up, or the library failed to start — every world falls back to the plain server-wide figure, which is what the plugin did before this existed.
+
+---
+
+## Placeholders
+
+With PlaceholderAPI installed, everything the plugin knows is available on a scoreboard or in
+a chat format. The identifier is `viewdistancetweaks` — not `vdt`, which is the first thing
+everybody tries.
+
+**Server-wide**
+
+| Placeholder | Gives |
+|---|---|
+| `%viewdistancetweaks_mspt%` | current MSPT, two decimals |
+| `%viewdistancetweaks_tps%` | current TPS, capped at 20 |
+| `%viewdistancetweaks_mspt_stddev%` | how much recent ticks vary |
+| `%viewdistancetweaks_mode%` | the active adjustment mode |
+| `%viewdistancetweaks_enabled%` | whether the plugin is managing distances |
+| `%viewdistancetweaks_mspt_color%` | `&a`/`&e`/`&c` against your own thresholds |
+| `%viewdistancetweaks_tps_color%` | same idea for TPS |
+| `%viewdistancetweaks_mspt_stddev_color%` | same idea for the spread |
+| `%viewdistancetweaks_chunk_count%` | loaded chunks across every world |
+| `%viewdistancetweaks_ticking_chunk_count%` | ticking chunks across every world |
+| `%viewdistancetweaks_nonticking_chunk_count%` | non-ticking chunks across every world |
+
+**Per world.** Append the world name — `%viewdistancetweaks_view_distance_world_nether%`.
+Without a name, the server's first world is used.
+
+| Placeholder | Gives |
+|---|---|
+| `%viewdistancetweaks_sim_distance_<world>%` | current simulation distance |
+| `%viewdistancetweaks_view_distance_<world>%` | current view distance |
+| `%viewdistancetweaks_min_sim_distance_<world>%` | configured minimum |
+| `%viewdistancetweaks_max_sim_distance_<world>%` | configured maximum |
+| `%viewdistancetweaks_min_view_distance_<world>%` | configured minimum |
+| `%viewdistancetweaks_max_view_distance_<world>%` | configured maximum |
+| `%viewdistancetweaks_chunk_count_<world>%` | loaded chunks in that world |
+
+**Per-world MSPT.** These need `per-world-mspt` switched on; without it they fall back to the
+server-wide figure or report that the feature is off, rather than failing.
+
+| Placeholder | Gives |
+|---|---|
+| `%viewdistancetweaks_worst_world%` | the world carrying the most of the tick |
+| `%viewdistancetweaks_worst_world_mspt%` | what that world costs, in ms |
+| `%viewdistancetweaks_world_mspt_<world>%` | that world's own contribution in ms |
+| `%viewdistancetweaks_world_mspt_share_<world>%` | its share of the tick, 0-100 |
+| `%viewdistancetweaks_per_world_mspt_state%` | where the numbers come from, or why there are none |
+
+An unknown world reads as `unknown` rather than as a zero, so a typo in a scoreboard is
+visible instead of looking like a healthy server.
 
 ---
 

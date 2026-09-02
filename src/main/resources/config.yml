@@ -182,8 +182,21 @@ start-delay: 2400
 ticks-per-check: 600
 
 # How many consecutive checks must confirm an increase before it is applied?
-# Higher value = more conservative (recommended: 8-15)
-passed-checks-for-increase: 10
+#
+# This is the main brake on how fast distances recover. With ticks-per-check at
+# 600 (30s), each confirmation costs half a minute before anything grows, and it
+# resets on any check that is not healthy.
+#
+# 3 confirmations and max-increase-step 2 means roughly +2 chunks every 90
+# seconds, so a world walks 4 -> 16 in about nine minutes of good health.
+# Earlier versions shipped 10 here with a step of 1, which is five minutes per
+# single chunk and an hour for that same climb - safe, but slow enough that
+# admins reasonably thought the plugin had stopped working.
+#
+# Raise it if your MSPT is spiky and you would rather be sure before growing;
+# lower it only if you also trust mspt-prediction and revert-increase to catch
+# a bad decision.
+passed-checks-for-increase: 3
 
 # How many consecutive checks must confirm a decrease?
 # 1 = immediate reaction when overloaded (recommended)
@@ -287,14 +300,21 @@ reactive-mode-settings:
   prioritize-simulation-distance: false
 
   # Maximum number of steps simulation/view distance may change by in a single
-  # check cycle, in EACH direction. Setting these to 1 gives the old behavior
-  # (always +/-1 per check). Higher values let the plugin react faster to big
-  # swings in server load, at the cost of bigger visible/perf jumps per step.
+  # check cycle, in EACH direction. Setting both to 1 gives the old behaviour of
+  # one chunk at a time.
   #   max-increase-step - limits how much distance can grow in one check
   #   max-decrease-step - limits how much distance can shrink in one check
-  # Default: 1 for both (safe, gradual behavior)
-  max-increase-step: 1
-  max-decrease-step: 1
+  #
+  # These are deliberately not the same. Growing is a comfort: two chunks at a
+  # time is quick enough that recovery is visible within minutes, and a step that
+  # turns out to be wrong is undone by revert-increase-if-overloaded on the very
+  # next check. Shrinking is a defence, and four lets it bail out in one move
+  # when the server is genuinely in trouble rather than crawling down while
+  # players sit through it.
+  #
+  # Default: 2 up, 4 down
+  max-increase-step: 2
+  max-decrease-step: 4
 
   # After increasing simulation/view distance, re-check MSPT shortly after
   # (see below). If the server is immediately overloaded as a result, the

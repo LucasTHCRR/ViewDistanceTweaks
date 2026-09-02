@@ -170,7 +170,7 @@ public final class VdtConfig {
         startDelay              = Math.max(cfg.getInt("start-delay", 2400), 0);
         // FIX: ticksPerCheck minimum 20 (1 second), otherwise division-by-zero in the prediction buffer
         ticksPerCheck           = Math.max(cfg.getInt("ticks-per-check", 600), 20);
-        passedChecksForIncrease = Math.max(cfg.getInt("passed-checks-for-increase", 10), 1);
+        passedChecksForIncrease = Math.max(cfg.getInt("passed-checks-for-increase", 3), 1);
         passedChecksForDecrease = Math.max(cfg.getInt("passed-checks-for-decrease", 1), 1);
         logChanges              = cfg.getBoolean("log-changes", true);
         announceChangesInChat   = cfg.getBoolean("announce-changes-in-chat", false);
@@ -218,9 +218,9 @@ public final class VdtConfig {
         increaseMsptThreshold = cfg.getDouble("reactive-mode-settings.increase-mspt-threshold", 40.0);
         decreaseMsptThreshold = cfg.getDouble("reactive-mode-settings.decrease-mspt-threshold", 47.0);
         prioritizeSimulationDistance = cfg.getBoolean("reactive-mode-settings.prioritize-simulation-distance", false);
-        maxIncreaseStep = Math.max(cfg.getInt("reactive-mode-settings.max-increase-step", 1), 1);
+        maxIncreaseStep = Math.max(cfg.getInt("reactive-mode-settings.max-increase-step", 2), 1);
         // FIX: default max-decrease-step 3 -> 1 (was too aggressive, drops distance too fast per check)
-        maxDecreaseStep = Math.max(cfg.getInt("reactive-mode-settings.max-decrease-step", 1), 1);
+        maxDecreaseStep = Math.max(cfg.getInt("reactive-mode-settings.max-decrease-step", 4), 1);
         revertIncreaseIfOverloaded = cfg.getBoolean("reactive-mode-settings.revert-increase-if-overloaded", true);
 
         // FIX: minimum 1 to avoid division-by-zero

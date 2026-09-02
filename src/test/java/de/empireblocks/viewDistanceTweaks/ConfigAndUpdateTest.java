@@ -58,6 +58,15 @@ class ConfigAndUpdateTest {
         assertTrue(UpdateChecker.compareVersions("2.7.1-RELEASE", "2.7-RELEASE") > 0);
         assertTrue(UpdateChecker.compareVersions("2.7-RELEASE", "2.7.1-RELEASE") < 0);
         assertEquals(0, UpdateChecker.compareVersions("2.7.1-RELEASE", "2.7.1"));
+
+        // Shipping a pre-release: the suffix must not decide the ordering, or an alpha would
+        // look older than the release it follows and never be offered to anyone who asked
+        // for alphas. Only the numbers rank; the channel is filtered separately, by the
+        // release type Modrinth reports.
+        assertTrue(UpdateChecker.compareVersions("2.11.0-ALPHA", "2.10.8-RELEASE") > 0);
+        assertTrue(UpdateChecker.compareVersions("2.11.0-ALPHA", "2.11.0-RELEASE") == 0);
+        assertTrue(UpdateChecker.compareVersions("2.10.8-RELEASE", "2.11.0-ALPHA") < 0);
+        assertTrue(UpdateChecker.compareVersions("2.11.0-BETA", "2.11.0-ALPHA") == 0);
         assertEquals(0, UpdateChecker.compareVersions("2.7.0", "2.7"));
         assertEquals(0, UpdateChecker.compareVersions("1.0-SNAPSHOT", "1.0-RELEASE"),
                 "the suffix carries no ordering information");

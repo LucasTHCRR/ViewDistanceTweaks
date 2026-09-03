@@ -57,11 +57,12 @@ public final class Messages {
         // --- status --fixed ---
         DEFAULTS.put("status.fixed.header", "&6=== Active per-player overrides ===");
         DEFAULTS.put("status.fixed.none", "&7No player currently has a fixed view or simulation distance.");
-        DEFAULTS.put("status.fixed.disabled", "&7No per-player distance feature is enabled in config.yml &8(per-player-fixed-view-distance, per-player-fixed-simulation-distance, afk-player-throttling).");
+        DEFAULTS.put("status.fixed.disabled", "&7No per-player distance feature is enabled in config.yml &8(per-player-fixed-view-distance, per-player-fixed-simulation-distance, afk-player-throttling, ping-throttling).");
         DEFAULTS.put("status.fixed.entry", "&e{player} &7in &f{world}");
         DEFAULTS.put("status.fixed.view", "  &7View: &a{value} &8(world: {worldValue}) {source}");
         DEFAULTS.put("status.fixed.sim", "  &7Sim:  &a{value} &8(world: {worldValue}) {source}");
         DEFAULTS.put("status.fixed.source-afk", "&6[AFK]");
+        DEFAULTS.put("status.fixed.source-ping", "&b[PING]");
         DEFAULTS.put("status.fixed.source-permission", "&8[permission]");
         DEFAULTS.put("status.fixed.hint", "&8Grant &7{viewPrefix}<2-32> &8or &7{simPrefix}<2-32>&8; highest value wins.");
 
@@ -130,6 +131,7 @@ public final class Messages {
         DEFAULTS.put("pregen.usage-start", "&cUsage: &f/vdt pregen start <world> [radius] [--here]");
         DEFAULTS.put("pregen.start-failed", "&cCould not start: &7{reason}");
         DEFAULTS.put("pregen.started", "&aPre-generation started for &f{world}&a: radius {radius} chunks (~{blocks} blocks), &f{chunks}&a chunks total.");
+        DEFAULTS.put("pregen.border-clamped", "&eNote: the world border only leaves room for &f{actual}&e chunks - starting there instead of the requested {requested}.");
         DEFAULTS.put("pregen.large-warning", "&e⚠ That is {chunks} chunks - expect this to run for many hours. &7/vdt pregen stop keeps the progress, /vdt pregen cancel --confirm discards it.");
         DEFAULTS.put("pregen.already-running", "&7That run is already going. &8Use /vdt pregen status to see it.");
         DEFAULTS.put("pregen.not-running", "&7No pre-generation run is active.");
@@ -144,7 +146,12 @@ public final class Messages {
         DEFAULTS.put("pregen.status-rate", "&7Rate: &f{generating} &7generating &8| &f{skipping} &7skipping existing &7| ETA: &f{eta}");
         DEFAULTS.put("pregen.status-paused", "&e⏸ Paused: &7{reason}");
         DEFAULTS.put("pregen.eta-unknown", "not known yet (still crossing existing terrain)");
-        DEFAULTS.put("help.pregen", "&e/vdt pregen <start|pause|resume|stop|cancel|status>  &7- Pre-generate terrain");
+        DEFAULTS.put("pregen.usage-schedule", "&cUsage: &f/vdt pregen schedule <world> <radius> <HH:mm>&7, or &f/vdt pregen schedule cancel");
+        DEFAULTS.put("pregen.schedule-set", "&aScheduled: &f{world}&a, radius {radius} chunks, daily at &f{time}&a server time &7(next run in {eta})&a.");
+        DEFAULTS.put("pregen.schedule-cancelled", "&ePre-generation schedule cancelled.");
+        DEFAULTS.put("pregen.schedule-none", "&7No pre-generation run is scheduled.");
+        DEFAULTS.put("pregen.schedule-status", "&7Scheduled: &f{world}&7, radius {radius} chunks &8| next run in &f{eta}");
+        DEFAULTS.put("help.pregen", "&e/vdt pregen <start|pause|resume|stop|cancel|schedule|status>  &7- Pre-generate terrain");
 
         DEFAULTS.put("update.auto-disabled", "&7Auto-update is off. Enable auto-update.enabled in config.yml, or run &f/vdt update download&7.");
 
@@ -158,6 +165,7 @@ public final class Messages {
         DEFAULTS.put("status.memory", "&7Free heap: {color}{free}% &7(min {threshold}% | {used}MB / {max}MB){warning}");
         DEFAULTS.put("status.memory-blocking", " &c⚠ increases blocked");
         DEFAULTS.put("status.afk", "&7AFK players throttled: &f{count} &8(via {source})");
+        DEFAULTS.put("status.ping", "&7High-ping players throttled: &f{count} &8(threshold {threshold}ms)");
         DEFAULTS.put("status.relief", "&c⚠ Emergency relief active in: &f{worlds}");
         DEFAULTS.put("status.world-complexity", " &7| Complexity: &f{multiplier}");
         DEFAULTS.put("status.world-chunkgen", " &7| Chunk gen: {color}{rate}/s");

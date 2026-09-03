@@ -32,20 +32,27 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * On Paper every dispatch runs inline, so the map is filled before {@link #refresh} returns
  * and nothing is stale at all.
+ *
+ * The ping-throttle reading rides along here rather than being asked for fresh wherever it
+ * is needed, unlike AFK state: {@link PingTracker#sample} mutates a debounce counter and may
+ * only run once per player per cycle, and this is the one place that already calls into every
+ * online player's own thread on exactly that cadence.
  */
 public final class PlayerSnapshot {
 
     /** One player's last reported position, in chunk coordinates. */
-    public record Snap(UUID id, String world, int chunkX, int chunkZ, boolean afk) {}
+    public record Snap(UUID id, String world, int chunkX, int chunkZ, boolean afk, boolean pingThrottled) {}
 
     private final SchedulerAdapter scheduler;
     private final AfkTracker afkTracker;
+    private final PingTracker pingTracker;
 
     private final Map<UUID, Snap> snaps = new ConcurrentHashMap<>();
 
-    public PlayerSnapshot(SchedulerAdapter scheduler, AfkTracker afkTracker) {
+    public PlayerSnapshot(SchedulerAdapter scheduler, AfkTracker afkTracker, PingTracker pingTracker) {
         this.scheduler = scheduler;
         this.afkTracker = afkTracker;
+        this.pingTracker = pingTracker;
     }
 
     /**
@@ -71,7 +78,8 @@ public final class PlayerSnapshot {
                             loc.getWorld().getName(),
                             loc.getBlockX() >> 4,
                             loc.getBlockZ() >> 4,
-                            afkTracker.isAfk(player)));
+                            afkTracker.isAfk(player),
+                            pingTracker.sample(player)));
                 } catch (Throwable ignored) {
                     // A player who left mid-task, or a server that refuses the read. Their
                     // old entry is dropped above on the next refresh either way.
@@ -110,8 +118,24 @@ public final class PlayerSnapshot {
         return s != null && s.afk();
     }
 
+    /** How many players had a bad-enough connection when last asked - for /vdt status. */
+    public int countPingThrottled() {
+        int n = 0;
+        for (Snap s : snaps.values()) {
+            if (s.pingThrottled()) n++;
+        }
+        return n;
+    }
+
+    /** Whether this player's connection was throttled when their region last reported in. */
+    public boolean isPingThrottled(UUID id) {
+        Snap s = snaps.get(id);
+        return s != null && s.pingThrottled();
+    }
+
     public void forget(UUID id) {
         snaps.remove(id);
+        pingTracker.forget(id);
     }
 
     public void clear() {

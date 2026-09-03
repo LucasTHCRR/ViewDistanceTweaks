@@ -69,12 +69,12 @@ class ComplexityPublishTest {
     /** A snapshot holding one player, filled directly: refresh() needs a live server. */
     @SuppressWarnings("unchecked")
     private static PlayerSnapshot snapshotWithOnePlayer(String worldName) throws Exception {
-        PlayerSnapshot snapshot = new PlayerSnapshot(new SchedulerAdapter(null), null);
+        PlayerSnapshot snapshot = new PlayerSnapshot(new SchedulerAdapter(null), null, null);
         Field f = PlayerSnapshot.class.getDeclaredField("snaps");
         f.setAccessible(true);
         UUID id = UUID.randomUUID();
         ((Map<UUID, PlayerSnapshot.Snap>) f.get(snapshot))
-                .put(id, new PlayerSnapshot.Snap(id, worldName, 0, 0, false));
+                .put(id, new PlayerSnapshot.Snap(id, worldName, 0, 0, false, false));
         return snapshot;
     }
 

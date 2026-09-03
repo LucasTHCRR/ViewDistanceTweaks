@@ -34,6 +34,7 @@ public final class VdtConfig {
     public double  pregenPauseAboveMspt;
     public double  pregenMinFreeMemoryPercent;
     public boolean pregenPauseWithPlayers;
+    public boolean pregenRespectWorldBorder;
 
     // Predictive pre-loading: loads chunks along a fast-moving player's path
     public boolean preloadEnabled;
@@ -103,6 +104,13 @@ public final class VdtConfig {
     public int     afkSimDistance;
     public int     afkViewDistance;
     public boolean afkUseEssentials;
+
+    // Ping throttling
+    public boolean pingThrottleEnabled;
+    public int     pingThresholdMs;
+    public int     pingChecksBeforeThrottle;
+    public int     pingSimDistance;
+    public int     pingViewDistance;
 
     // Chunk generation safeguard
     public boolean chunkGenSafeguardEnabled;
@@ -196,6 +204,7 @@ public final class VdtConfig {
         pregenPauseAboveMspt       = cfg.getDouble("idle-pregeneration.pause-above-mspt", 35.0);
         pregenMinFreeMemoryPercent = cfg.getDouble("idle-pregeneration.min-free-memory-percent", 30.0);
         pregenPauseWithPlayers     = cfg.getBoolean("idle-pregeneration.pause-when-players-online", true);
+        pregenRespectWorldBorder   = cfg.getBoolean("idle-pregeneration.respect-world-border", true);
 
         preloadEnabled            = cfg.getBoolean("predictive-preloading.enabled", false);
         preloadTickInterval       = Math.max(cfg.getInt("predictive-preloading.tick-interval", 10), 1);
@@ -286,6 +295,15 @@ public final class VdtConfig {
         afkSimDistance     = clampDistance(cfg.getInt("afk-player-throttling.afk-simulation-distance", 4));
         afkViewDistance    = Math.max(clampDistance(cfg.getInt("afk-player-throttling.afk-view-distance", 6)), afkSimDistance);
         afkUseEssentials   = cfg.getBoolean("afk-player-throttling.use-essentials-if-present", true);
+
+        // FEATURE: ping-throttling - same idea as afk-player-throttling, triggered by a bad
+        // connection instead of an idle one. A single lag spike does not count; the reading
+        // has to hold for checks-before-throttle consecutive samples first (see PingTracker).
+        pingThrottleEnabled      = cfg.getBoolean("ping-throttling.enabled", false);
+        pingThresholdMs          = Math.max(cfg.getInt("ping-throttling.ping-threshold-ms", 200), 0);
+        pingChecksBeforeThrottle = Math.max(cfg.getInt("ping-throttling.checks-before-throttle", 3), 1);
+        pingSimDistance          = clampDistance(cfg.getInt("ping-throttling.ping-simulation-distance", 4));
+        pingViewDistance         = Math.max(clampDistance(cfg.getInt("ping-throttling.ping-view-distance", 6)), pingSimDistance);
 
         // FEATURE: chunk-generation-safeguard - mspt-variance notices the stutter that
         // terrain generation causes but not the cause. Counting genuinely NEW chunks

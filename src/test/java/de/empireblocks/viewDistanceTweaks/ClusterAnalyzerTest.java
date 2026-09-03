@@ -40,7 +40,7 @@ class ClusterAnalyzerTest {
     private static List<PlayerSnapshot.Snap> at(int... coords) {
         List<PlayerSnapshot.Snap> out = new ArrayList<>();
         for (int i = 0; i < coords.length; i += 2) {
-            out.add(new PlayerSnapshot.Snap(UUID.randomUUID(), "world", coords[i], coords[i + 1], false));
+            out.add(new PlayerSnapshot.Snap(UUID.randomUUID(), "world", coords[i], coords[i + 1], false, false));
         }
         return out;
     }
@@ -88,7 +88,7 @@ class ClusterAnalyzerTest {
     void cappedAtMax() {
         List<PlayerSnapshot.Snap> many = new ArrayList<>();
         for (int i = 0; i < 40; i++) many.add(
-                new PlayerSnapshot.Snap(UUID.randomUUID(), "world", i % 3, i % 3, false));
+                new PlayerSnapshot.Snap(UUID.randomUUID(), "world", i % 3, i % 3, false, false));
         assertTrue(analyzer.bonusFor(many) <= config.densityMaxBonus);
     }
 

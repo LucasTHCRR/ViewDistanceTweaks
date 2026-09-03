@@ -56,7 +56,7 @@ permissions:
     default: op
 
   viewdistancetweaks.vdt.command.pregen:
-    description: /vdt pregen (start, pause and cancel terrain pre-generation)
+    description: /vdt pregen (start, schedule, pause and cancel terrain pre-generation)
     default: op
 
   viewdistancetweaks.notify:

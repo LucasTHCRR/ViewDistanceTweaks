@@ -66,6 +66,7 @@ public final class DistanceEngine {
 
     // 2.7 subsystems. Each answers one narrow question the core loop then acts on.
     private final AfkTracker        afkTracker;
+    private final PingTracker       pingTracker;
     private final ChunkGenTracker   chunkGenTracker;
     private final ClusterAnalyzer   clusterAnalyzer;
     private final EmergencyRelief   emergencyRelief;
@@ -163,11 +164,12 @@ public final class DistanceEngine {
         this.scheduler = scheduler;
 
         this.afkTracker        = new AfkTracker(plugin, config);
+        this.pingTracker       = new PingTracker(config);
         this.chunkGenTracker   = new ChunkGenTracker(config);
         this.clusterAnalyzer   = new ClusterAnalyzer(config);
         this.emergencyRelief   = new EmergencyRelief(plugin, config);
         this.complexityWeigher = new ComplexityWeigher(config, scheduler);
-        this.playerSnapshot    = new PlayerSnapshot(scheduler, afkTracker);
+        this.playerSnapshot    = new PlayerSnapshot(scheduler, afkTracker, pingTracker);
         this.preGenerator      = new PreGenerator(plugin, config, msptTracker, chunkGenTracker, scheduler);
         this.vectorPreloader   = new VectorPreloader(plugin, config, msptTracker, scheduler);
 
@@ -177,7 +179,8 @@ public final class DistanceEngine {
                 () -> config.perPlayerFixedViewPermPrefix,
                 World::getViewDistance,
                 Player::setViewDistance,
-                () -> config.afkViewDistance);
+                () -> config.afkViewDistance,
+                () -> config.pingViewDistance);
 
         this.fixedSim = new PerPlayerOverride(
                 "per-player-fixed-simulation-distance", "Player#setSimulationDistance",
@@ -185,7 +188,8 @@ public final class DistanceEngine {
                 () -> config.perPlayerFixedSimPermPrefix,
                 World::getSimulationDistance,
                 Player::setSimulationDistance,
-                () -> config.afkSimDistance);
+                () -> config.afkSimDistance,
+                () -> config.pingSimDistance);
     }
 
     // -------------------------------------------------------------------------
@@ -248,8 +252,9 @@ public final class DistanceEngine {
         // enabled ONLY afk-player-throttling - with both per-player-fixed features left at
         // their default false - never ran the sweep and the throttle silently did nothing.
         // Same failure shape as the 2.5 fixed-view bug: a feature gated on an unrelated flag.
+        // ping-throttling is added to the same gate for the same reason, from day one.
         if (config.perPlayerFixedViewEnabled || config.perPlayerFixedSimEnabled
-                || config.afkThrottleEnabled || hasPerPlayerOverrides()) {
+                || config.afkThrottleEnabled || config.pingThrottleEnabled || hasPerPlayerOverrides()) {
             if (++fixedViewCycleCounter >= FIXED_VIEW_CHECK_INTERVAL) {
                 fixedViewCycleCounter = 0;
                 applyPerPlayerOverrides();
@@ -1030,7 +1035,7 @@ public final class DistanceEngine {
 
     /** True when anything actually reads the player snapshot, so an idle server skips it. */
     private boolean needsPlayerSnapshot() {
-        return config.afkThrottleEnabled
+        return config.afkThrottleEnabled || config.pingThrottleEnabled
                 || config.perPlayerFixedViewEnabled || config.perPlayerFixedSimEnabled
                 || config.densityScalingEnabled || config.complexityWeightingEnabled
                 || hasPerPlayerOverrides();
@@ -1097,17 +1102,20 @@ public final class DistanceEngine {
                     view, sim,
                     world.getViewDistance(),
                     world.getSimulationDistance(),
-                    view != null && fixedView.isFromAfk(player),
-                    sim  != null && fixedSim.isFromAfk(player)));
+                    view == null ? null : fixedView.overrideSource(player),
+                    sim  == null ? null : fixedSim.overrideSource(player)));
         }
         return out;
     }
+
+    /** Which mechanism produced a player's override. */
+    public enum OverrideSource { PERMISSION, AFK, PING }
 
     /** One row of /vdt status --fixed. A null value means "not overridden". */
     public record FixedOverrideInfo(String playerName, String worldName,
                                     Integer fixedView, Integer fixedSim,
                                     int worldView, int worldSim,
-                                    boolean viewFromAfk, boolean simFromAfk) {}
+                                    OverrideSource viewSource, OverrideSource simSource) {}
 
     // Shared implementation behind both permission-driven overrides. View and
     // simulation distance need byte-for-byte the same bookkeeping - remember what we
@@ -1123,9 +1131,10 @@ public final class DistanceEngine {
          * viewdistancetweaks.fixed.16 in a world that happened to sit at 16 was therefore
          * reported as not overridden by /vdt status --fixed - the one command whose entire
          * job is showing what the plugin is doing. The reason is recorded now instead of
-         * inferred.
+         * inferred. A null source means "not an override, this is just mirroring the
+         * world's own value" - see applyNow().
          */
-        private record Applied(int value, boolean override) {}
+        private record Applied(int value, OverrideSource source) {}
 
         private final String label;                        // used in log output
         // Concurrent because on Folia the actual setter call - and therefore this map's
@@ -1139,11 +1148,12 @@ public final class DistanceEngine {
         private final ObjIntConsumer<Player>  setter;
         private final String                  apiName;
         private final IntSupplier             afkValue;     // distance to use for AFK players
+        private final IntSupplier             pingValue;    // distance to use for high-ping players
 
         PerPlayerOverride(String label, String apiName,
                           BooleanSupplier enabled, Supplier<String> permissionPrefix,
                           ToIntFunction<World> worldValue, ObjIntConsumer<Player> setter,
-                          IntSupplier afkValue) {
+                          IntSupplier afkValue, IntSupplier pingValue) {
             this.label = label;
             this.apiName = apiName;
             this.enabled = enabled;
@@ -1151,6 +1161,7 @@ public final class DistanceEngine {
             this.worldValue = worldValue;
             this.setter = setter;
             this.afkValue = afkValue;
+            this.pingValue = pingValue;
         }
 
         boolean isTracking() {
@@ -1174,18 +1185,19 @@ public final class DistanceEngine {
         Integer appliedValueIfOverridden(Player player) {
             if (apiUnavailable) return null;
             Applied held = applied.get(player.getUniqueId());
-            return held != null && held.override() ? held.value() : null;
+            return held != null && held.source() != null ? held.value() : null;
         }
 
-        /** True if this player's override comes from the AFK throttle, not a permission. */
-        boolean isFromAfk(Player player) {
-            if (apiUnavailable || !config.afkThrottleEnabled) return false;
-            // Read from the snapshot each region fills in for its own players, never live.
-            return playerSnapshot.isAfk(player.getUniqueId());
+        /** Which mechanism produced this player's current override, or null if none. */
+        OverrideSource overrideSource(Player player) {
+            if (apiUnavailable) return null;
+            Applied held = applied.get(player.getUniqueId());
+            return held == null ? null : held.source();
         }
 
         void applyAll() {
-            if (!enabled.getAsBoolean() && !config.afkThrottleEnabled && applied.isEmpty()) return;
+            if (!enabled.getAsBoolean() && !config.afkThrottleEnabled && !config.pingThrottleEnabled
+                    && applied.isEmpty()) return;
             for (Player player : Bukkit.getOnlinePlayers()) {
                 apply(player, false);
             }
@@ -1208,20 +1220,35 @@ public final class DistanceEngine {
         private void applyNow(Player player, boolean force) {
             UUID id = player.getUniqueId();
             int fixed = enabled.getAsBoolean() ? resolve(player) : -1;
+            OverrideSource source = fixed >= MIN_DISTANCE ? OverrideSource.PERMISSION : null;
 
-            // FEATURE: afk-player-throttling - an idle player at spawn does not need the
-            // same distances as someone flying an elytra, and the chunks they free up go
-            // straight back into the global budget for players who are actually playing.
-            // An explicit fixed-distance permission deliberately WINS over the throttle:
-            // if an admin pinned a value for that player, silently overriding it while
-            // they stand still would be the same class of surprise this plugin exists to
-            // avoid. Throttle them by not granting the permission instead.
-            if (fixed < MIN_DISTANCE && config.afkThrottleEnabled && afkTracker.isAfk(player)) {
-                fixed = afkValue.getAsInt();
+            // FEATURE: afk-player-throttling / ping-throttling - an idle player at spawn, or
+            // one whose connection cannot keep up anyway, does not need the same distances as
+            // someone flying an elytra, and the chunks they free up go straight back into the
+            // global budget for players who are actually playing. An explicit fixed-distance
+            // permission deliberately WINS over both throttles: if an admin pinned a value for
+            // that player, silently overriding it would be the same class of surprise this
+            // plugin exists to avoid. Throttle them by not granting the permission instead.
+            //
+            // If both throttles apply to the same player, the smaller (more restrictive)
+            // distance wins - enabling one must never raise what the other already set.
+            if (source == null) {
+                boolean afk  = config.afkThrottleEnabled && afkTracker.isAfk(player);
+                // Read from the snapshot rather than sampling PingTracker again here: a
+                // sample mutates its debounce streak and PlayerSnapshot.refresh() already
+                // took the one sample this cycle is allowed - see PingTracker's class comment.
+                boolean ping = config.pingThrottleEnabled && playerSnapshot.isPingThrottled(id);
+
+                if (afk && ping) {
+                    int afkFixed = afkValue.getAsInt(), pingFixed = pingValue.getAsInt();
+                    if (afkFixed <= pingFixed) { fixed = afkFixed;  source = OverrideSource.AFK;  }
+                    else                       { fixed = pingFixed; source = OverrideSource.PING; }
+                } else if (afk)  { fixed = afkValue.getAsInt();  source = OverrideSource.AFK;  }
+                else if (ping)   { fixed = pingValue.getAsInt(); source = OverrideSource.PING; }
             }
 
             int desired;
-            boolean isOverride = fixed >= MIN_DISTANCE;
+            boolean isOverride = source != null;
             if (isOverride) {
                 desired = fixed;
             } else if (applied.containsKey(id)) {
@@ -1251,11 +1278,11 @@ public final class DistanceEngine {
                 // it can still have changed - a player who lost their permission in a world
                 // that already sat at that value goes from overridden to released without
                 // any value moving - and /vdt status --fixed reads exactly that flag.
-                if (already.override() != isOverride) applied.put(id, new Applied(desired, isOverride));
+                if (already.source() != source) applied.put(id, new Applied(desired, source));
                 return;
             }
 
-            setAndRecord(player, desired, id, isOverride);
+            setAndRecord(player, desired, id, source);
         }
 
         /** Highest value across all "<prefix><number>" permissions the player has, or -1. */
@@ -1279,13 +1306,13 @@ public final class DistanceEngine {
         }
 
         /** Applies the value and records what was applied, and why. */
-        private void setAndRecord(Player player, int value, UUID id, boolean override) {
+        private void setAndRecord(Player player, int value, UUID id, OverrideSource source) {
             int clamped = Math.max(MIN_DISTANCE, Math.min(MAX_DISTANCE, value));
             // Already on the player's own region thread - apply() dispatched the whole
             // evaluation there, so this must not dispatch a second time.
             try {
                 setter.accept(player, clamped);
-                applied.put(id, new Applied(clamped, override));
+                applied.put(id, new Applied(clamped, source));
             } catch (Throwable t) {
                 // FIX: this used to be an empty catch, so an unsupported server jar
                 // looked exactly like a mis-configured permission - no output either way.

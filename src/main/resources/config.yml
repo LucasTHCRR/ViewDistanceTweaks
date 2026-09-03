@@ -77,7 +77,8 @@ idle-pregeneration:
 
   # Start automatically once the last player logs off. Set "world" to the world
   # you want built out; leave it empty and nothing starts on its own, but
-  # /vdt pregen still works.
+  # /vdt pregen still works. For a fixed clock time instead of "whenever it's
+  # empty", use /vdt pregen schedule <world> <radius> <HH:mm> - see /vdt pregen.
   start-when-empty: true
   world: ""
   # Radius around the world spawn, in chunks. 250 chunks is a 4000-block radius.
@@ -114,6 +115,13 @@ idle-pregeneration:
   # Manual runs stay throttled by pause-above-mspt and min-free-memory-percent, so
   # they still cannot run the server into the ground.
   pause-when-players-online: true
+
+  # Clamp the radius to whatever the world border still allows around the chosen
+  # centre, instead of generating chunks nobody inside the border can reach. Only
+  # matters once a border smaller than the default (60,000,000 blocks) is set;
+  # turn this off if you plan to widen the border later and want the terrain
+  # ready ahead of time.
+  respect-world-border: true
 
 # ============================================================
 #   PREDICTIVE PRE-LOADING (optional, off by default)
@@ -500,6 +508,36 @@ afk-player-throttling:
   afk-simulation-distance: 4
   afk-view-distance: 6
   use-essentials-if-present: true
+
+# ============================================================
+#   PING THROTTLING (optional, NEW in 2.11)
+# ============================================================
+# A player with a bad connection cannot keep up with the chunks their distance
+# already sends them - packets queue, the client falls further behind, and
+# raising anyone else's distance only adds to what that connection has to
+# carry. Reduced personal distances free the budget for players whose
+# connection can actually use it. Same mechanism as afk-player-throttling:
+# personal distances only, applied through Player#setViewDistance /
+# #setSimulationDistance.
+#
+# A single high reading does not trip this. Checks run on the same ~5-second
+# cadence as afk-player-throttling and the fixed-view overrides, and the
+# threshold has to hold for checks-before-throttle of them in a row before
+# anyone is throttled - so the default of 3 is about 15 seconds of sustained
+# bad ping. Recovery is immediate: the next good sample lifts the throttle.
+#
+# If both this and afk-player-throttling apply to the same player, the smaller
+# (more restrictive) distance wins - enabling one never raises what the other
+# already set.
+#
+# Note: an explicit viewdistancetweaks.fixed.<n> permission WINS over this
+# throttle, exactly like afk-player-throttling.
+ping-throttling:
+  enabled: false
+  ping-threshold-ms: 200
+  checks-before-throttle: 3
+  ping-simulation-distance: 4
+  ping-view-distance: 6
 
 # ============================================================
 #   CHUNK GENERATION SAFEGUARD (optional, NEW in 2.7)

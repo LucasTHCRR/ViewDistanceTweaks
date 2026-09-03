@@ -6,13 +6,18 @@ import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
 import de.empireblocks.viewDistanceTweaks.util.MemoryMonitor;
 import de.empireblocks.viewDistanceTweaks.util.SchedulerAdapter;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.WorldBorder;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.LocalTime;
+import java.time.ZonedDateTime;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -94,6 +99,19 @@ public final class PreGenerator {
      */
     private boolean startedManually = false;
     private String  pauseReason = "";
+
+    /**
+     * A future start armed by /vdt pregen schedule: fires at a clock time rather than
+     * waiting for the server to empty, then re-arms itself for the same time the next day.
+     * Session-only, like every other command-set runtime state in this plugin - not written
+     * to config.yml, so it needs re-arming after a restart. Package-visible for tests.
+     */
+    record ScheduledStart(String worldName, int radius, long fireAtEpochMilli) {
+        ScheduledStart nextDay() {
+            return new ScheduledStart(worldName, radius, fireAtEpochMilli + 24L * 60 * 60 * 1000);
+        }
+    }
+    private ScheduledStart scheduledStart = null;
 
     private String worldName = null;
     private int    centerX   = 0;   // chunk coords
@@ -220,10 +238,24 @@ public final class PreGenerator {
             return "radius " + radiusChunks + " exceeds the configured maximum of " + config.pregenMaxRadius;
         }
 
+        // FEATURE: respect-world-border - a radius reaching past the border would only
+        // generate chunks nobody inside it can ever reach. Clamped rather than refused: the
+        // caller asked for terrain around a point, and the biggest area actually usable there
+        // is the closest honest answer to that, not an error.
+        int effectiveRadius = radiusChunks;
+        if (config.pregenRespectWorldBorder) {
+            int borderCap = maxRadiusWithinBorder(world, centerChunkX, centerChunkZ);
+            if (borderCap < 1) {
+                return "the world border leaves no room to pre-generate around chunk "
+                        + centerChunkX + "," + centerChunkZ;
+            }
+            effectiveRadius = Math.min(radiusChunks, borderCap);
+        }
+
         worldName = world.getName();
         centerX   = centerChunkX;
         centerZ   = centerChunkZ;
-        radius    = radiusChunks;
+        radius    = effectiveRadius;
         index     = 0;
         generated.set(0);
         alreadyPresent.set(0);
@@ -236,9 +268,106 @@ public final class PreGenerator {
         abandonInFlight();
 
         save();
+        String clampNote = effectiveRadius < radiusChunks
+                ? " (clamped from " + radiusChunks + " by the world border)" : "";
         plugin.getLogger().info("Pre-generation started for " + worldName + ": radius " + radius
-                + " chunks around chunk " + centerX + "," + centerZ + " (" + totalChunks() + " chunks total).");
+                + clampNote + " chunks around chunk " + centerX + "," + centerZ
+                + " (" + totalChunks() + " chunks total).");
         return null;
+    }
+
+    /**
+     * How far a square pre-generation area may extend from this centre before it would reach
+     * outside the world border, in chunks. Never negative.
+     *
+     * The border is itself a square, not a circle, so this is a straight chunk-space distance
+     * check on each axis rather than anything trigonometric. Floors instead of rounding, so a
+     * run this feeds can never claim a chunk even partly outside the border.
+     */
+    private static int maxRadiusWithinBorder(World world, int centerChunkX, int centerChunkZ) {
+        WorldBorder border = world.getWorldBorder();
+        int halfSizeChunks = (int) Math.floor(border.getSize() / 2.0 / 16.0);
+        Location center = border.getCenter();
+        int borderCenterChunkX = (int) Math.floor(center.getX() / 16.0);
+        int borderCenterChunkZ = (int) Math.floor(center.getZ() / 16.0);
+
+        int fromX = halfSizeChunks - Math.abs(centerChunkX - borderCenterChunkX);
+        int fromZ = halfSizeChunks - Math.abs(centerChunkZ - borderCenterChunkZ);
+        return Math.max(Math.min(fromX, fromZ), 0);
+    }
+
+    // -------------------------------------------------------------------------
+    // Fixed-time scheduling
+    // -------------------------------------------------------------------------
+
+    /**
+     * Arms a daily start at the next occurrence of this time of day, in the server's local
+     * time zone. Replaces whatever was armed before.
+     *
+     * Fires even with players online - the empty-server gate start-when-empty uses does not
+     * apply to this trigger - but the run itself still answers to pause-above-mspt,
+     * min-free-memory-percent and pause-when-players-online once it is going, exactly like
+     * any other automatic run. Only the START condition changes.
+     */
+    public void scheduleStart(String worldName, int radius, LocalTime timeOfDay) {
+        scheduledStart = new ScheduledStart(worldName, radius, nextFireTime(timeOfDay, Clock.systemDefaultZone()));
+    }
+
+    public void cancelScheduledStart() {
+        scheduledStart = null;
+    }
+
+    public boolean hasScheduledStart()      { return scheduledStart != null; }
+    public String  scheduledWorldName()     { return scheduledStart == null ? null : scheduledStart.worldName(); }
+    public int     scheduledRadius()        { return scheduledStart == null ? -1   : scheduledStart.radius(); }
+    public long    scheduledFireAtEpochMilli() { return scheduledStart == null ? -1L : scheduledStart.fireAtEpochMilli(); }
+
+    /** The next epoch millisecond this time of day occurs at - today if still ahead, else tomorrow. */
+    static long nextFireTime(LocalTime timeOfDay, Clock clock) {
+        ZonedDateTime now = ZonedDateTime.now(clock);
+        ZonedDateTime candidate = now.with(timeOfDay).withNano(0);
+        if (!candidate.isAfter(now)) candidate = candidate.plusDays(1);
+        return candidate.toInstant().toEpochMilli();
+    }
+
+    /**
+     * Starts a run whose time has come, unless the generator is already busy - then this
+     * occurrence is skipped and the schedule re-arms for tomorrow, rather than firing hours
+     * late the moment the generator frees up.
+     */
+    private void maybeScheduledStart() {
+        if (scheduledStart == null || System.currentTimeMillis() < scheduledStart.fireAtEpochMilli()) return;
+
+        // Re-arming is wrapped around the whole attempt, not just appended after it: if
+        // starting throws for any reason, this is a daily trigger driven from tick() with
+        // nothing above it to catch a failure - letting one escape would take the periodic
+        // check down with it, and re-arming AFTER a throw would never run at all, wedging
+        // today's failure in place forever instead of just trying again tomorrow.
+        try {
+            if (!running) {
+                World world = Bukkit.getWorld(scheduledStart.worldName());
+                if (world == null) {
+                    plugin.getLogger().warning("Scheduled pre-generation for '" + scheduledStart.worldName()
+                            + "' could not start - that world is not loaded.");
+                } else {
+                    int spawnChunkX = world.getSpawnLocation().getBlockX() >> 4;
+                    int spawnChunkZ = world.getSpawnLocation().getBlockZ() >> 4;
+                    // A failure here (e.g. the world border leaves no room) is worth a line
+                    // in the console: silently re-arming for tomorrow would otherwise fail
+                    // the same way forever with nothing anywhere to say so.
+                    String error = start(world, spawnChunkX, spawnChunkZ, scheduledStart.radius(), false);
+                    if (error != null) {
+                        plugin.getLogger().warning("Scheduled pre-generation for '" + scheduledStart.worldName()
+                                + "' could not start: " + error);
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            plugin.getLogger().warning("Scheduled pre-generation for '" + scheduledStart.worldName()
+                    + "' failed to start: " + t);
+        } finally {
+            scheduledStart = scheduledStart.nextDay();
+        }
     }
 
     /**
@@ -326,7 +455,9 @@ public final class PreGenerator {
         // The config flag governs the AUTOMATIC trigger, not the feature as a whole. An
         // operator who typed /vdt pregen start has already made the decision, and stopping
         // their run because a config key is false would just be the plugin overruling them.
-        if (!running && !config.pregenEnabled) return;
+        // The same reasoning covers a run a /vdt pregen schedule armed: an operator already
+        // said what they wanted, so an armed schedule keeps this method live too.
+        if (!running && !config.pregenEnabled && scheduledStart == null) return;
 
         // Work happens on an interval, not every tick: chunk generation is asynchronous and
         // submitting on every tick would just pile up requests faster than they complete.
@@ -338,6 +469,7 @@ public final class PreGenerator {
 
         if (!running) {
             if (config.pregenEnabled && config.pregenAutoStart) maybeAutoStart();
+            if (!running) maybeScheduledStart();
             if (!running) return;
         }
 

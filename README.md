@@ -156,6 +156,7 @@ MSPT isn't the only thing worth reacting to. Everything here except the memory s
 - **Memory safeguard** - free heap under `min-free-percent` blocks any increase, whatever MSPT says. A server can idle at 20ms and still be one ring of chunks away from spending every tick in GC. On by default at 15%.
 - **Chunk generation safeguard** - counts chunks genuinely being generated, not ones read off disk. Past a per-second rate it stops increases and can clamp view distance until generation calms down. This is the someone-just-flew-an-elytra-into-fresh-terrain case.
 - **AFK throttling** - a player standing at spawn doesn't need 16 chunks. Their personal distances drop to the AFK values and what they free up goes back into the budget. Uses EssentialsX AFK state if it's installed so `/afk` counts immediately, otherwise Paper's idle timer.
+- **Ping throttling** - same idea, triggered by a bad connection instead of an idle one. A player whose ping stays above the threshold for a few checks in a row gets reduced personal distances too, so their packets stop queuing and everyone else's budget stops paying for it. If both throttles apply, the more restrictive distance wins.
 - **Density scaling** - twenty players at one farm load nearly the same chunks, but the proactive formula assumes twenty separate rings and starves the world for nothing. When enough players sit close together the world gets bonus distance, scaled by how much of its population is in that group.
 - **Complexity weighting** - an ocean chunk is free, a chunk with a 500-hopper sorter can eat a tick by itself, and `(2d+1)²` counts both as one. Samples a bounded number of chunks around players and derives an average multiplier, so a redstone-heavy world gets a smaller budget than one full of water.
 - **Emergency relief** - last resort. World is at minimum sim and view, MSPT is still over the line, nothing left to take. So it sheds thunderstorms and the daylight cycle instead. Both come back when MSPT recovers, on `/vdt disable`, and on shutdown. The world's original weather and gamerule state are remembered on the way in.
@@ -176,7 +177,7 @@ Values 2 to 32, highest wins if someone holds several, and taking the permission
 
 The view distance one is client-side and costs the server nothing. The simulation one genuinely does cost, so keep it for staff instead of selling it as a donor perk.
 
-`/vdt status --fixed` shows who currently holds what, and whether it came from a permission or the AFK throttle.
+`/vdt status --fixed` shows who currently holds what, and whether it came from a permission, the AFK throttle or the ping throttle.
 
 ---
 
@@ -197,18 +198,22 @@ Generating a chunk is the most expensive thing a server does, and the one everyt
 Turn on `idle-pregeneration` and it runs whenever the last player logs off, pausing the moment somebody joins. Or drive it yourself:
 
 ```
-/vdt pregen start world 500        centred on the world spawn
-/vdt pregen start world 500 --here centred on where you're standing
-/vdt pregen status                 progress, rate and ETA
-/vdt pregen stop                   pause for good, progress kept
-/vdt pregen cancel --confirm       throw the progress away
+/vdt pregen start world 500              centred on the world spawn
+/vdt pregen start world 500 --here       centred on where you're standing
+/vdt pregen schedule world 500 04:00     start daily at 4 AM server time, even with players on
+/vdt pregen schedule cancel              drop the scheduled run
+/vdt pregen status                       progress, rate and ETA
+/vdt pregen stop                         pause for good, progress kept
+/vdt pregen cancel --confirm             throw the progress away
 ```
+
+`schedule` is for a maintenance window rather than an empty server: the START trigger switches from "whenever it's empty" to "at this clock time," but the run itself still answers to `pause-above-mspt`, `min-free-memory-percent` and `pause-when-players-online` once it's going, same as any other automatic run. It recurs daily until cancelled, and - like other command-driven state in this plugin - is not written to config.yml, so it needs re-arming after a restart.
 
 Three things keep it from becoming the problem it solves. It throttles against the same rolling MSPT average the distance engine uses, so the two never disagree about whether the server is busy. It *stops* rather than slows when free heap runs low, because a slower path to an OutOfMemoryError is still an OutOfMemoryError. And it writes progress to disk, so a crash or a nightly reboot picks up where it left off.
 
 It also excludes its own chunks from the chunk-generation safeguard. Without that, starting a run would make the plugin think players were outrunning the generator and clamp everyone's view distance. The plugin fighting itself.
 
-Watch the radius. The workload is `(2*radius+1)²`, so 250 is about 251,000 chunks and 1000 is over four million. Match it to your world border rather than picking a round number.
+Watch the radius. The workload is `(2*radius+1)²`, so 250 is about 251,000 chunks and 1000 is over four million. If a world border is set, a radius that would reach past it is clamped down automatically (`respect-world-border` in config, on by default) - so entering something too big costs a log line, not four million wasted chunks nobody inside the border can reach.
 
 ---
 
@@ -309,7 +314,8 @@ idle-pregeneration:
 
   # Start automatically once the last player logs off. Set "world" to the world
   # you want built out; leave it empty and nothing starts on its own, but
-  # /vdt pregen still works.
+  # /vdt pregen still works. For a fixed clock time instead of "whenever it's
+  # empty", use /vdt pregen schedule <world> <radius> <HH:mm> - see /vdt pregen.
   start-when-empty: true
   world: ""
   # Radius around the world spawn, in chunks. 250 chunks is a 4000-block radius.
@@ -346,6 +352,13 @@ idle-pregeneration:
   # Manual runs stay throttled by pause-above-mspt and min-free-memory-percent, so
   # they still cannot run the server into the ground.
   pause-when-players-online: true
+
+  # Clamp the radius to whatever the world border still allows around the chosen
+  # centre, instead of generating chunks nobody inside the border can reach. Only
+  # matters once a border smaller than the default (60,000,000 blocks) is set;
+  # turn this off if you plan to widen the border later and want the terrain
+  # ready ahead of time.
+  respect-world-border: true
 
 # ============================================================
 #   PREDICTIVE PRE-LOADING (optional, off by default)
@@ -734,6 +747,36 @@ afk-player-throttling:
   use-essentials-if-present: true
 
 # ============================================================
+#   PING THROTTLING (optional, NEW in 2.11)
+# ============================================================
+# A player with a bad connection cannot keep up with the chunks their distance
+# already sends them - packets queue, the client falls further behind, and
+# raising anyone else's distance only adds to what that connection has to
+# carry. Reduced personal distances free the budget for players whose
+# connection can actually use it. Same mechanism as afk-player-throttling:
+# personal distances only, applied through Player#setViewDistance /
+# #setSimulationDistance.
+#
+# A single high reading does not trip this. Checks run on the same ~5-second
+# cadence as afk-player-throttling and the fixed-view overrides, and the
+# threshold has to hold for checks-before-throttle of them in a row before
+# anyone is throttled - so the default of 3 is about 15 seconds of sustained
+# bad ping. Recovery is immediate: the next good sample lifts the throttle.
+#
+# If both this and afk-player-throttling apply to the same player, the smaller
+# (more restrictive) distance wins - enabling one never raises what the other
+# already set.
+#
+# Note: an explicit viewdistancetweaks.fixed.<n> permission WINS over this
+# throttle, exactly like afk-player-throttling.
+ping-throttling:
+  enabled: false
+  ping-threshold-ms: 200
+  checks-before-throttle: 3
+  ping-simulation-distance: 4
+  ping-view-distance: 6
+
+# ============================================================
 #   CHUNK GENERATION SAFEGUARD (optional, NEW in 2.7)
 # ============================================================
 # mspt-variance notices the stutter that terrain generation causes, but not the
@@ -951,7 +994,7 @@ An older config.yml gets topped up on start with whatever a newer build added, a
 | `/vdt simulationdistance <n> [world] [--duration <min>]` | Same, for simulation distance |
 | `/vdt profile [name]` | Switch tuning overlay, or show which one is active |
 | `/vdt preset <name>` | Write one of the bundled presets into config.yml |
-| `/vdt pregen <start\|pause\|resume\|stop\|cancel\|status>` | Pre-generate terrain. `start <world> [radius] [--here]`; `stop` keeps progress, `cancel --confirm` discards it |
+| `/vdt pregen <start\|pause\|resume\|stop\|cancel\|schedule\|status>` | Pre-generate terrain. `start <world> [radius] [--here]`; `schedule <world> <radius> <HH:mm>` or `schedule cancel`; `stop` keeps progress, `cancel --confirm` discards it |
 | `/vdt enable` / `/vdt disable` | Master switch without editing the config file |
 | `/vdt reload` | Re-read config.yml and messages.yml, drop manual overrides |
 | `/vdt update` | Ask Modrinth whether there is a newer version |

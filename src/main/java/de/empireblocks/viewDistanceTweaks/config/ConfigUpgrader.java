@@ -38,9 +38,9 @@ public final class ConfigUpgrader {
     /** Top-level blocks worth naming to an admin, in the order they appear in the file. */
     private static final List<String> KNOWN_BLOCKS = List.of(
             "update-notify", "auto-update", "idle-pregeneration", "predictive-preloading",
-            "afk-player-throttling", "chunk-generation-safeguard", "density-based-scaling",
-            "emergency-relief", "memory-safeguard", "profiles", "startup-grace",
-            "per-player-fixed-view-distance", "per-player-fixed-simulation-distance",
+            "afk-player-throttling", "ping-throttling", "chunk-generation-safeguard",
+            "density-based-scaling", "emergency-relief", "memory-safeguard", "profiles",
+            "startup-grace", "per-player-fixed-view-distance", "per-player-fixed-simulation-distance",
             "per-world-mspt");
 
     /** What an upgrade did, so the caller can report it and tests can assert on it. */

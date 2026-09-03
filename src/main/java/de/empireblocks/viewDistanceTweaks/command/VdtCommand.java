@@ -286,6 +286,11 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                     "count", engine.playerSnapshot().countAfk(),
                     "source", engine.afkTracker().isUsingEssentials() ? "EssentialsX" : "Paper idle timer"));
         }
+        if (config.pingThrottleEnabled) {
+            sender.sendMessage(messages.get("status.ping",
+                    "count", engine.playerSnapshot().countPingThrottled(),
+                    "threshold", config.pingThresholdMs));
+        }
         if (!engine.emergencyRelief().activeWorlds().isEmpty()) {
             sender.sendMessage(messages.get("status.relief",
                     "worlds", String.join(", ", engine.emergencyRelief().activeWorlds())));
@@ -338,12 +343,13 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         // through the same PerPlayerOverride machinery the two permission features use, so a
         // server running ONLY the throttle had its players actively overridden while the one
         // command whose job is to show that answered "disabled" and listed nothing. The rows
-        // were already built for it - FixedOverrideInfo carries viewFromAfk/simFromAfk and
-        // the renderer below prints status.fixed.source-afk for them - only the gate never
-        // let anyone reach them. Same shape as the 2.7.1 sweep bug: a feature gated on an
-        // unrelated flag, which is why DistanceEngine#tick() lists all three.
+        // were already built for it - FixedOverrideInfo carries a source per dimension and
+        // the renderer below prints status.fixed.source-afk for it - only the gate never let
+        // anyone reach them. Same shape as the 2.7.1 sweep bug: a feature gated on an
+        // unrelated flag, which is why DistanceEngine#tick() lists all four; ping-throttling
+        // is added here from day one rather than repeating that bug for a fourth time.
         if (!config.perPlayerFixedViewEnabled && !config.perPlayerFixedSimEnabled
-                && !config.afkThrottleEnabled) {
+                && !config.afkThrottleEnabled && !config.pingThrottleEnabled) {
             sender.sendMessage(messages.get("status.fixed.disabled"));
             return;
         }
@@ -358,14 +364,12 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                 if (info.fixedView() != null) {
                     sender.sendMessage(messages.get("status.fixed.view",
                             "value", info.fixedView(), "worldValue", info.worldView(),
-                            "source", messages.getRaw(info.viewFromAfk()
-                                    ? "status.fixed.source-afk" : "status.fixed.source-permission")));
+                            "source", messages.getRaw(sourceKey(info.viewSource()))));
                 }
                 if (info.fixedSim() != null) {
                     sender.sendMessage(messages.get("status.fixed.sim",
                             "value", info.fixedSim(), "worldValue", info.worldSim(),
-                            "source", messages.getRaw(info.simFromAfk()
-                                    ? "status.fixed.source-afk" : "status.fixed.source-permission")));
+                            "source", messages.getRaw(sourceKey(info.simSource()))));
                 }
             }
         }
@@ -373,6 +377,15 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(messages.get("status.fixed.hint",
                 "viewPrefix", config.perPlayerFixedViewPermPrefix,
                 "simPrefix", config.perPlayerFixedSimPermPrefix));
+    }
+
+    /** The message key naming who or what produced an override, for the renderer above. */
+    private String sourceKey(DistanceEngine.OverrideSource source) {
+        return switch (source) {
+            case AFK  -> "status.fixed.source-afk";
+            case PING -> "status.fixed.source-ping";
+            case PERMISSION -> "status.fixed.source-permission";
+        };
     }
 
     // FEATURE: profiles - swap a handful of tuning values wholesale for events or peak
@@ -563,8 +576,10 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
 
         // idle-pregeneration.enabled only controls whether runs start on their own. Refusing
         // an explicit command because of it would mean the plugin second-guessing an operator
-        // who already said what they wanted; the hint is enough.
-        if (!config.pregenEnabled && sub.equals("start")) {
+        // who already said what they wanted; the hint is enough. Applies to "schedule" too:
+        // maybeAutoStart() is what resumes a run interrupted by a crash or reboot, and it is
+        // gated on this same flag - a scheduled run left it off has nothing to bring it back.
+        if (!config.pregenEnabled && (sub.equals("start") || sub.equals("schedule"))) {
             sender.sendMessage(messages.get("pregen.auto-disabled"));
         }
 
@@ -600,9 +615,17 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                     sender.sendMessage(messages.get("pregen.start-failed", "reason", error));
                     return;
                 }
+                // FEATURE: respect-world-border - start() clamps the radius silently, since a
+                // clamp is not a failure. What was actually accepted, not what was requested,
+                // is what belongs in the confirmation - the requested number is still worth
+                // showing so an admin who typed 1000 does not think 500 was what they asked for.
+                if (pregen.radius() < radius) {
+                    sender.sendMessage(messages.get("pregen.border-clamped",
+                            "requested", radius, "actual", pregen.radius()));
+                }
                 sender.sendMessage(messages.get("pregen.started",
-                        "world", world.getName(), "radius", radius,
-                        "blocks", radius * 16,
+                        "world", world.getName(), "radius", pregen.radius(),
+                        "blocks", pregen.radius() * 16,
                         "chunks", String.format(java.util.Locale.ROOT, "%,d", pregen.totalChunks())));
                 // A radius is entered in chunks but squares into the actual workload, so the
                 // gap between "1000" and four million chunks is easy to miss until it is far
@@ -612,6 +635,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                             "chunks", String.format(java.util.Locale.ROOT, "%,d", pregen.totalChunks())));
                 }
             }
+            case "schedule" -> handlePregenSchedule(sender, args, pregen);
             case "pause" -> {
                 if (!pregen.isRunning()) { sender.sendMessage(messages.get("pregen.not-running")); return; }
                 pregen.pause();
@@ -647,8 +671,64 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         }
     }
 
+    /**
+     * A one-off future start, at a clock time instead of "whenever the server is empty".
+     * Recurs daily until cancelled; see PreGenerator#scheduleStart for what still throttles
+     * the run itself once it fires.
+     */
+    private void handlePregenSchedule(CommandSender sender, String[] args, PreGenerator pregen) {
+        if (args.length == 2) {
+            sendScheduleStatus(sender, pregen, true);
+            return;
+        }
+        if (args[2].equalsIgnoreCase("cancel")) {
+            if (!pregen.hasScheduledStart()) { sender.sendMessage(messages.get("pregen.schedule-none")); return; }
+            pregen.cancelScheduledStart();
+            sender.sendMessage(messages.get("pregen.schedule-cancelled"));
+            return;
+        }
+        if (args.length < 5) { sender.sendMessage(messages.get("pregen.usage-schedule")); return; }
+
+        World world = Bukkit.getWorld(args[2]);
+        if (world == null) {
+            sender.sendMessage(messages.get("world-not-found", "world", args[2]));
+            return;
+        }
+        int radius = parseInt(args[3], -1);
+        if (radius < 1) { sender.sendMessage(messages.get("pregen.usage-schedule")); return; }
+
+        java.time.LocalTime time;
+        try {
+            time = java.time.LocalTime.parse(args[4]);
+        } catch (java.time.format.DateTimeParseException e) {
+            sender.sendMessage(messages.get("pregen.usage-schedule"));
+            return;
+        }
+
+        pregen.scheduleStart(world.getName(), radius, time);
+        long remaining = Math.max(pregen.scheduledFireAtEpochMilli() - System.currentTimeMillis(), 0) / 1000;
+        sender.sendMessage(messages.get("pregen.schedule-set",
+                "world", world.getName(), "radius", radius, "time", args[4],
+                "eta", formatDuration(remaining)));
+    }
+
+    /** Prints the armed schedule, if any; "pregen.schedule-none" only when the caller wants it said. */
+    private void sendScheduleStatus(CommandSender sender, PreGenerator pregen, boolean announceNone) {
+        if (!pregen.hasScheduledStart()) {
+            if (announceNone) sender.sendMessage(messages.get("pregen.schedule-none"));
+            return;
+        }
+        long remaining = Math.max(pregen.scheduledFireAtEpochMilli() - System.currentTimeMillis(), 0) / 1000;
+        sender.sendMessage(messages.get("pregen.schedule-status",
+                "world", pregen.scheduledWorldName(), "radius", pregen.scheduledRadius(),
+                "eta", formatDuration(remaining)));
+    }
+
     private void sendPregenStatus(CommandSender sender, PreGenerator pregen) {
         sender.sendMessage(messages.get("pregen.status-header"));
+        // Silent when nothing is scheduled - most servers never touch this, and a status
+        // command that always reports on a feature nobody enabled is just noise.
+        sendScheduleStatus(sender, pregen, false);
         if (!pregen.isRunning()) {
             sender.sendMessage(messages.get("pregen.not-running"));
             return;
@@ -744,7 +824,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         if (args.length == 2 && args[0].equalsIgnoreCase("update"))
             return filterStart(args[1], "download");
         if (args.length == 2 && args[0].equalsIgnoreCase("pregen"))
-            return filterStart(args[1], "start", "pause", "resume", "stop", "cancel", "status");
+            return filterStart(args[1], "start", "pause", "resume", "stop", "cancel", "schedule", "status");
         if (args.length == 3 && args[0].equalsIgnoreCase("pregen") && args[1].equalsIgnoreCase("start")) {
             List<String> worlds = new ArrayList<>();
             Bukkit.getWorlds().forEach(w -> worlds.add(w.getName()));
@@ -756,6 +836,18 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
             return filterStart(args[4], "--here");
         if (args.length == 3 && args[0].equalsIgnoreCase("pregen") && args[1].equalsIgnoreCase("cancel"))
             return filterStart(args[2], "--confirm");
+        if (args.length == 3 && args[0].equalsIgnoreCase("pregen") && args[1].equalsIgnoreCase("schedule")) {
+            List<String> options = new ArrayList<>();
+            options.add("cancel");
+            Bukkit.getWorlds().forEach(w -> options.add(w.getName()));
+            return filterStart(args[2], options.toArray(new String[0]));
+        }
+        if (args.length == 4 && args[0].equalsIgnoreCase("pregen") && args[1].equalsIgnoreCase("schedule")
+                && !args[2].equalsIgnoreCase("cancel"))
+            return filterStart(args[3], "100", "250", "500", "1000");
+        if (args.length == 5 && args[0].equalsIgnoreCase("pregen") && args[1].equalsIgnoreCase("schedule")
+                && !args[2].equalsIgnoreCase("cancel"))
+            return filterStart(args[4], "04:00", "05:00", "06:00");
         if (args.length == 2 && args[0].equalsIgnoreCase("simulate")) {
             List<String> worlds = new ArrayList<>();
             Bukkit.getWorlds().forEach(w -> worlds.add(w.getName()));

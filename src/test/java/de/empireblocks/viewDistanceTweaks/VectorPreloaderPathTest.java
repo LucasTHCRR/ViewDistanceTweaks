@@ -52,7 +52,7 @@ class VectorPreloaderPathTest {
     @BeforeAll
     static void installServer() throws Exception {
         // Location#isWorldLoaded() asks the server whether the world is still registered,
-        // which is the whole point of using it — it reports an unload immediately instead of
+        // which is the whole point of using it - it reports an unload immediately instead of
         // waiting for the weak reference to be collected.
         Server server = (Server) Proxy.newProxyInstance(
                 Server.class.getClassLoader(),
@@ -189,8 +189,8 @@ class VectorPreloaderPathTest {
         preload(player, 100); // seed lastSeen with a sample in the arena
 
         // The arena is unloaded while the player is still tracked in it, as a minigame does
-        // between rounds. Location#getWorld() still hands back the object here — the weak
-        // reference has not been collected yet — so a check that only compares worlds sees
+        // between rounds. Location#getWorld() still hands back the object here - the weak
+        // reference has not been collected yet - so a check that only compares worlds sees
         // nothing wrong and carries on predicting chunks for a world the server has dropped.
         // On a real server the same reference eventually clears and getWorld() throws
         // outright, taking DistanceEngine#tick() with it. isWorldLoaded() catches both.
@@ -218,7 +218,7 @@ class VectorPreloaderPathTest {
      * returns with the samples left standing charges however far everybody travelled during
      * the entire pause against one interval. The first cycle afterwards then reads a player
      * who walked off and stopped as flying, along a vector pointing down a path they already
-     * finished — chunk requests for ground nobody is heading for, at exactly the moment the
+     * finished - chunk requests for ground nobody is heading for, at exactly the moment the
      * server was too busy to preload in the first place.
      */
     @Test

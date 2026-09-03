@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  *
  * YAML 1.1 resolves a bare {@code off} to the boolean false, so the documented spelling
  * arrived as a Boolean, became the string "false", failed validation and fell back to
- * "mixed" — while the warning named a value the admin had never typed. The entire mode was
+ * "mixed" - while the warning named a value the admin had never typed. The entire mode was
  * unreachable unless somebody thought to quote it, and nothing in the documentation said to.
  *
  * Found by setting it on a live server and watching /vdt status keep reporting "mixed" while

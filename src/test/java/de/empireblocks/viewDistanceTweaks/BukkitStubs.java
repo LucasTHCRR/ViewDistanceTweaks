@@ -9,8 +9,8 @@ import java.util.Collections;
  * Minimal stand-ins for the Bukkit objects the distance calculation touches.
  *
  * A dynamic proxy is enough here and a mock framework would be overkill: computeTarget()
- * only ever asks a World four questions, so answering exactly those — and throwing loudly
- * on anything else — both keeps the tests fast and makes it obvious when the code under
+ * only ever asks a World four questions, so answering exactly those - and throwing loudly
+ * on anything else - both keeps the tests fast and makes it obvious when the code under
  * test starts depending on something new.
  */
 public final class BukkitStubs {

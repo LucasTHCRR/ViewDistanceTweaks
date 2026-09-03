@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Reported from a live server: {@code /vdt viewdistance 53} threw out of
  * World#setViewDistance. The command checked only the lower bound, and because the override
  * is registered before it is applied, the rejected value stayed in the map and the check
- * cycle threw on it again every time — which stops tick() and with it the whole engine, not
+ * cycle threw on it again every time - which stops tick() and with it the whole engine, not
  * just the one change.
  */
 class DistanceRangeTest {

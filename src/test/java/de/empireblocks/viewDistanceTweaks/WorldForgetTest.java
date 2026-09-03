@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
  * Everything keyed by world name has to be dropped when the world goes.
  *
  * DistanceEngine#forgetWorld() exists for servers that create and discard worlds at
- * runtime — minigame arenas, per-player plots — and cleared its own six maps. The
+ * runtime - minigame arenas, per-player plots - and cleared its own six maps. The
  * complexity weigher keeps two more of exactly the same kind, keyed the same way, and
  * nobody told it. Each entry is tiny; what makes it a leak is that nothing bounded it.
  */
@@ -36,7 +36,7 @@ class WorldForgetTest {
     void forgetWorldClearsTheComplexityWeigher() throws Exception {
         VdtConfig config = new VdtConfig();
         // Without this multiplierFor() short-circuits to 1.0 and cannot tell a forgotten
-        // world from a remembered one — the test would pass either way.
+        // world from a remembered one - the test would pass either way.
         config.complexityWeightingEnabled = true;
 
         DistanceEngine engine = new DistanceEngine(null, config, new MsptTracker(config),

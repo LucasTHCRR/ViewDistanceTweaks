@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  *
  * Progress used to be the probe frontier minus the *number* of chunks still outstanding.
  * That lands in the right place only if the unfinished chunks are the most recently probed
- * ones — and probes come back out of order, so they are not. With one chunk still waiting
+ * ones - and probes come back out of order, so they are not. With one chunk still waiting
  * at position 5 and the frontier at 100, the old arithmetic wrote 99 into the state file
  * and chunk 5 was never built by anybody.
  *

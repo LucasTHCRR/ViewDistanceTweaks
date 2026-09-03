@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * Relief clears a world's weather and freezes its clock, so the thing that matters most
  * about it is that it ends. The only path back used to be at the very end of
- * DistanceEngine#checkWorld(), behind six early returns — and two of those stay reachable
+ * DistanceEngine#checkWorld(), behind six early returns - and two of those stay reachable
  * while relief is engaged. A world that recovered its tick time while free heap stayed low
  * hit the memory-safeguard return every cycle and never reached the check; a temporary
  * override did the same permanently, because that return is the method's first statement.
@@ -99,7 +99,7 @@ class ReliefReleaseTest {
         markActive(relief, "world");
         assertTrue(relief.hasActive(), "relief starts engaged");
 
-        // The engine never reaches evaluate() this cycle — memory blocks the increase, or a
+        // The engine never reaches evaluate() this cycle - memory blocks the increase, or a
         // temporary override returned first. releaseRecovered() is what runs instead.
         relief.releaseRecovered(12.0);
 
@@ -138,7 +138,7 @@ class ReliefReleaseTest {
         // With per-world attribution on, a world can be judged at up to twice the
         // server-wide figure. Releasing on the server-wide figure while engaging on the
         // per-world one would hand the world back while its own reading still says
-        // overloaded, and the next check would engage it again — every cycle, forever.
+        // overloaded, and the next check would engage it again - every cycle, forever.
         // config(): decrease threshold 40, recover below 30.
         org.bukkit.World world = BukkitStubs.world("world", 8, 10, 2);
         EmergencyRelief relief = new EmergencyRelief(pluginWithWorld(world), config());

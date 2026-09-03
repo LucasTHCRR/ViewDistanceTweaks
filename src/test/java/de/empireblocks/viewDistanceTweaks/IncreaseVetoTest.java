@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * They used to be three inline conditions in checkWorld(), of which only the variance one
  * had a counterpart in computePlan(). A server whose free heap sat under min-free-percent
  * was therefore told by /vdt simulate that an increase "would apply now", every cycle,
- * while the engine refused it — the preview contradicting the thing it previews. Both call
+ * while the engine refused it - the preview contradicting the thing it previews. Both call
  * increaseVeto() now, so a veto added to one side cannot go missing on the other.
  */
 class IncreaseVetoTest {
@@ -88,7 +88,7 @@ class IncreaseVetoTest {
     }
 
     @Test
-    @DisplayName("free heap below min-free-percent vetoes an increase — the case /vdt simulate missed")
+    @DisplayName("free heap below min-free-percent vetoes an increase - the case /vdt simulate missed")
     void memorySafeguardVetoesIncrease() throws Exception {
         freeHeap(10.0); // below the 15% floor
         String reason = veto(false, true, false);

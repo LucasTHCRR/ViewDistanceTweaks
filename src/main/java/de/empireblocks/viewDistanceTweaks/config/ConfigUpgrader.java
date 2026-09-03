@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
  * Bukkit writes the bundled config only when the file is missing, so a server that has ever
  * started keeps its original copy forever. Every option added since then is absent, the
  * feature behind it silently runs on a code default, and the only advice the plugin could
- * offer was "rename the file and restart" — which costs the admin every value they had
+ * offer was "rename the file and restart" - which costs the admin every value they had
  * tuned. The version marker was never written back either, so the warning repeated on every
  * start and every reload with no way to satisfy it short of editing YAML by hand.
  *
@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
  * decisions keep that safe:
  *
  * 1. Nothing existing is ever rewritten. Blocks are appended and the version line is
- *    replaced in place — YAML does not care what order top-level keys appear in, so
+ *    replaced in place - YAML does not care what order top-level keys appear in, so
  *    appending cannot change the meaning of anything already there.
  * 2. A copy is kept as config.yml.bak before the first write, because being wrong about
  *    someone's configuration should cost them a rename, not their afternoon.
@@ -71,8 +71,8 @@ public final class ConfigUpgrader {
 
             // FIX: only whole top-level blocks were ever considered, so an option added
             // INSIDE a block the file already has could never arrive. Measured against a
-            // real 2.6 config, that left 17 options behind — the entire complexity-weighting
-            // feature, which lives under proactive-mode-settings — while the version marker
+            // real 2.6 config, that left 17 options behind - the entire complexity-weighting
+            // feature, which lives under proactive-mode-settings - while the version marker
             // was bumped to current, which silences checkVersion() for good. The admin was
             // told ten blocks had been added and nothing about the seventeen that had not.
             // Worse than absent: use-complexity-weighting reads false, so someone who found
@@ -163,7 +163,7 @@ public final class ConfigUpgrader {
     static String mergeMissingChildren(String userYaml, String shippedYaml, List<String> addedKeys) {
         Map<String, String> shippedBlocks = topLevelBlocks(shippedYaml);
         // FIX: a file saved on Windows keeps a \r at the end of every line, and Java counts
-        // \r as a line terminator — so ".*$" left it unconsumed and matches() failed on every
+        // \r as a line terminator - so ".*$" left it unconsumed and matches() failed on every
         // single line. The whole merge then found no blocks at all and quietly did nothing,
         // which is the one outcome indistinguishable from "there was nothing to add".
         // The endings are stripped for matching and put back when the file is rebuilt.
@@ -187,7 +187,7 @@ public final class ConfigUpgrader {
             // hanging children off it would contradict the value already there.
             // FIX: a trailing comment is not a value. "proactive-mode-settings:  # my note"
             // was read as an inline mapping and the whole block skipped, so a hand-annotated
-            // config — exactly the kind someone has tuned and wants topped up — got nothing.
+            // config - exactly the kind someone has tuned and wants topped up - got nothing.
             String afterColon = lines[start].replaceFirst("^[^:]*:", "").trim();
             if (!afterColon.isEmpty() && !afterColon.startsWith("#")) continue;
 
@@ -238,7 +238,7 @@ public final class ConfigUpgrader {
             int end = i + 1;
             while (end < lines.length && !topLevel.matcher(lines[end]).matches()) end++;
             // Trailing blanks and comments introduce whatever comes next, so the block's own
-            // content ends before them — which is also where anything added to it belongs.
+            // content ends before them - which is also where anything added to it belongs.
             int stop = end;
             while (stop > i + 1 && (lines[stop - 1].isBlank() || lines[stop - 1].strip().startsWith("#"))) stop--;
             ranges.put(topLevel.matcher(lines[i]).replaceFirst("$1"), new int[]{i, stop});

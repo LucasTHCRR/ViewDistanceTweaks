@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * The distinction matters: loading an existing chunk off disk is comparatively cheap,
  * while generating a new one runs the whole terrain pipeline and is what actually
  * freezes the main thread when someone crosses unexplored terrain at elytra speed.
- * mspt-variance already sees the resulting stutter, but only as an unexplained spike —
+ * mspt-variance already sees the resulting stutter, but only as an unexplained spike -
  * this sees the cause, so the engine can hold distances down *while* it happens rather
  * than reacting a cycle later.
  *
@@ -41,7 +41,7 @@ public final class ChunkGenTracker implements Listener {
     // isNewChunk() == true, and both handlers below counted it. Every rate was therefore
     // roughly double the truth, so chunks-per-second-threshold: 15 actually tripped at
     // around 7 real chunks per second and /vdt status reported inflated numbers. Keeping
-    // the second listener is still right — it covers paths where populate does not fire —
+    // the second listener is still right - it covers paths where populate does not fire -
     // but the pair has to be de-duplicated. This holds the chunk keys already counted in
     // the current one-second window; it is cleared with the window, so it stays as small
     // as the generation rate itself.
@@ -49,7 +49,7 @@ public final class ChunkGenTracker implements Listener {
 
     // Chunks the pre-generator asked for. Without this the plugin fights itself: pre-gen
     // creates terrain, this tracker sees the generation, and the engine then locks
-    // distance increases and clamps view distance to chunkGenEmergencyViewDistance —
+    // distance increases and clamps view distance to chunkGenEmergencyViewDistance -
     // so starting a manual /vdt pregen with players online would drop everyone's view
     // distance. Only the chunks pre-gen requested are excluded; genuine player-driven
     // generation in the same world still counts.
@@ -62,7 +62,7 @@ public final class ChunkGenTracker implements Listener {
     }
 
     // MONITOR: purely observational, and it must not matter whether another plugin
-    // cancels anything — we only want to know that generation happened.
+    // cancels anything - we only want to know that generation happened.
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = false)
     public void onChunkPopulate(ChunkPopulateEvent event) {
         if (!config.chunkGenSafeguardEnabled) return;
@@ -84,14 +84,14 @@ public final class ChunkGenTracker implements Listener {
         // decision per window no matter how many events carry it.
         //
         // FIX: the pre-gen check used to sit above this line, and consumed the claim before
-        // the chunk was ever marked as seen. A generated chunk arrives twice — once through
-        // ChunkPopulateEvent, once through ChunkLoadEvent — so the first arrival took the
+        // the chunk was ever marked as seen. A generated chunk arrives twice - once through
+        // ChunkPopulateEvent, once through ChunkLoadEvent - so the first arrival took the
         // claim and returned, and the second found no claim and counted the chunk. Every
         // pre-generated chunk therefore fed the safeguard it was explicitly excluded from,
         // and a pre-generation run tripped the very clamp the exclusion exists to prevent:
         // distance increases locked and view distance pinned to the emergency value while
-        // the plugin generated terrain by itself. Two separately correct fixes — the
-        // duplicate suppression from 2.8.1 and the claim from 2.9.0 — cancelling out.
+        // the plugin generated terrain by itself. Two separately correct fixes - the
+        // duplicate suppression from 2.8.1 and the claim from 2.9.0 - cancelling out.
         if (!countedThisWindow.add(k)) return;
 
         // Pre-gen's own terrain is not a symptom of player load, so it must not trip the
@@ -149,7 +149,7 @@ public final class ChunkGenTracker implements Listener {
         preGenClaimed.add(key(worldName, chunkX, chunkZ));
     }
 
-    /** Drops all outstanding pre-gen claims — called when a run stops, pauses or is cancelled. */
+    /** Drops all outstanding pre-gen claims - called when a run stops, pauses or is cancelled. */
     public void clearPreGenClaims() {
         preGenClaimed.clear();
     }

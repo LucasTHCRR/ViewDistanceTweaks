@@ -4,7 +4,7 @@ name: ViewDistanceTweaks
 version: '${project.version}'
 main: de.empireblocks.viewDistanceTweaks.ViewDistanceTweaks
 api-version: '1.21'
-description: Dynamic view & simulation distance adjustment per world — automatic, MSPT-aware.
+description: Dynamic view & simulation distance adjustment per world - automatic, MSPT-aware.
 author: LucasTHCR
 website: https://dc.gg/paperstream
 # Essentials is listed so Bukkit loads it first: the AFK hook is resolved during our
@@ -12,7 +12,7 @@ website: https://dc.gg/paperstream
 softdepend: [PlaceholderAPI, Essentials]
 
 # NEW in 2.6: Folia refuses to load any plugin that doesn't explicitly declare this.
-# Removing this single line is all it takes to hold Folia support back — the
+# Removing this single line is all it takes to hold Folia support back - the
 # SchedulerAdapter code stays harmless on Paper either way.
 folia-supported: true
 
@@ -63,7 +63,7 @@ permissions:
     description: Receives in-chat messages on distance changes (if enabled)
     default: op
 
-  # Per-player fixed view distance. Not granted directly — grant the numeric node
+  # Per-player fixed view distance. Not granted directly - grant the numeric node
   # "viewdistancetweaks.fixed.<value>" instead, e.g. viewdistancetweaks.fixed.20
   # (valid range 2-32; highest value wins if a player holds several). Requires
   # per-player-fixed-view-distance.enabled: true in config.yml.
@@ -74,7 +74,7 @@ permissions:
   # Per-player fixed SIMULATION distance, same scheme:
   # "viewdistancetweaks.simfixed.<value>", e.g. viewdistancetweaks.simfixed.8.
   # Requires per-player-fixed-simulation-distance.enabled: true in config.yml.
-  # Note this one actually costs server performance — hand it out sparingly.
+  # Note this one actually costs server performance - hand it out sparingly.
   viewdistancetweaks.simfixed.*:
     description: Placeholder documenting the viewdistancetweaks.simfixed.<value> permission family
     default: false

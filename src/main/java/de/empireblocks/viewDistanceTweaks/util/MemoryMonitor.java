@@ -3,7 +3,7 @@ package de.empireblocks.viewDistanceTweaks.util;
 /**
  * Free-heap watchdog.
  *
- * Distance increases don't only cost CPU — every extra ring of chunks stays resident in
+ * Distance increases don't only cost CPU - every extra ring of chunks stays resident in
  * the heap. A server can sit at a perfectly healthy 20ms MSPT and still be one increase
  * away from spending all its time in garbage collection, at which point MSPT reacts far
  * too late to be useful as the only signal.
@@ -11,7 +11,7 @@ package de.empireblocks.viewDistanceTweaks.util;
  * The subtlety is that {@code Runtime#freeMemory()} is free space inside the *currently
  * allocated* heap, not what the JVM could still grow to. Comparing it against totalMemory()
  * therefore reports "nearly full" on any healthy server that simply hasn't grown its heap
- * yet. What matters is free space relative to maxMemory() — the -Xmx ceiling.
+ * yet. What matters is free space relative to maxMemory() - the -Xmx ceiling.
  */
 public final class MemoryMonitor {
 

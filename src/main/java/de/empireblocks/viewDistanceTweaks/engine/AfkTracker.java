@@ -13,7 +13,7 @@ import java.time.Duration;
  *
  * Primary source is Paper's own {@code Player#getIdleDuration()}, which needs no
  * third-party plugin. If EssentialsX is installed its AFK state is preferred, because
- * admins and players already think in terms of "the /afk list" — a player who typed
+ * admins and players already think in terms of "the /afk list" - a player who typed
  * /afk should be treated as AFK immediately, without waiting out afk-time-minutes.
  *
  * The Essentials call goes through reflection so EssentialsX stays a genuinely optional
@@ -50,7 +50,7 @@ public final class AfkTracker {
             plugin.getLogger().info("AFK throttling: using EssentialsX AFK state.");
         } catch (Throwable t) {
             plugin.getLogger().info("AFK throttling: EssentialsX found but its AFK API could not be resolved ("
-                    + t.getClass().getSimpleName() + ") — falling back to Paper's idle timer.");
+                    + t.getClass().getSimpleName() + ") - falling back to Paper's idle timer.");
         }
     }
 
@@ -72,11 +72,11 @@ public final class AfkTracker {
                 Object user = essGetUser.invoke(essentials, player);
                 if (user != null) return (boolean) userIsAfk.invoke(user);
             } catch (Throwable t) {
-                // Log once, then stop trying — a per-player exception every sweep would
+                // Log once, then stop trying - a per-player exception every sweep would
                 // flood the console far faster than it would help anyone.
                 essentialsBroken = true;
                 plugin.getLogger().warning("AFK throttling: EssentialsX AFK lookup failed ("
-                        + t + ") — using Paper's idle timer from now on.");
+                        + t + ") - using Paper's idle timer from now on.");
             }
         }
 
@@ -84,7 +84,7 @@ public final class AfkTracker {
             Duration idle = player.getIdleDuration();
             return idle != null && idle.toMinutes() >= config.afkTimeMinutes;
         } catch (Throwable t) {
-            return false; // not a Paper server, or the API moved — never guess "AFK"
+            return false; // not a Paper server, or the API moved - never guess "AFK"
         }
     }
 

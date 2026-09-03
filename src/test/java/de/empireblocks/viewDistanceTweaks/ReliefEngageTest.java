@@ -23,13 +23,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * It could not. The relief evaluation is the last statement of checkWorld(), and the veto
  * branch above it returned outright. In proactive mode a world pinned at its minimum still
- * computes a target above it — the chunk budget says it could afford more — so the cycle
+ * computes a target above it - the chunk budget says it could afford more - so the cycle
  * counts as an increase, which the memory safeguard then refuses. That combination is
  * precisely what relief exists for: at the floor, still overloaded, nothing left to give
  * back. It was the one path that could never reach it, and on a server with a tight heap it
  * is the path taken every single cycle.
  *
- * {@link ReliefReleaseTest} covers the other half — that relief can always be lifted again.
+ * {@link ReliefReleaseTest} covers the other half - that relief can always be lifted again.
  */
 class ReliefEngageTest {
 
@@ -69,7 +69,7 @@ class ReliefEngageTest {
 
         config.reliefEnabled = true;
         config.reliefRecoverMspt = 30.0;
-        // Neither measure is exercised here — engaging is what is being tested, and both
+        // Neither measure is exercised here - engaging is what is being tested, and both
         // would need a world stub that answers weather and gamerule calls.
         config.reliefClearWeather = false;
         config.reliefFreezeTime = false;
@@ -121,6 +121,6 @@ class ReliefEngageTest {
         checkWorld.invoke(engine, world, ws);
 
         assertFalse(engine.emergencyRelief().isActive("world"),
-                "relief is a last resort — there is still distance to take away here");
+                "relief is a last resort - there is still distance to take away here");
     }
 }

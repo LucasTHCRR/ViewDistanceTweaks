@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * raise-lag-drop-raise loop, and it had no coverage.
  *
  * Driven directly rather than through a server, because what is worth pinning down is the
- * arithmetic and its guards — too few samples, a degenerate fit where every sample has the
+ * arithmetic and its guards - too few samples, a degenerate fit where every sample has the
  * same chunk count, and the ordinary case where more chunks have plainly meant more MSPT.
  */
 class MsptPredictionTest {
@@ -43,7 +43,7 @@ class MsptPredictionTest {
      * server of its own.
      *
      * It used to borrow whichever one another test class happened to leave behind, which
-     * worked only as long as that class ran first — adding an unrelated test elsewhere was
+     * worked only as long as that class ran first - adding an unrelated test elsewhere was
      * enough to break it. A test that depends on execution order is a test that will fail on
      * somebody else's machine.
      */
@@ -101,7 +101,7 @@ class MsptPredictionTest {
     }
 
     @Test
-    @DisplayName("too few samples never blocks — a cold server must not be second-guessed")
+    @DisplayName("too few samples never blocks - a cold server must not be second-guessed")
     void notEnoughSamples() throws Exception {
         history(new double[]{1000, 10}, new double[]{2000, 20});
         assertFalse(wouldBlock(16));
@@ -112,7 +112,7 @@ class MsptPredictionTest {
     void steepTrendBlocks() throws Exception {
         // The predicted chunk count is (2*sim+1)^2 per player, so at one player even sim 32
         // only reaches 4225 chunks. The trend has to be steep enough that 4225 chunks land
-        // past 47ms — 0.02ms per chunk does, and that is a server where MSPT has plainly been
+        // past 47ms - 0.02ms per chunk does, and that is a server where MSPT has plainly been
         // tracking chunk count.
         history(new double[]{1000, 20}, new double[]{2000, 40}, new double[]{3000, 60},
                 new double[]{4000, 80}, new double[]{5000, 100}, new double[]{6000, 120});

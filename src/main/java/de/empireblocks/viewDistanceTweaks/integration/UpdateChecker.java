@@ -206,7 +206,7 @@ public final class UpdateChecker {
     }
 
     private static boolean supportsGameVersion(JsonObject v, String serverMc) {
-        if (serverMc == null) return true; // could not determine ours — do not veto on a guess
+        if (serverMc == null) return true; // could not determine ours - do not veto on a guess
         JsonArray gameVersions = v.getAsJsonArray("game_versions");
         if (gameVersions == null) return false;
         for (JsonElement g : gameVersions) {

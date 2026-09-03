@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * The catch is that inspecting chunks is itself work. Walking every loaded chunk every
  * cycle would cost more than the feature saves, so this SAMPLES a bounded number of
  * loaded chunks per world, derives an average multiplier from them, and caches it until
- * the next refresh. The multiplier is what the budget calculation uses — never a
+ * the next refresh. The multiplier is what the budget calculation uses - never a
  * per-chunk figure.
  */
 public final class ComplexityWeigher {
@@ -53,7 +53,7 @@ public final class ComplexityWeigher {
 
     /**
      * Re-samples every world. Called on the global refresh interval, not per tick.
-     * Uses getTileEntities(false) — the non-snapshot variant, which avoids copying
+     * Uses getTileEntities(false) - the non-snapshot variant, which avoids copying
      * every block state just to count them.
      */
     public void refresh(Iterable<World> worlds, PlayerSnapshot snapshot) {
@@ -70,7 +70,7 @@ public final class ComplexityWeigher {
             }
 
             // FIX (2.7.1): this used to call world.getLoadedChunks(), which allocates an
-            // array of EVERY loaded chunk — 15k+ entries on a busy server — just to read 40
+            // array of EVERY loaded chunk - 15k+ entries on a busy server - just to read 40
             // of them. Sampling a ring around each player avoids that allocation entirely
             // and is the better sample anyway: the chunks that cost tick time are the ones
             // near players, not whatever happens to sit at the front of a global array.
@@ -79,7 +79,7 @@ public final class ComplexityWeigher {
             int cursor = sampleCursor.getOrDefault(world.getName(), 0);
 
             // FIX (Folia): the sample used to run start to finish on the check cycle's
-            // thread — player positions, isChunkLoaded, getChunkAt and getTileEntities, all
+            // thread - player positions, isChunkLoaded, getChunkAt and getTileEntities, all
             // of it region-owned data reached across regions. Each chunk is now measured on
             // the region that owns it, and the world's multiplier is published once the
             // samples for that pass have come back. The figure is therefore one refresh
@@ -91,7 +91,7 @@ public final class ComplexityWeigher {
             // FIX: the pass used to publish from whichever sample finished last, detected as
             // "outstanding hit zero", and then wrote 1.0 after the loop if outstanding was
             // already zero by then. On Paper runForChunk executes INLINE, so every sample
-            // finished inside the loop and outstanding was always zero afterwards — that
+            // finished inside the loop and outstanding was always zero afterwards - that
             // line therefore overwrote the measured multiplier with 1.0 on every cycle, and
             // use-complexity-weighting silently did nothing at all on Paper.
             //
@@ -149,7 +149,7 @@ public final class ComplexityWeigher {
      * Chunk offset number {@code i} of a square spiral around the origin.
      *
      * FIX: the previous formula derived dz as {@code ring - abs(dx)}, which is never
-     * negative — so every sample landed in the same half-plane and the whole world's cost
+     * negative - so every sample landed in the same half-plane and the whole world's cost
      * multiplier was measured from one side of each player. A hopper array a single chunk
      * in the opposite direction was invisible, and with use-complexity-weighting on that
      * multiplier moves real chunk budget between worlds.
@@ -194,7 +194,7 @@ public final class ComplexityWeigher {
      * Drops the bookkeeping for a world that is no longer loaded.
      *
      * FIX: both maps are keyed by world name and nothing removed them, so a server that
-     * creates and discards worlds at runtime — minigame arenas, per-player plots — kept an
+     * creates and discards worlds at runtime - minigame arenas, per-player plots - kept an
      * entry per world for the lifetime of the process. DistanceEngine#forgetWorld() exists
      * for exactly this and cleared its own six maps, but not these two.
      */

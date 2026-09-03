@@ -12,7 +12,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Where every online player is, and whether they are idle — read from the thread that is
+ * Where every online player is, and whether they are idle - read from the thread that is
  * allowed to read it.
  *
  * Two features need to look at all players at once: density scaling clusters their
@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@code player.getLocation()} straight from the global check cycle. On Paper that is the
  * main thread and perfectly fine. On Folia a player belongs to a region, their position may
  * only be read from that region's thread, and a world's players can be spread across as
- * many regions as there are players — so there is no single thread from which the old code
+ * many regions as there are players - so there is no single thread from which the old code
  * could ever have been correct.
  *
  * A cross-region question cannot be answered synchronously, so it is not asked that way.
@@ -57,7 +57,7 @@ public final class PlayerSnapshot {
      */
     public void refresh() {
         // Players who logged off between two refreshes would otherwise keep their last
-        // position forever, and a stale entry is worse than a missing one — it would let a
+        // position forever, and a stale entry is worse than a missing one - it would let a
         // world's cluster include somebody who is not there.
         snaps.keySet().removeIf(id -> Bukkit.getPlayer(id) == null);
 
@@ -89,7 +89,7 @@ public final class PlayerSnapshot {
         return out;
     }
 
-    /** How many players were idle when last asked — for /vdt status and bStats. */
+    /** How many players were idle when last asked - for /vdt status and bStats. */
     public int countAfk() {
         int n = 0;
         for (Snap s : snaps.values()) {

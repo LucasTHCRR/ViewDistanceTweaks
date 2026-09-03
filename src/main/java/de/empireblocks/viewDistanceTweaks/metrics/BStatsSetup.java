@@ -41,13 +41,13 @@ public final class BStatsSetup {
             metrics.addCustomChart(new SingleLineChart("average_mspt",
                     () -> (int) Math.round(msptTracker.getAverageMspt())));
 
-            // How often revert-increase-if-overloaded fires — a high count signals the
+            // How often revert-increase-if-overloaded fires - a high count signals the
             // configured thresholds/step sizes are too aggressive for this server.
             metrics.addCustomChart(new SingleLineChart("revert_increase_events",
                     engine::getAndResetRevertEventCount));
 
             // bStats' own "Operating System" chart drills down on os.version, which on
-            // Linux is the kernel string — so 90% of servers scatter across ~94 entries
+            // Linux is the kernel string - so 90% of servers scatter across ~94 entries
             // like "6.8.0-137-generic" and the chart says nothing, while Windows sits
             // tidily under "Windows 11". That chart is built by bStats and cannot be
             // changed from here, so this puts a readable one beside it: the kernel series
@@ -84,8 +84,8 @@ public final class BStatsSetup {
      * "6.8.0-137-generic" to "6.8".
      *
      * Only the series carries meaning across servers. Everything after it is a point
-     * release plus whatever the distribution appended — "-generic", "+deb13-amd64",
-     * ".el8.elrepo.x86_64" — which is why the default chart scatters one platform across
+     * release plus whatever the distribution appended - "-generic", "+deb13-amd64",
+     * ".el8.elrepo.x86_64" - which is why the default chart scatters one platform across
      * dozens of slices that no two servers share.
      *
      * Anything unparseable is passed through whole rather than dropped: an OS reporting a

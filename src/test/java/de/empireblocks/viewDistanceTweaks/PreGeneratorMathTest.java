@@ -107,7 +107,7 @@ class PreGeneratorMathTest {
         // Blended: 160801-26000 remaining at ~1000/s would read as roughly two minutes.
         long eta = pregen.etaSeconds();
         assertTrue(eta > 3 * 3600,
-                "ETA must follow the generation rate, not the skip rate — got " + eta + "s");
+                "ETA must follow the generation rate, not the skip rate - got " + eta + "s");
     }
 
     @Test

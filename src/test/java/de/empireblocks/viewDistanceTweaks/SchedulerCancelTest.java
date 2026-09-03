@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * The adapter kept a single BukkitTask field, so a second runRepeating() overwrote the
  * first and cancelAll() cancelled only the newer one. Nothing needed two repeating tasks
- * until the update re-check was added — at which point the engine's per-tick driver would
+ * until the update re-check was added - at which point the engine's per-tick driver would
  * have gone on running against a disabled plugin after a reload or an unload, which on
  * Paper means a task calling into a plugin that is no longer there.
  */
@@ -100,7 +100,7 @@ class SchedulerCancelTest {
         adapter.cancelAll();
 
         assertTrue(HANDED_OUT.get(0)[0],
-                "the first task survived cancelAll() — it would keep running after a reload");
+                "the first task survived cancelAll() - it would keep running after a reload");
         assertTrue(HANDED_OUT.get(1)[0], "the second task was cancelled");
     }
 }

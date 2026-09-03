@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 /**
  * The PlaceholderAPI expansion must not name somebody else as the author.
  *
- * getAuthor() answered "EmpireBlocks" — the package name, not the person — while plugin.yml
+ * getAuthor() answered "EmpireBlocks" - the package name, not the person - while plugin.yml
  * names LucasTHCR, and /papi info viewdistancetweaks prints the former. Two places carrying
  * the same fact is how they drift, so they are compared here rather than trusted.
  */

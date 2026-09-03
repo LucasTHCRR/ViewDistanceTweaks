@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Whether pre-generation's own chunks stay out of the chunk-generation safeguard.
  *
  * They have to: the safeguard exists to notice players outrunning the generator, and if it
- * counts pre-gen as well then starting a run clamps everyone's view distance — the plugin
+ * counts pre-gen as well then starting a run clamps everyone's view distance - the plugin
  * fighting its own feature.
  *
  * A newly generated chunk reaches the tracker TWICE, through ChunkPopulateEvent and through

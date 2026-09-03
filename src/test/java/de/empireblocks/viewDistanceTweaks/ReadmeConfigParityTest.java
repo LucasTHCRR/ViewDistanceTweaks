@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * It did: the `off` adjustment mode shipped while the README still described three modes
  * and still showed the old comment block, so the feature was invisible to anyone reading
- * the project page — which is where people actually read it. Same shape as the messages.yml
+ * the project page - which is where people actually read it. Same shape as the messages.yml
  * drift, one file quietly duplicating another.
  *
  * Keeping the copy is a deliberate choice: a single page that shows every option with its

@@ -12,8 +12,8 @@ import java.util.function.Consumer;
 /**
  * Runs tasks on either the classic Bukkit scheduler or Folia's regionized schedulers.
  *
- * Folia removed {@code Bukkit.getScheduler()}'s task methods — they throw
- * {@link UnsupportedOperationException} — so a plugin that calls
+ * Folia removed {@code Bukkit.getScheduler()}'s task methods - they throw
+ * {@link UnsupportedOperationException} - so a plugin that calls
  * {@code runTaskTimer} simply fails to start there. Everything below is reached by
  * reflection so the plugin still compiles and runs against plain Paper without a
  * Folia dependency on the classpath.
@@ -48,7 +48,7 @@ public final class SchedulerAdapter {
      * Paper only; Folia cancels everything at once via cancelTasks(plugin).
      *
      * FIX: this was a single field, so a second runRepeating() overwrote the first and
-     * cancelAll() then cancelled only the newer one — leaving the engine's per-tick driver
+     * cancelAll() then cancelled only the newer one - leaving the engine's per-tick driver
      * running against a disabled plugin after a reload or an unload. Nothing needed two
      * repeating tasks until the update re-check was added, which is exactly the kind of
      * change that would have walked into it.
@@ -72,7 +72,7 @@ public final class SchedulerAdapter {
                 asyncRunNow = asyncScheduler.getClass().getMethod("runNow", Plugin.class, Consumer.class);
 
                 // Work that touches a chunk has to run on the thread owning that chunk's
-                // region — see runForChunk().
+                // region - see runForChunk().
                 regionScheduler = Bukkit.class.getMethod("getRegionScheduler").invoke(null);
                 regionExecute = regionScheduler.getClass().getMethod(
                         "execute", Plugin.class, World.class, int.class, int.class, Runnable.class);
@@ -84,9 +84,9 @@ public final class SchedulerAdapter {
             } catch (Throwable t) {
                 // Folia was detected but its scheduler surface doesn't look the way we
                 // expect (API change, or a fork that only half-implements it). Fall back
-                // rather than dying at startup — the Bukkit path may still work.
+                // rather than dying at startup - the Bukkit path may still work.
                 plugin.getLogger().warning("Folia detected but its schedulers could not be resolved ("
-                        + t + ") — falling back to the Bukkit scheduler.");
+                        + t + ") - falling back to the Bukkit scheduler.");
                 globalScheduler = null;
             }
         }
@@ -116,7 +116,7 @@ public final class SchedulerAdapter {
 
     /**
      * Starts the repeating driver task. Folia rejects an initial delay or period of 0,
-     * so both are clamped to at least 1 tick — which is what the engine wants anyway.
+     * so both are clamped to at least 1 tick - which is what the engine wants anyway.
      */
     public void runRepeating(Runnable task, long initialDelayTicks, long periodTicks) {
         long delay  = Math.max(initialDelayTicks, 1L);
@@ -162,7 +162,7 @@ public final class SchedulerAdapter {
     /**
      * Runs something that touches a single player's state.
      *
-     * On Paper this executes INLINE — callers are already on the main thread, and
+     * On Paper this executes INLINE - callers are already on the main thread, and
      * deferring would change long-standing behaviour (and break callers that read
      * the result straight afterwards). On Folia it is handed to that player's own
      * region thread, which is the only thread allowed to touch them.
@@ -175,7 +175,7 @@ public final class SchedulerAdapter {
         try {
             Object entityScheduler = entityGetScheduler.invoke(player);
             // The third argument is the "retired" callback, invoked if the entity is
-            // removed before the task runs — nothing to do for us in that case.
+            // removed before the task runs - nothing to do for us in that case.
             entityRun.invoke(entityScheduler, plugin, wrap(task), (Runnable) () -> {});
         } catch (Throwable t) {
             plugin.getLogger().warning("Could not schedule a per-player task on Folia: " + t);
@@ -208,7 +208,7 @@ public final class SchedulerAdapter {
      * load it. Calling from the global thread does not merely race: {@code isChunkGenerated}
      * and friends block the caller on a future that the very thread they blocked would have
      * had to complete, so the global region stops responding and the watchdog starts
-     * printing — a frozen server, not a warning.
+     * printing - a frozen server, not a warning.
      *
      * On Paper this executes INLINE, so behaviour there is byte-for-byte what it was.
      */

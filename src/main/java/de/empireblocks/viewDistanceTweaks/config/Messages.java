@@ -72,7 +72,7 @@ public final class Messages {
         DEFAULTS.put("history.reason", "  &8{reason}");
 
         // --- simulate ---
-        DEFAULTS.put("simulate.disabled", "&cPlugin is disabled — enable it first (/vdt enable) to simulate a check.");
+        DEFAULTS.put("simulate.disabled", "&cPlugin is disabled - enable it first (/vdt enable) to simulate a check.");
         DEFAULTS.put("simulate.header", "&6=== /vdt simulate {world} ===");
         DEFAULTS.put("simulate.note", "&7This shows what the NEXT check would compute. Nothing is applied.");
         DEFAULTS.put("simulate.mspt", "&7Current MSPT: &f{mspt} &7| stddev: &f{stddev}");
@@ -85,7 +85,7 @@ public final class Messages {
         // --- overrides ---
         DEFAULTS.put("override.usage-sim", "&cUsage: /vdt simulationdistance <value> [world] [--duration <min>]");
         DEFAULTS.put("override.usage-view", "&cUsage: /vdt viewdistance <value> [world] [--duration <min>]");
-        DEFAULTS.put("override.view-below-sim", "&e{world}: requested view distance {view} is below simulation distance {sim} — using {sim} instead (view must be >= sim).");
+        DEFAULTS.put("override.view-below-sim", "&e{world}: requested view distance {view} is below simulation distance {sim} - using {sim} instead (view must be >= sim).");
         DEFAULTS.put("override.applied-temporary", "&a{label} set for {minutes} min.");
         DEFAULTS.put("override.applied-permanent", "&a{label} set (permanent until reload).");
         DEFAULTS.put("override.label-sim", "Simulation distance");
@@ -130,12 +130,12 @@ public final class Messages {
         DEFAULTS.put("pregen.usage-start", "&cUsage: &f/vdt pregen start <world> [radius] [--here]");
         DEFAULTS.put("pregen.start-failed", "&cCould not start: &7{reason}");
         DEFAULTS.put("pregen.started", "&aPre-generation started for &f{world}&a: radius {radius} chunks (~{blocks} blocks), &f{chunks}&a chunks total.");
-        DEFAULTS.put("pregen.large-warning", "&e⚠ That is {chunks} chunks — expect this to run for many hours. &7/vdt pregen stop keeps the progress, /vdt pregen cancel --confirm discards it.");
+        DEFAULTS.put("pregen.large-warning", "&e⚠ That is {chunks} chunks - expect this to run for many hours. &7/vdt pregen stop keeps the progress, /vdt pregen cancel --confirm discards it.");
         DEFAULTS.put("pregen.already-running", "&7That run is already going. &8Use /vdt pregen status to see it.");
         DEFAULTS.put("pregen.not-running", "&7No pre-generation run is active.");
         DEFAULTS.put("pregen.paused", "&ePre-generation paused. &7Progress is kept.");
         DEFAULTS.put("pregen.resumed", "&aPre-generation resumed.");
-        DEFAULTS.put("pregen.stopped", "&ePre-generation stopped. &7Progress kept — use &f/vdt pregen resume&7 to continue.");
+        DEFAULTS.put("pregen.stopped", "&ePre-generation stopped. &7Progress kept - use &f/vdt pregen resume&7 to continue.");
         DEFAULTS.put("pregen.cancel-confirm", "&cThis discards {processed}/{total} chunks of progress. &7Run &f/vdt pregen cancel --confirm&7 if you are sure.");
         DEFAULTS.put("pregen.cancelled", "&cPre-generation cancelled and progress deleted.");
         DEFAULTS.put("pregen.status-header", "&6=== Pre-generation ===");
@@ -151,7 +151,7 @@ public final class Messages {
         // --- presets ---
         DEFAULTS.put("preset.usage", "&cUsage: /vdt preset <{presets}>");
         DEFAULTS.put("preset.unknown", "&cUnknown preset: {preset} &7(available: {presets})");
-        DEFAULTS.put("preset.applied", "&aApplied preset &f{preset}&a ({count} values changed). Config reloaded — fine-tune further as needed.");
+        DEFAULTS.put("preset.applied", "&aApplied preset &f{preset}&a ({count} values changed). Config reloaded - fine-tune further as needed.");
 
         // --- 2.7 subsystems ---
         DEFAULTS.put("status.profile", "&7Active profile: &b{profile}");
@@ -222,12 +222,12 @@ public final class Messages {
         }
         if (!missing.isEmpty()) {
             // FIX: this reported a bare count and told the admin to delete the file. The
-            // count was right and the advice was not — the shipped messages.yml had itself
+            // count was right and the advice was not - the shipped messages.yml had itself
             // fallen behind the code defaults from 2.8 onwards, so regenerating handed back
             // the same incomplete copy and threw away any customisation for nothing. Naming
             // the keys mirrors what the config-version check does, and lets someone add the
             // ones they actually want to change by hand.
-            logger.info(missing.size() + " message key(s) are missing from messages.yml — the built-in "
+            logger.info(missing.size() + " message key(s) are missing from messages.yml - the built-in "
                     + "text is used for those: " + String.join(", ", missing));
             logger.info("Add them by hand to customise them, or move messages.yml aside and let it "
                     + "regenerate (this discards your edits).");
@@ -247,7 +247,7 @@ public final class Messages {
 
         // A dangling replacement is a mistake on our side, and every call site is currently
         // correct. But this runs inside command handlers, where throwing would replace an
-        // admin's output with a stack trace over a cosmetic slip — so the complete pairs are
+        // admin's output with a stack trace over a cosmetic slip - so the complete pairs are
         // substituted and the odd one out is ignored. The comment here used to promise
         // exactly that while the code threw.
         int pairs = replacements.length - (replacements.length % 2);
@@ -257,7 +257,7 @@ public final class Messages {
         return colorize(prefix + raw);
     }
 
-    /** Same as {@link #get} but without the configured prefix — for continuation lines. */
+    /** Same as {@link #get} but without the configured prefix - for continuation lines. */
     public String getRaw(String key, Object... replacements) {
         String withPrefix = get(key, replacements);
         String colouredPrefix = colorize(prefix);

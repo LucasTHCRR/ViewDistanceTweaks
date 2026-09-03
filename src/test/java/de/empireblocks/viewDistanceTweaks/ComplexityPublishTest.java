@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
  * did nothing at all, on every server that is not Folia, without a line anywhere to say so.
  *
  * The chunks here carry no tile entities, so the answer must be exactly the configured
- * default weight — a value deliberately different from 1.0, because 1.0 is what the bug
+ * default weight - a value deliberately different from 1.0, because 1.0 is what the bug
  * produced and a test that cannot tell the two apart proves nothing.
  */
 class ComplexityPublishTest {
@@ -94,7 +94,7 @@ class ComplexityPublishTest {
 
         double multiplier = weigher.multiplierFor("sampled");
         assertNotEquals(1.0, multiplier,
-                "1.0 is the value the overwrite produced — the sample was thrown away again");
+                "1.0 is the value the overwrite produced - the sample was thrown away again");
         assertEquals(DEFAULT_WEIGHT, multiplier, 1.0e-9,
                 "every sampled chunk is an empty one, so the answer is the default weight");
     }

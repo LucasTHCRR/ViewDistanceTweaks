@@ -11,7 +11,7 @@ import java.util.Set;
  *
  * The proactive formula assumes every player loads their own private (2d+1)^2 chunks.
  * That holds when players are scattered, but 20 people standing around one community
- * farm share almost the same chunks — the formula then massively over-estimates the real
+ * farm share almost the same chunks - the formula then massively over-estimates the real
  * load and needlessly starves the world of view distance.
  *
  * Rather than guessing at a dispersion metric, this finds the largest group of players

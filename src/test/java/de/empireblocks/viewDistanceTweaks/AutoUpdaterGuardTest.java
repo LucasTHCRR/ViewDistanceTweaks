@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * run() is reachable from the startup check and from /vdt update download, both async.
  * Overlapping calls wrote the same .part file from two threads, and the hash mismatch that
- * followed was reported as "corrupted or tampered with" — which reads as an attack rather
+ * followed was reported as "corrupted or tampered with" - which reads as an attack rather
  * than as this plugin racing itself.
  */
 class AutoUpdaterGuardTest {

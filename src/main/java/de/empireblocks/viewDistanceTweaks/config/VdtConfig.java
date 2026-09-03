@@ -88,7 +88,7 @@ public final class VdtConfig {
     public boolean perPlayerFixedViewEnabled;
     public String  perPlayerFixedViewPermPrefix;
 
-    // Per-player fixed SIMULATION distance (permission-based) — same idea as the
+    // Per-player fixed SIMULATION distance (permission-based) - same idea as the
     // fixed view distance above, but for Paper's Player#setSimulationDistance.
     public boolean perPlayerFixedSimEnabled;
     public String  perPlayerFixedSimPermPrefix;
@@ -178,7 +178,7 @@ public final class VdtConfig {
                 "&7[VDT] &f{world}: Sim &e{oldSim}&7→&a{newSim} &f| View &e{oldView}&7→&a{newView}");
         // "update-checker" was renamed to "update-notify" in 2.8.3 because it says what it
         // does: it tells you, it does not install anything. The old key is still read as a
-        // fallback — dropping it would silently switch notifications back ON for everyone
+        // fallback - dropping it would silently switch notifications back ON for everyone
         // who had deliberately turned them off.
         updateCheckerEnabled    = cfg.getBoolean("update-notify", cfg.getBoolean("update-checker", true));
 
@@ -231,12 +231,12 @@ public final class VdtConfig {
 
         // MSPT variance (tick-to-tick stability)
         msptVarianceEnabled       = cfg.getBoolean("reactive-mode-settings.mspt-tracker-settings.mspt-variance.enabled", true);
-        // Paper's getTickTimes() ring buffer holds at most 100 samples — clamp to that.
+        // Paper's getTickTimes() ring buffer holds at most 100 samples - clamp to that.
         msptVarianceSampleWindow  = Math.min(Math.max(cfg.getInt("reactive-mode-settings.mspt-tracker-settings.mspt-variance.sample-window", 100), 2), 100);
         msptVarianceThreshold     = Math.max(cfg.getDouble("reactive-mode-settings.mspt-tracker-settings.mspt-variance.variance-threshold", 8.0), 0.0);
         msptVarianceMinSamples    = Math.max(cfg.getInt("reactive-mode-settings.mspt-tracker-settings.mspt-variance.min-samples", 20), 2);
         msptVarianceBlockIncrease = cfg.getBoolean("reactive-mode-settings.mspt-tracker-settings.mspt-variance.block-increase-on-high-variance", true);
-        // FIX: stddev is symmetric — it measures spread around the mean regardless of
+        // FIX: stddev is symmetric - it measures spread around the mean regardless of
         // direction, so "high variance" alone doesn't mean the server is struggling.
         // Bouncing between e.g. 4ms and 18ms trips the same threshold as bouncing between
         // 40ms and 55ms. Only treat variance as overload once the average MSPT itself is
@@ -260,7 +260,7 @@ public final class VdtConfig {
 
         // Per-player fixed view distance
         perPlayerFixedViewEnabled    = cfg.getBoolean("per-player-fixed-view-distance.enabled", false);
-        // FIX: normalize to lowercase — Bukkit stores every permission node lowercased, so a
+        // FIX: normalize to lowercase - Bukkit stores every permission node lowercased, so a
         // prefix configured with capitals (e.g. "ViewDistanceTweaks.fixed.") matched nothing.
         // Trailing whitespace from the YAML would break the prefix match the same way.
         perPlayerFixedViewPermPrefix = cfg.getString("per-player-fixed-view-distance.permission-prefix", "viewdistancetweaks.fixed.")
@@ -268,7 +268,7 @@ public final class VdtConfig {
         if (perPlayerFixedViewPermPrefix.isEmpty()) perPlayerFixedViewPermPrefix = "viewdistancetweaks.fixed.";
         if (!perPlayerFixedViewPermPrefix.endsWith(".")) perPlayerFixedViewPermPrefix += ".";
 
-        // Per-player fixed simulation distance — same normalization rules as the view prefix.
+        // Per-player fixed simulation distance - same normalization rules as the view prefix.
         perPlayerFixedSimEnabled    = cfg.getBoolean("per-player-fixed-simulation-distance.enabled", false);
         perPlayerFixedSimPermPrefix = cfg.getString("per-player-fixed-simulation-distance.permission-prefix", "viewdistancetweaks.simfixed.")
                 .trim().toLowerCase(Locale.ROOT);
@@ -279,7 +279,7 @@ public final class VdtConfig {
         emptyWorldTarget = cfg.getString("proactive-mode-settings.empty-world-target", "min")
                 .trim().toLowerCase(Locale.ROOT);
 
-        // FEATURE: afk-player-throttling — an idle player at spawn doesn't need the same
+        // FEATURE: afk-player-throttling - an idle player at spawn doesn't need the same
         // distances as someone flying an elytra. Frees chunk budget for active players.
         afkThrottleEnabled = cfg.getBoolean("afk-player-throttling.enabled", false);
         afkTimeMinutes     = Math.max(cfg.getInt("afk-player-throttling.afk-time-minutes", 5), 1);
@@ -287,7 +287,7 @@ public final class VdtConfig {
         afkViewDistance    = Math.max(clampDistance(cfg.getInt("afk-player-throttling.afk-view-distance", 6)), afkSimDistance);
         afkUseEssentials   = cfg.getBoolean("afk-player-throttling.use-essentials-if-present", true);
 
-        // FEATURE: chunk-generation-safeguard — mspt-variance notices the stutter that
+        // FEATURE: chunk-generation-safeguard - mspt-variance notices the stutter that
         // terrain generation causes but not the cause. Counting genuinely NEW chunks
         // lets us react to the cause directly instead of to its symptom.
         chunkGenSafeguardEnabled      = cfg.getBoolean("chunk-generation-safeguard.enabled", false);
@@ -296,7 +296,7 @@ public final class VdtConfig {
         chunkGenEmergencyViewDistance = cfg.getInt("chunk-generation-safeguard.emergency-view-distance", -1);
         if (chunkGenEmergencyViewDistance > 0) chunkGenEmergencyViewDistance = clampDistance(chunkGenEmergencyViewDistance);
 
-        // FEATURE: density-based-scaling — 20 players standing together load largely the
+        // FEATURE: density-based-scaling - 20 players standing together load largely the
         // SAME chunks, 20 scattered players do not. The flat (2d+1)^2 * players formula
         // can't tell those apart and under-estimates what a clustered world can afford.
         densityScalingEnabled         = cfg.getBoolean("density-based-scaling.enabled", false);
@@ -304,7 +304,7 @@ public final class VdtConfig {
         densityClusterPlayerThreshold = Math.max(cfg.getInt("density-based-scaling.cluster-player-threshold", 5), 2);
         densityMaxBonus               = Math.max(cfg.getInt("density-based-scaling.max-bonus", 4), 0);
 
-        // FEATURE: emergency-relief — last resort before the server gives up: once a world
+        // FEATURE: emergency-relief - last resort before the server gives up: once a world
         // sits at its minimum distance and is STILL overloaded, there is nothing left to
         // take away from distances, so shed weather and daylight-cycle load instead.
         reliefEnabled      = cfg.getBoolean("emergency-relief.enabled", false);
@@ -312,12 +312,12 @@ public final class VdtConfig {
         reliefFreezeTime   = cfg.getBoolean("emergency-relief.freeze-time", true);
         reliefRecoverMspt  = cfg.getDouble("emergency-relief.recover-below-mspt", 40.0);
 
-        // FEATURE: memory-safeguard — distances fill the heap with loaded chunks. A server
+        // FEATURE: memory-safeguard - distances fill the heap with loaded chunks. A server
         // can sit at a perfect 20ms MSPT and still be one increase away from GC death.
         memorySafeguardEnabled = cfg.getBoolean("memory-safeguard.enabled", true);
         memoryMinFreePercent   = Math.min(Math.max(cfg.getDouble("memory-safeguard.min-free-percent", 15.0), 0.0), 95.0);
 
-        // FEATURE: complexity-weighting — an ocean chunk costs almost nothing, a chunk with
+        // FEATURE: complexity-weighting - an ocean chunk costs almost nothing, a chunk with
         // 500 hoppers melts the server. Weigh chunks by their tile entities instead of
         // counting them all the same.
         complexityWeightingEnabled = cfg.getBoolean("proactive-mode-settings.use-complexity-weighting", false);
@@ -343,7 +343,7 @@ public final class VdtConfig {
             complexityWeights.putAll(DEFAULT_COMPLEXITY_WEIGHTS);
         }
 
-        // FEATURE: profiles — swap a handful of values wholesale for events/peak hours.
+        // FEATURE: profiles - swap a handful of values wholesale for events/peak hours.
         profiles.clear();
         ConfigurationSection profileSection = cfg.getConfigurationSection("profiles");
         if (profileSection != null) {
@@ -376,7 +376,7 @@ public final class VdtConfig {
                 WorldSettings s = new WorldSettings();
                 s.excludeSimulation       = sec.getBoolean("simulation-distance.exclude", false);
                 // FIX: only the lower bound was enforced, so a per-world max-view-distance
-                // above 32 was handed straight to World#setViewDistance, which throws — from
+                // above 32 was handed straight to World#setViewDistance, which throws - from
                 // inside the check cycle, where it stopped the engine rather than one world.
                 // A config typo must not be able to do that, so both ends are clamped here.
                 s.minSimDistance          = clampDistance(sec.getInt("simulation-distance.min-simulation-distance", 4));
@@ -388,7 +388,7 @@ public final class VdtConfig {
                 s.neverReduceBelowPlayers = sec.getBoolean("never-reduce-below-players", false);
                 s.priorityWorld           = sec.getBoolean("priority-world", false);
                 // Optional per-world check interval override. -1 (absent/<=0) means
-                // "inherit the global ticks-per-check" — see DistanceEngine's tick dispatcher.
+                // "inherit the global ticks-per-check" - see DistanceEngine's tick dispatcher.
                 int rawTicksPerCheck = sec.getInt("ticks-per-check", -1);
                 s.ticksPerCheck = rawTicksPerCheck <= 0 ? -1 : Math.max(rawTicksPerCheck, 20);
                 worldSettingsMap.put(key, s);
@@ -402,7 +402,7 @@ public final class VdtConfig {
         checkVersion(cfg, logger);
         validate(logger);
         // After validate(), so the snapshot holds the clamped values a profile should
-        // fall back to — not whatever unchecked number happened to be in the file.
+        // fall back to - not whatever unchecked number happened to be in the file.
         snapshotProfileBase();
     }
 
@@ -419,7 +419,7 @@ public final class VdtConfig {
      *
      * FIX: "version: 1" sat at the top of config.yml from the very first release and was
      * never read by anything. Bukkit's saveDefaultConfig() only writes the file when it is
-     * missing, so upgrading left every new key absent — the features behind them silently
+     * missing, so upgrading left every new key absent - the features behind them silently
      * ran on their code defaults and the admin had no way to find out. Listing the missing
      * blocks by name is the whole point: "your config is old" is not actionable, "these six
      * features are configured nowhere" is.
@@ -443,7 +443,7 @@ public final class VdtConfig {
         logger.warning("config.yml is version " + fileVersion + ", this build ships version "
                 + CURRENT_CONFIG_VERSION + ".");
         if (missing.isEmpty()) {
-            logger.warning("All known settings are present — only the version number is behind.");
+            logger.warning("All known settings are present - only the version number is behind.");
         } else {
             logger.warning("These settings are missing and are running on built-in defaults: "
                     + String.join(", ", missing));
@@ -455,7 +455,7 @@ public final class VdtConfig {
     /**
      * Reads adjustment-mode, working around YAML reading {@code off} as a boolean.
      *
-     * YAML 1.1 — which SnakeYAML implements — resolves a bare {@code off} to the boolean
+     * YAML 1.1 - which SnakeYAML implements - resolves a bare {@code off} to the boolean
      * false. So an admin who followed the documentation and wrote {@code adjustment-mode: off}
      * never got that mode: it arrived as a Boolean, {@code getString} turned it into "false",
      * validation rejected it and fell back to "mixed" while warning about a value nobody had
@@ -474,41 +474,41 @@ public final class VdtConfig {
     private void validate(Logger logger) {
         if (!adjustmentMode.equals("proactive") && !adjustmentMode.equals("reactive")
                 && !adjustmentMode.equals("mixed") && !adjustmentMode.equals("off")) {
-            logger.warning("Unknown adjustment-mode '" + adjustmentMode + "' — falling back to 'mixed'. Valid values: proactive, reactive, mixed, off.");
+            logger.warning("Unknown adjustment-mode '" + adjustmentMode + "' - falling back to 'mixed'. Valid values: proactive, reactive, mixed, off.");
             adjustmentMode = "mixed";
         }
         if (!emptyWorldTarget.equals("min") && !emptyWorldTarget.equals("max") && !emptyWorldTarget.equals("keep")) {
             logger.warning("Unknown proactive-mode-settings.empty-world-target '" + emptyWorldTarget
-                    + "' — falling back to 'min'. Valid values: min, max, keep.");
+                    + "' - falling back to 'min'. Valid values: min, max, keep.");
             emptyWorldTarget = "min";
         }
         if (perPlayerFixedViewEnabled && perPlayerFixedSimEnabled
                 && perPlayerFixedViewPermPrefix.equals(perPlayerFixedSimPermPrefix)) {
             logger.warning("per-player-fixed-view-distance and per-player-fixed-simulation-distance use the same "
-                    + "permission-prefix ('" + perPlayerFixedViewPermPrefix + "') — every permission would set BOTH "
+                    + "permission-prefix ('" + perPlayerFixedViewPermPrefix + "') - every permission would set BOTH "
                     + "values. Give them different prefixes.");
         }
         if (complexityWeightingEnabled && complexityWeights.isEmpty()) {
-            logger.warning("use-complexity-weighting is on but complexity-weights is empty — every chunk "
+            logger.warning("use-complexity-weighting is on but complexity-weights is empty - every chunk "
                     + "then weighs the same and the feature has no effect. Remove the empty "
                     + "complexity-weights block to use the built-in weights.");
         }
         if (increaseMsptThreshold >= decreaseMsptThreshold) {
             logger.warning(String.format(
-                    "increase-mspt-threshold (%.1f) should be lower than decrease-mspt-threshold (%.1f) — "
+                    "increase-mspt-threshold (%.1f) should be lower than decrease-mspt-threshold (%.1f) - "
                             + "otherwise increase/decrease conditions can conflict or leave a dead zone.",
                     increaseMsptThreshold, decreaseMsptThreshold));
         }
         if (msptVarianceEnabled && msptVarianceMinSamples > msptVarianceSampleWindow) {
             logger.warning("mspt-variance.min-samples (" + msptVarianceMinSamples + ") is greater than sample-window ("
-                    + msptVarianceSampleWindow + ") — variance will never have enough samples to trigger.");
+                    + msptVarianceSampleWindow + ") - variance will never have enough samples to trigger.");
         }
         for (Map.Entry<String, WorldSettings> entry : worldSettingsMap.entrySet()) {
             WorldSettings s = entry.getValue();
             if (!s.excludeView && !s.excludeSimulation && s.maxViewDistance < s.minSimDistance) {
                 logger.warning("world-settings." + entry.getKey() + ": max-view-distance (" + s.maxViewDistance
                         + ") is lower than min-simulation-distance (" + s.minSimDistance
-                        + ") — view distance will be forced down to match simulation distance, wasting the configured simulation-distance capacity.");
+                        + ") - view distance will be forced down to match simulation distance, wasting the configured simulation-distance capacity.");
             }
         }
     }
@@ -517,7 +517,7 @@ public final class VdtConfig {
      * Holds a configured distance inside the [2, 32] range Minecraft accepts.
      *
      * This existed and was applied to the AFK values, the chunk-generation emergency
-     * distance and the profile caps — but not to the per-world minima and maxima or to
+     * distance and the profile caps - but not to the per-world minima and maxima or to
      * startup grace, which are the values that end up in World#setViewDistance. A
      * max-view-distance of 53 therefore reached the setter and threw from inside the check
      * cycle, stopping the engine. Those call sites use it now too.
@@ -572,7 +572,7 @@ public final class VdtConfig {
 
         // FIX: the overlay was torn down before the name was looked up, so a mistyped
         // /vdt profile reverted whatever profile was running and THEN reported "unknown
-        // profile" — the command said it had done nothing while it had just dropped every
+        // profile" - the command said it had done nothing while it had just dropped every
         // value the active profile set, and activeProfile went on naming that profile, so
         // /vdt status kept reporting it as in effect for the rest of the session. Nothing
         // is touched until the name is known to be one we can apply.
@@ -585,7 +585,7 @@ public final class VdtConfig {
         // FIX: a profile overwrote these fields in place and nothing ever put them back.
         // Switching event-mode -> night-mode kept event-mode's thresholds for every key the
         // second profile did not happen to mention, and "normal" reset nothing but the two
-        // caps — so a server stayed on its event settings indefinitely after the event, with
+        // caps - so a server stayed on its event settings indefinitely after the event, with
         // no way to tell. Only /vdt reload recovered, because that re-reads the file. Every
         // profile-writable field is restored from the values load() saw before the overlay
         // is applied, which makes profile switching stateless and "normal" mean what both
@@ -610,7 +610,7 @@ public final class VdtConfig {
                 case "max-simulation-distance-cap" -> profileMaxSimCap = clampDistance((int) toDouble(v, 32));
                 case "global-ticking-chunk-count-target"     -> globalTickingChunkTarget = (int) toDouble(v, globalTickingChunkTarget);
                 case "global-non-ticking-chunk-count-target" -> globalNonTickingChunkTarget = (int) toDouble(v, globalNonTickingChunkTarget);
-                default -> logger.warning("profiles." + key + ": unknown key '" + e.getKey() + "' — ignored.");
+                default -> logger.warning("profiles." + key + ": unknown key '" + e.getKey() + "' - ignored.");
             }
         }
         activeProfile = key;

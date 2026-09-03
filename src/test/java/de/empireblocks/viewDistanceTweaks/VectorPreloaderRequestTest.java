@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Which chunks predictive pre-loading actually asks for.
  *
- * The feature succeeds silently — it logs only on failure — so a running server shows only
+ * The feature succeeds silently - it logs only on failure - so a running server shows only
  * that terrain appears further ahead, never which chunks were requested or why. Measured on a
  * live server it does work (a bot walking into fresh terrain left generated ground 38 chunks
  * ahead with the feature on against 23 with it off), but that comparison is worth a few chunks
@@ -258,7 +258,7 @@ class VectorPreloaderRequestTest {
     @DisplayName("a world change is not treated as movement")
     void crossWorldMoveIsIgnored() throws Exception {
         // The stub server only knows the main world, so this stands in for a previous
-        // sample whose world is no longer loaded — the case that used to throw.
+        // sample whose world is no longer loaded - the case that used to throw.
         RecordingWorld other = new RecordingWorld();
         Field f = VectorPreloader.class.getDeclaredField("lastSeen");
         f.setAccessible(true);

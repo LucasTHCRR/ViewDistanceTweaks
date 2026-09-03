@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The zero-player trigger must not rebuild ground it has already finished.
  *
  * finish() deleted the progress file and left nothing on record saying the work was done,
- * while abandonInFlight() set stateProbed — so the next pass over an empty server skipped
+ * while abandonInFlight() set stateProbed - so the next pass over an empty server skipped
  * loadState() and called start() again on the same spawn centre and radius. The run then
  * re-probed the whole area, and every probe is a getChunkAtAsync that pulls its chunk into
  * the heap: 251,001 of them per lap at the default radius of 250, for as long as the server
@@ -119,7 +119,7 @@ class PreGenCompletedAreaTest {
         assertDoesNotThrow(() -> autoStart(pregen),
                 "the trigger must stop at the marker, not walk into starting the run again");
         assertFalse(pregen.isRunning(),
-                "the area is already built — starting it again re-probes every chunk in it");
+                "the area is already built - starting it again re-probes every chunk in it");
     }
 
     @Test

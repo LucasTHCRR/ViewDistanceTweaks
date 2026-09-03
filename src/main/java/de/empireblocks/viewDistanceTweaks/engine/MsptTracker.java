@@ -29,7 +29,7 @@ public final class MsptTracker {
             if (tickTimes == null || tickTimes.length == 0) return;
 
             // FIX: this took tickTimes[length - 1] as "the tick that just finished". The
-            // API promises no such thing — its whole contract is "a sample of the servers
+            // API promises no such thing - its whole contract is "a sample of the servers
             // last tick times", with nothing said about order. A ring buffer written
             // modulo its length, which is the ordinary way to keep the last N of anything,
             // puts the newest entry at a position that moves every tick; the last index
@@ -53,17 +53,17 @@ public final class MsptTracker {
                 }
             }
         } catch (Throwable ignored) {
-            // getTickTimes() not available on this server jar — collection window just
+            // getTickTimes() not available on this server jar - collection window just
             // stays empty and getAverageMspt() falls back to the legacy API below.
         }
     }
 
     // FIX: a previous implementation measured time between successive runs of a
     // runTaskTimer(period=1) task using System.nanoTime(). That does NOT reflect real
-    // server tick duration — Bukkit's scheduler executes repeating tasks on its own
+    // server tick duration - Bukkit's scheduler executes repeating tasks on its own
     // ~50ms tick-slot cadence, so the measured delta converges on ~50ms regardless of
     // how fast the actual world/tick logic runs. Paper exposes real recent tick
-    // durations directly — use that instead.
+    // durations directly - use that instead.
     public double getAverageMspt() {
         synchronized (collectionWindow) {
             if (!collectionWindow.isEmpty()) {
@@ -110,7 +110,7 @@ public final class MsptTracker {
             }
             return out;
         } catch (Throwable ignored) {
-            // getTickTimes() not available on this server jar — variance tracking degrades
+            // getTickTimes() not available on this server jar - variance tracking degrades
             // gracefully to "no data" (hasEnoughVarianceSamples() will return false).
             return new double[0];
         }
@@ -124,7 +124,7 @@ public final class MsptTracker {
     // perfectly smooth server that's just generally loaded, while a low average can
     // hide a server that's smooth 90% of the time and spikes hard the other 10%
     // (e.g. every redstone clock pulse, every scheduled task burst). Players feel
-    // the spikes, not the average — this gives that its own signal.
+    // the spikes, not the average - this gives that its own signal.
     public double getMsptStdDev() {
         double[] samples = getRecentTickTimesMs();
         if (samples.length < 2) return 0.0;

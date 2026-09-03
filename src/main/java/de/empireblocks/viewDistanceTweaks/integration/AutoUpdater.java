@@ -29,7 +29,7 @@ import java.util.HexFormat;
  */
 public final class AutoUpdater {
 
-    /** Refuse anything absurd for a plugin jar — a sign the URL served something else. */
+    /** Refuse anything absurd for a plugin jar - a sign the URL served something else. */
     private static final long MAX_DOWNLOAD_BYTES = 100L * 1024 * 1024;
 
     public enum Status { DISABLED, UP_TO_DATE, ALREADY_STAGED, STAGED, FAILED }
@@ -45,7 +45,7 @@ public final class AutoUpdater {
      *
      * FIX: run() is reachable from the startup check and from /vdt update download, both
      * asynchronous. Overlapping calls wrote the same .part file from two threads, and the
-     * resulting hash mismatch was reported as "corrupted or tampered with" — an admin
+     * resulting hash mismatch was reported as "corrupted or tampered with" - an admin
      * reading that concludes they were attacked, when it was this plugin racing itself.
      */
     private final java.util.concurrent.atomic.AtomicBoolean running =
@@ -58,7 +58,7 @@ public final class AutoUpdater {
 
     /**
      * Downloads the newest compatible version into the update folder if it is newer than
-     * what is running. Blocking — call from {@code scheduler.runAsync}.
+     * what is running. Blocking - call from {@code scheduler.runAsync}.
      *
      * @param ownJar this plugin's own jar file, used only for its file name
      */
@@ -95,17 +95,17 @@ public final class AutoUpdater {
 
             // An empty settings.update-folder in bukkit.yml resolves to the plugins folder
             // itself. Staging under our own file name would then land ON the running jar
-            // instead of beside it — replacing a jar whose classes are still being loaded,
+            // instead of beside it - replacing a jar whose classes are still being loaded,
             // which is precisely what the update folder exists to avoid. Refuse instead.
             if (jarDir != null && updateDir.equals(jarDir)) {
                 return new Result(Status.FAILED, target.versionNumber(),
-                        "the update folder resolves to the plugins folder itself — check "
+                        "the update folder resolves to the plugins folder itself - check "
                         + "settings.update-folder in bukkit.yml; refusing to overwrite the running jar");
             }
 
             Files.createDirectories(updateDir);
 
-            // Must match the installed jar's name — that is how Bukkit pairs the two.
+            // Must match the installed jar's name - that is how Bukkit pairs the two.
             Path staged = updateDir.resolve(ownJar.getName());
 
             if (Files.exists(staged) && target.sha512().equalsIgnoreCase(sha512Of(staged))) {
@@ -118,7 +118,7 @@ public final class AutoUpdater {
 
             // FIX: only the hash-mismatch branch used to clean up. A dropped connection or
             // a file over the size limit left the partial download in the update folder,
-            // where the next attempt would delete it — and if auto-update was switched off
+            // where the next attempt would delete it - and if auto-update was switched off
             // in between, it simply stayed there. Bukkit ignores it, since only an exact
             // name match is staged, but litter in a folder that installs things on startup
             // is worth not leaving behind.
@@ -215,7 +215,7 @@ public final class AutoUpdater {
                 plugin.getLogger().warning("=====================================");
             }
             case ALREADY_STAGED -> plugin.getLogger().info("ViewDistanceTweaks " + result.version()
-                    + " is already waiting in the update folder — restart to apply it.");
+                    + " is already waiting in the update folder - restart to apply it.");
             case FAILED -> plugin.getLogger().warning("Auto-update failed: " + result.detail());
             default -> { /* UP_TO_DATE and DISABLED are not worth a line of their own */ }
         }

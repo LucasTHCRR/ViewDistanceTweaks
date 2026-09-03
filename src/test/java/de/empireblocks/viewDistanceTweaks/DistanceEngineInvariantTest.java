@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * and asserts the guarantees it is supposed to make.
  *
  * This exists because reading the code is not enough. The never-reduce-below-players bug
- * fixed in 2.8.2 — which drove a struggling server straight to maximum distance — survived
+ * fixed in 2.8.2 - which drove a struggling server straight to maximum distance - survived
  * three careful reads and was found in minutes by exactly this kind of sweep.
  *
  * Inputs are restricted to states the engine can legitimately be in: current distances

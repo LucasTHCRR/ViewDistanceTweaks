@@ -19,7 +19,7 @@ import java.util.Set;
  * thunderstorms (extra light and weather updates) and the daylight cycle.
  *
  * Everything is restored once MSPT recovers below recover-below-mspt, and on plugin
- * disable — the original gamerule and weather state are remembered per world, so a
+ * disable - the original gamerule and weather state are remembered per world, so a
  * server that had the daylight cycle deliberately switched off keeps it off afterwards.
  */
 public final class EmergencyRelief {
@@ -28,7 +28,7 @@ public final class EmergencyRelief {
      * The daylight-cycle gamerule.
      *
      * FIX: this was GameRule.DO_DAYLIGHT_CYCLE, which is deprecated and marked for removal
-     * in the Paper API — three warnings, and a build failure on whichever release finally
+     * in the Paper API - three warnings, and a build failure on whichever release finally
      * drops it. Its successor is GameRules.ADVANCE_TIME, but that class only exists from
      * 1.21.11 on and this plugin still loads on 1.21.x, where naming it directly would be a
      * NoClassDefFoundError instead.
@@ -99,7 +99,7 @@ public final class EmergencyRelief {
 
         if (active.contains(name)) {
             // Only give the world its weather and clock back once things are genuinely
-            // calm again — using decreaseMsptThreshold here would flap on and off
+            // calm again - using decreaseMsptThreshold here would flap on and off
             // around the same value that triggered it.
             if (currentMspt < config.reliefRecoverMspt) {
                 restore(world);
@@ -132,7 +132,7 @@ public final class EmergencyRelief {
             // Configured on, but this server has no gamerule we can drive. Saying so beats
             // a line claiming the clock was frozen when it is still running.
             plugin.getLogger().warning("[" + name + "] freeze-time is enabled but this server exposes no "
-                    + "daylight-cycle gamerule — only the weather part of emergency relief is available.");
+                    + "daylight-cycle gamerule - only the weather part of emergency relief is available.");
         }
 
         active.add(name);
@@ -144,7 +144,7 @@ public final class EmergencyRelief {
         if (froze) what.append("daylight cycle frozen");
         if (what.isEmpty()) what.append("nothing left to shed");
         plugin.getLogger().warning("[" + name + "] Emergency relief engaged: distances are at minimum and the server "
-                + "is still overloaded — " + what + ".");
+                + "is still overloaded - " + what + ".");
     }
 
     public void restore(World world) {
@@ -166,9 +166,9 @@ public final class EmergencyRelief {
      * Lifts relief on every world whose tick time has recovered, wherever we are called from.
      *
      * FIX: the only thing that could lift relief was evaluate(), which sits at the very end
-     * of DistanceEngine#checkWorld() behind six early returns. Engaging was safe — those
+     * of DistanceEngine#checkWorld() behind six early returns. Engaging was safe - those
      * branches only run when a world wants to grow, which cannot happen while it is pinned
-     * at its minimum — but lifting was not. A world that engaged relief and then recovered
+     * at its minimum - but lifting was not. A world that engaged relief and then recovered
      * its tick time while free heap stayed low took the memory-safeguard return every cycle
      * and never reached the check, so its weather stayed cleared and its clock stayed frozen
      * for as long as memory was tight. A temporary override did the same thing permanently,
@@ -195,7 +195,7 @@ public final class EmergencyRelief {
         for (String name : Set.copyOf(active)) {
             World world = plugin.getServer().getWorld(name);
             // A world that is gone has no per-world figure to ask for, so it is judged by
-            // the server-wide one — and is only dropped once that has recovered, which is
+            // the server-wide one - and is only dropped once that has recovered, which is
             // what this did before per-world attribution existed.
             double mspt = world == null ? globalMspt : msptOf.applyAsDouble(world);
             if (mspt >= config.reliefRecoverMspt) continue;

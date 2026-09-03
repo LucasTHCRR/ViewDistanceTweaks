@@ -26,8 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Every message the code can ask for must also be in the shipped messages.yml.
  *
  * The two drifted apart from 2.8 onwards: the whole pre-generation command surface and the
- * update-download messages existed only as code defaults, so every server — fresh install
- * included — logged "25 message key(s) are missing" on load, and none of those messages
+ * update-download messages existed only as code defaults, so every server - fresh install
+ * included - logged "25 message key(s) are missing" on load, and none of those messages
  * could be customised, because the keys were not in the file to edit. Deleting the file as
  * the log line suggested returned the same incomplete copy.
  *
@@ -94,7 +94,7 @@ class MessagesParityTest {
      * Key parity below caught keys that existed on one side only. It could not catch the
      * other half of the same problem: a text updated in one copy and not the other. The
      * shipped file wins at runtime, so a stale line there is what every server actually
-     * shows — help.update advertised "/vdt update" long after the download argument
+     * shows - help.update advertised "/vdt update" long after the download argument
      * existed, and status.fixed.disabled named two features after a third was added to the
      * condition it describes. Neither was visible from the code alone.
      */

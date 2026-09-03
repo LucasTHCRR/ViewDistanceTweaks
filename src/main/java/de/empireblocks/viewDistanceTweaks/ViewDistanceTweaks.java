@@ -45,7 +45,7 @@ public final class ViewDistanceTweaks extends JavaPlugin {
     public void onEnable() {
         saveDefaultConfig();
 
-        // FEATURE: folia-support — Folia removed the classic Bukkit scheduler's task
+        // FEATURE: folia-support - Folia removed the classic Bukkit scheduler's task
         // methods, so runTaskTimer() below used to throw UnsupportedOperationException and
         // the plugin never started there at all. SchedulerAdapter picks the right scheduler
         // and is a no-op wrapper on plain Paper.
@@ -78,16 +78,16 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         Objects.requireNonNull(getCommand("vdt")).setTabCompleter(commandHandler);
 
         // FIX: keep per-player-fixed-view-distance correct immediately on join/world-change
-        // instead of waiting for the next scheduled global check cycle — see FixedViewListener.
+        // instead of waiting for the next scheduled global check cycle - see FixedViewListener.
         Bukkit.getPluginManager().registerEvents(new FixedViewListener(scheduler, engine), this);
-        // FEATURE: chunk-generation-safeguard — needs its own listener to see chunks
+        // FEATURE: chunk-generation-safeguard - needs its own listener to see chunks
         // actually being generated rather than merely loaded off disk.
         Bukkit.getPluginManager().registerEvents(engine.chunkGenTracker(), this);
 
         // Resolved after every plugin is up, so an EssentialsX AFK hook can be found.
         engine.afkTracker().hookEssentials();
 
-        // FEATURE: idle-pregeneration — pick up a run that a crash or a scheduled reboot
+        // FEATURE: idle-pregeneration - pick up a run that a crash or a scheduled reboot
         // interrupted. Without this the progress file would sit on disk unread and the run
         // would silently restart from the beginning the next time the server emptied.
         // Not gated on the config flag: a progress file only exists because a run was
@@ -104,7 +104,7 @@ public final class ViewDistanceTweaks extends JavaPlugin {
             new VdtPlaceholderExpansion(this, config, msptTracker, engine).register();
             getLogger().info("PlaceholderAPI integration enabled.");
         } else {
-            getLogger().info("PlaceholderAPI not found – placeholders disabled.");
+            getLogger().info("PlaceholderAPI not found - placeholders disabled.");
         }
 
         // bStats
@@ -115,7 +115,7 @@ public final class ViewDistanceTweaks extends JavaPlugin {
             runUpdateCheck();
             // FIX: the check used to run exactly once, here. Since a staged jar is only
             // installed by the NEXT restart, that made every update cost two: one to notice
-            // and stage it, one to apply it — and a server that stays up for weeks never
+            // and stage it, one to apply it - and a server that stays up for weeks never
             // noticed at all, because its single check happened before the release existed.
             // Re-checking on a timer means the jar is already waiting whenever the server
             // does restart, so one restart is enough. Six hours is frequent enough for that
@@ -155,7 +155,7 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         if (!config.updateCheckerEnabled) return;
         scheduler.runAsync(() -> {
             updateChecker.checkForUpdates();
-            // FEATURE: auto-update — runs inside the same async task so the download
+            // FEATURE: auto-update - runs inside the same async task so the download
             // only starts once the check that justifies it has actually finished, and
             // so neither ever touches the main thread. The new jar goes to Bukkit's
             // update folder and is installed on the next start; see AutoUpdater.
@@ -165,14 +165,14 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         });
     }
 
-    /** The scheduler abstraction — Bukkit's main-thread scheduler, or Folia's regionized ones. */
+    /** The scheduler abstraction - Bukkit's main-thread scheduler, or Folia's regionized ones. */
     public SchedulerAdapter scheduler() {
         return scheduler;
     }
 
     /**
-     * This plugin's own jar. JavaPlugin#getFile() is protected, so the auto-updater —
-     * which needs the exact file name to stage a replacement under — gets it through here.
+     * This plugin's own jar. JavaPlugin#getFile() is protected, so the auto-updater -
+     * which needs the exact file name to stage a replacement under - gets it through here.
      */
     public java.io.File pluginJar() {
         return getFile();
@@ -184,7 +184,7 @@ public final class ViewDistanceTweaks extends JavaPlugin {
      *
      * Bukkit only writes the bundled config when the file is missing, so an upgraded server
      * kept its original copy and every option added since ran on a code default with only a
-     * warning to say so — one that repeated forever, because the version marker was never
+     * warning to say so - one that repeated forever, because the version marker was never
      * written back either. Runs before reloadConfig() so the values land in the same pass
      * rather than a restart later.
      */
@@ -219,15 +219,15 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         upgradeConfigFile();
         reloadConfig();
         config.load(getConfig(), getLogger());
-        // A reload re-reads the base config, which wipes any profile overlay — re-apply
+        // A reload re-reads the base config, which wipes any profile overlay - re-apply
         // the profile that was active so /vdt reload doesn't silently drop it.
         String wanted = config.activeProfile;
         if (wanted != null && !wanted.equals("normal") && !config.applyProfile(wanted, getLogger())) {
-            getLogger().warning("Active profile '" + wanted + "' no longer exists in config.yml — back to normal.");
+            getLogger().warning("Active profile '" + wanted + "' no longer exists in config.yml - back to normal.");
             config.applyProfile("normal", getLogger());
         }
         messages.load(this);
-        // FEATURE: per-world-mspt — restarted rather than left alone, so toggling the
+        // FEATURE: per-world-mspt - restarted rather than left alone, so toggling the
         // feature or changing its sample interval takes effect on /vdt reload instead of
         // needing a restart. start() shuts down any previous instance first.
         if (perWorldMspt != null) perWorldMspt.start();

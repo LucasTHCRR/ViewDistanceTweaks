@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * This shipped: a message key `off` under mspt.perworld parsed as the boolean `false`, so
  * the path mspt.perworld.off resolved to nothing and every server logged "1 message key(s)
  * are missing" on load while the built-in fallback quietly stood in. The parity tests all
- * passed — they compare the same file the loader misreads, so both sides agreed on the
+ * passed - they compare the same file the loader misreads, so both sides agreed on the
  * wrong thing. Only starting a real server surfaced it.
  *
  * YAML 1.1, which SnakeYAML implements, resolves all of these to booleans when unquoted.
@@ -52,6 +52,6 @@ class YamlKeywordKeyTest {
             }
         }
         assertTrue(offenders.isEmpty(),
-                "these keys parse as booleans, not names — rename them:\n  " + String.join("\n  ", offenders));
+                "these keys parse as booleans, not names - rename them:\n  " + String.join("\n  ", offenders));
     }
 }

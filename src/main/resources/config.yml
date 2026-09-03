@@ -399,7 +399,7 @@ reactive-mode-settings:
 # ---------------------------------------------------------------------------
 # The server reports one MSPT figure for everything. When a single world is
 # responsible for the load, that one number drags every world down with it and
-# all of them get throttled — including the quiet ones that were not the
+# all of them get throttled - including the quiet ones that were not the
 # problem.
 #
 # With this on, the plugin splits the server tick between worlds and judges
@@ -418,7 +418,7 @@ per-world-mspt:
 
   # How many ticks between per-world cost readings. The server tick time itself
   # is read every tick regardless, so raising this does not make the plugin
-  # slower to notice lag spikes — it only makes the split between worlds
+  # slower to notice lag spikes - it only makes the split between worlds
   # refresh less often. Raise it on servers with very many worlds.
   # Default: 20 (once per second)
   sample-interval: 20
@@ -429,7 +429,7 @@ per-world-mspt:
   # Note what this costs: a measured Folia figure is a region's tick PERIOD, and
   # every region that is keeping up reports the tick rate itself. So the per-world
   # split comes out even no matter which world is busy, and there is nothing to
-  # attribute — with this on, per-world MSPT has no effect on Folia until regions
+  # attribute - with this on, per-world MSPT has no effect on Folia until regions
   # actually fall behind. Set it to false to use the estimating proxy on Folia too,
   # which is less precise but can tell a busy world from an idle one.
   # Default: true

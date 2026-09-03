@@ -14,7 +14,7 @@ import java.util.List;
  *
  * <h2>Why this is not just "use the per-world number"</h2>
  *
- * Every threshold in this plugin — decrease-mspt-threshold at 47ms, increase at 40ms — is
+ * Every threshold in this plugin - decrease-mspt-threshold at 47ms, increase at 40ms - is
  * calibrated against the <em>whole server's</em> tick time. The library reports a world's
  * <em>share</em> of that tick, which on a three-world server is a number around 15ms even
  * when the server is on fire. Feeding that straight into calcReactiveDist() would mean the
@@ -45,7 +45,7 @@ import java.util.List;
  *
  * Everything here is optional at runtime. If the library is missing from the jar, if the
  * server is still filling its first measurement window, or if a world has not been observed,
- * the attribution factor is 1.0 — which is exactly the old behaviour. No call site needs a
+ * the attribution factor is 1.0 - which is exactly the old behaviour. No call site needs a
  * null check or a feature test.
  */
 public final class PerWorldMsptTracker {
@@ -66,7 +66,7 @@ public final class PerWorldMsptTracker {
 
     /**
      * Attaches an already-running tracker instead of starting one. Package-private because
-     * the only caller is the attribution test — the arithmetic below is the part worth
+     * the only caller is the attribution test - the arithmetic below is the part worth
      * testing and it needs no server, but {@link #start()} does.
      */
     PerWorldMsptTracker(Plugin plugin, VdtConfig config, WorldMsptTracker tracker) {
@@ -80,7 +80,7 @@ public final class PerWorldMsptTracker {
     // -------------------------------------------------------------------------
 
     /**
-     * Starts measuring, unless disabled. Safe to call again after {@link #shutdown()} —
+     * Starts measuring, unless disabled. Safe to call again after {@link #shutdown()} -
      * /vdt reload goes through exactly that path when the feature is toggled at runtime.
      */
     public void start() {
@@ -92,7 +92,7 @@ public final class PerWorldMsptTracker {
         try {
             // obtain() rather than create(): if another plugin on this server already runs
             // the library, we read from its measurement instead of starting a second one.
-            // The options below are therefore a preference, not a guarantee — they apply
+            // The options below are therefore a preference, not a guarantee - they apply
             // only if this plugin ends up being the host.
             tracker = WorldMsptTracker.obtain(plugin, TrackerOptions.builder()
                     .costSampleInterval(config.perWorldMsptSampleInterval)
@@ -120,7 +120,7 @@ public final class PerWorldMsptTracker {
         try {
             tracker.shutdown();
         } catch (Throwable ignored) {
-            // Shutting down is best-effort — a library that fails here must not stop the
+            // Shutting down is best-effort - a library that fails here must not stop the
             // plugin from disabling cleanly.
         }
         tracker = null;
@@ -166,7 +166,7 @@ public final class PerWorldMsptTracker {
      * thresholds. Returns {@code globalMspt} unchanged whenever attribution is unavailable
      * or would be meaningless.
      *
-     * @param activeWorlds how many worlds are competing for the tick — worlds with players.
+     * @param activeWorlds how many worlds are competing for the tick - worlds with players.
      *                     Passed in rather than counted here so the caller's notion of
      *                     "active" stays the single source of truth.
      */
@@ -182,7 +182,7 @@ public final class PerWorldMsptTracker {
         // Only guards the division. This deliberately does NOT bail out at activeWorlds == 1:
         // a single-world server needs no special case, because that world's share is 1.0 and
         // 1.0 / (1/1) is already 1.0. Bailing out early instead made every OTHER world on such
-        // a server — the empty nether, the untouched end — get factor 1.0 too, so they were
+        // a server - the empty nether, the untouched end - get factor 1.0 too, so they were
         // judged by the full server-wide figure and throttled alongside the world actually
         // causing the load. Observed on a live server: world_the_end at 0% of the tick, no
         // players in it, walked down step for step with the overworld.
@@ -194,7 +194,7 @@ public final class PerWorldMsptTracker {
         // An exact source reports measured milliseconds on its own scale, not a slice of the
         // server tick, so redistributing the server-wide figure by its shares is meaningless.
         // On Folia the figure is a region's tick PERIOD, and every region that is keeping up
-        // reports the tick rate — so three worlds come out at 33/33/34% whether one of them
+        // reports the tick rate - so three worlds come out at 33/33/34% whether one of them
         // is carrying everything or all three are idle. Measured on a live Folia server: with
         // all eight players in the overworld, every world including the two empty ones was
         // scaled by the same 0.50, the overworld included. Scaling by a number that carries no
@@ -210,7 +210,7 @@ public final class PerWorldMsptTracker {
         // A share of exactly 0 is a measurement, not a gap: it says this world costs nothing
         // this cycle. Treating it as "unknown" and falling back to 1.0 is what made idle
         // worlds get judged by the whole server's figure. Only a nonsensical reading falls
-        // back — a missing one already returned above, where the sample is null.
+        // back - a missing one already returned above, where the sample is null.
         if (!Double.isFinite(share) || share < 0.0) return 1.0;
 
         double fairShare = 1.0 / activeWorlds;

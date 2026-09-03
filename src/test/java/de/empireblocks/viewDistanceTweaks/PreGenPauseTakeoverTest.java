@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * pause() returned early whenever the run was paused at all, and that also covers the
  * AUTOMATIC pause the engine sets for players online, high MSPT or a tight heap. So
  * /vdt pregen pause during one of those changed nothing while the command replied
- * "paused" — and the moment the blocker cleared, tick() lifted its own pause and the run
+ * "paused" - and the moment the blocker cleared, tick() lifted its own pause and the run
  * carried straight on. What separates the two is autoPaused, not paused.
  *
  * The state is written directly rather than driven through tick(): reaching the automatic
@@ -78,7 +78,7 @@ class PreGenPauseTakeoverTest {
 
         assertTrue(pregen.isPaused(), "the run stays paused");
         assertFalse(get(pregen, "autoPaused"),
-                "an automatic pause the operator has taken over is no longer automatic — "
+                "an automatic pause the operator has taken over is no longer automatic - "
                         + "left set, tick() lifts it again as soon as the blocker clears");
         assertEquals("paused by an operator", pregen.pauseReason(),
                 "and the reason has to name the operator, not the blocker that got there first");

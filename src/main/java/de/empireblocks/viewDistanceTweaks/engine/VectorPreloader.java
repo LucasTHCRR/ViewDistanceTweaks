@@ -28,10 +28,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  * swings around constantly while the flight path stays straight, and it is the path that
  * decides which chunks the server will need. Blending in the look direction is available for
  * the case where a player is about to turn, but it is off by default because on the main use
- * case — sustained fast travel — it adds noise rather than accuracy.
+ * case - sustained fast travel - it adds noise rather than accuracy.
  *
  * Generation is off by default. With it on, this stops being a loader and becomes a second,
- * uncontrolled terrain generator driven by whoever is flying fastest — which is the very load
+ * uncontrolled terrain generator driven by whoever is flying fastest - which is the very load
  * spike the rest of the plugin exists to contain. Pre-generation is the right tool for
  * unexplored terrain; see {@link PreGenerator}.
  */
@@ -74,7 +74,7 @@ public final class VectorPreloader {
         // attempts to recover.
         // FIX: these two used to return with the position samples left standing. A player's
         // vector is derived from the gap between their last sample and this one, and the
-        // speed from that gap divided by preload-tick-interval alone — so the first cycle
+        // speed from that gap divided by preload-tick-interval alone - so the first cycle
         // after a pause measured however far everyone had travelled during the whole pause
         // against a single interval. Somebody who had walked away and stopped read as flying,
         // and the direction pointed along a path they had already finished, which is the one
@@ -91,7 +91,7 @@ public final class VectorPreloader {
         }
 
         // FIX (Folia): every line of preloadFor() reads state that belongs to one player's
-        // region — their location first of all — and then asks for chunks near them. Run
+        // region - their location first of all - and then asks for chunks near them. Run
         // from the global thread, Location#getWorld and the chunk calls below reach across
         // regions; on Paper this dispatches inline, so nothing changes there.
         //
@@ -100,7 +100,7 @@ public final class VectorPreloader {
         // them all, so every online player saw the full budget and max-chunks-per-cycle
         // stopped being a cap at all: forty players with lookahead-chunks 4 could submit
         // 160 requests in a cycle configured for 8. Each player's share is taken out of the
-        // pool up front instead, and whatever they do not spend goes back — so a player who
+        // pool up front instead, and whatever they do not spend goes back - so a player who
         // is standing still still costs nothing, and the total can no longer be exceeded.
         AtomicInteger pool = new AtomicInteger(config.preloadMaxChunksPerCycle);
         for (Player player : Bukkit.getOnlinePlayers()) {
@@ -130,7 +130,7 @@ public final class VectorPreloader {
     /**
      * Loads chunks along one player's projected path.
      *
-     * Runs on the player's own region thread — see the dispatch in {@link #tick()}.
+     * Runs on the player's own region thread - see the dispatch in {@link #tick()}.
      */
     private void preloadFor(Player player, AtomicInteger budget) {
         Location now = player.getLocation();
@@ -140,12 +140,12 @@ public final class VectorPreloader {
         // FIX: a Location holds only a weak reference to its World, and Location#getWorld()
         // throws once that reference is cleared. Reading it off the stored sample therefore
         // threw IllegalArgumentException("World unloaded") for any player whose last-known
-        // world had since been unloaded — minigame arenas and plot worlds, the exact case
+        // world had since been unloaded - minigame arenas and plot worlds, the exact case
         // DistanceEngine#forgetWorld() was written for, except that forgetWorld() clears the
         // engine's per-world maps and never touches this one, which is keyed by player.
         // The throw escaped tick() and skipped everything after this call in
-        // DistanceEngine#tick() — override expiry, per-player overrides and every world
-        // check — on every tick, so the whole engine stopped with only a stack trace to
+        // DistanceEngine#tick() - override expiry, per-player overrides and every world
+        // check - on every tick, so the whole engine stopped with only a stack trace to
         // show for it. The put() above has already replaced the stale sample, so returning
         // here also clears the condition instead of repeating it next cycle.
         if (!previous.isWorldLoaded()) return;
@@ -182,7 +182,7 @@ public final class VectorPreloader {
             int cz = fromChunkZ + (int) Math.round(direction.getZ() * step);
 
             // FIX: rounding a normalised vector lands on the same chunk for consecutive
-            // steps on any path that is not axis-aligned — a 45° flight repeats roughly
+            // steps on any path that is not axis-aligned - a 45° flight repeats roughly
             // every third step. The repeat is not caught by anything downstream, because
             // the request from the previous step has not completed yet, so it was submitted
             // a second time and charged to the budget twice.
@@ -192,7 +192,7 @@ public final class VectorPreloader {
 
             // FIX (Folia): this used to gate the request on isChunkLoaded() and
             // isChunkGenerated(). The second one blocks the calling thread inside
-            // CraftWorld — on Folia it parks the region thread on a future that only that
+            // CraftWorld - on Folia it parks the region thread on a future that only that
             // same thread could complete, which froze the server outright (the watchdog
             // reported the global region gone for 30s and it never came back).
             //
@@ -211,8 +211,8 @@ public final class VectorPreloader {
     /**
      * Asks for one chunk, from the thread allowed to ask for it.
      *
-     * The player's own region does not necessarily own the chunks ahead of them — that is
-     * the whole point of looking ahead — so the request is routed to the owning region
+     * The player's own region does not necessarily own the chunks ahead of them - that is
+     * the whole point of looking ahead - so the request is routed to the owning region
      * rather than issued from wherever the path happened to be computed. Inline on Paper.
      */
     private void request(World world, int cx, int cz) {
@@ -227,12 +227,12 @@ public final class VectorPreloader {
             // forever, so stand down for the session.
             apiUnavailable = true;
             plugin.getLogger().warning("Predictive pre-loading needs Paper's async chunk API ("
-                    + e.getClass().getSimpleName() + ") — the feature is now off for this session.");
+                    + e.getClass().getSimpleName() + ") - the feature is now off for this session.");
         } catch (Throwable t) {
             // FIX: this used to share the branch above, so one refused chunk request
             // disabled pre-loading for the rest of the session and reported a missing API
             // whatever had actually gone wrong. A single failure is not evidence about the
-            // API — drop this player's path for the cycle and try again on the next one.
+            // API - drop this player's path for the cycle and try again on the next one.
             if (!warnedTransient) {
                 warnedTransient = true;
                 plugin.getLogger().warning("Predictive pre-loading could not request chunk "

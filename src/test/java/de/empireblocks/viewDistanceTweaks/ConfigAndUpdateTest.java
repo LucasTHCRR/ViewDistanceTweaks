@@ -161,7 +161,7 @@ class ConfigAndUpdateTest {
      * complexity-weights was the one option in the plugin with no built-in fallback. With
      * the section absent the map stayed empty, so every chunk weighed the same, every
      * world's multiplier came out 1.0, and use-complexity-weighting ran and changed
-     * nothing — reporting a tidy 1.00x in /vdt status --weight while doing so. Every
+     * nothing - reporting a tidy 1.00x in /vdt status --weight while doing so. Every
      * config.yml written before the block existed was in exactly that state.
      */
     @Test

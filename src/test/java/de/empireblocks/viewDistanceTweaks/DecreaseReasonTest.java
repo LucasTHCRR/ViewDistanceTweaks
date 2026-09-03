@@ -21,8 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * Reported from a live server: an idle box at 1.9ms MSPT logged
  * "decrease (mspt=1.9, mode=reactive)" while dropping every world from 10 to 6. The change
- * was correct — the worlds sat above the maximum in config.yml and the clamp brought them
- * into range — but the line blamed tick load, which on an idle server reads as a
+ * was correct - the worlds sat above the maximum in config.yml and the clamp brought them
+ * into range - but the line blamed tick load, which on an idle server reads as a
  * malfunction. The whole point of the history is answering "why is it 6", so naming the
  * wrong cause defeats it.
  */

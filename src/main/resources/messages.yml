@@ -1,9 +1,9 @@
 # ============================================================
-#   ViewDistanceTweaks – Messages
+#   ViewDistanceTweaks - Messages
 # ============================================================
 # Every message the plugin sends can be changed here.
 # Colours use & codes (&a green, &c red, &7 grey, ...).
-# {placeholders} are filled in by the plugin — keep them intact,
+# {placeholders} are filled in by the plugin - keep them intact,
 # but you may reorder or omit them freely.
 #
 # You can safely delete any key: the plugin falls back to its
@@ -76,7 +76,7 @@ history:
 
 # --- /vdt simulate ------------------------------------------
 simulate:
-  disabled: "&cPlugin is disabled — enable it first (/vdt enable) to simulate a check."
+  disabled: "&cPlugin is disabled - enable it first (/vdt enable) to simulate a check."
   header: "&6=== /vdt simulate {world} ==="
   note: "&7This shows what the NEXT check would compute. Nothing is applied."
   mspt: "&7Current MSPT: &f{mspt} &7| stddev: &f{stddev}"
@@ -90,7 +90,7 @@ simulate:
 override:
   usage-sim: "&cUsage: /vdt simulationdistance <value> [world] [--duration <min>]"
   usage-view: "&cUsage: /vdt viewdistance <value> [world] [--duration <min>]"
-  view-below-sim: "&e{world}: requested view distance {view} is below simulation distance {sim} — using {sim} instead (view must be >= sim)."
+  view-below-sim: "&e{world}: requested view distance {view} is below simulation distance {sim} - using {sim} instead (view must be >= sim)."
   applied-temporary: "&a{label} set for {minutes} min."
   applied-permanent: "&a{label} set (permanent until reload)."
   label-sim: "Simulation distance"
@@ -143,7 +143,7 @@ update:
 preset:
   usage: "&cUsage: /vdt preset <{presets}>"
   unknown: "&cUnknown preset: {preset} &7(available: {presets})"
-  applied: "&aApplied preset &f{preset}&a ({count} values changed). Config reloaded — fine-tune further as needed."
+  applied: "&aApplied preset &f{preset}&a ({count} values changed). Config reloaded - fine-tune further as needed."
 
 # --- Help ---------------------------------------------------
 
@@ -153,12 +153,12 @@ pregen:
   usage-start: "&cUsage: &f/vdt pregen start <world> [radius] [--here]"
   start-failed: "&cCould not start: &7{reason}"
   started: "&aPre-generation started for &f{world}&a: radius {radius} chunks (~{blocks} blocks), &f{chunks}&a chunks total."
-  large-warning: "&e⚠ That is {chunks} chunks — expect this to run for many hours. &7/vdt pregen stop keeps the progress, /vdt pregen cancel --confirm discards it."
+  large-warning: "&e⚠ That is {chunks} chunks - expect this to run for many hours. &7/vdt pregen stop keeps the progress, /vdt pregen cancel --confirm discards it."
   already-running: "&7That run is already going. &8Use /vdt pregen status to see it."
   not-running: "&7No pre-generation run is active."
   paused: "&ePre-generation paused. &7Progress is kept."
   resumed: "&aPre-generation resumed."
-  stopped: "&ePre-generation stopped. &7Progress kept — use &f/vdt pregen resume&7 to continue."
+  stopped: "&ePre-generation stopped. &7Progress kept - use &f/vdt pregen resume&7 to continue."
   cancel-confirm: "&cThis discards {processed}/{total} chunks of progress. &7Run &f/vdt pregen cancel --confirm&7 if you are sure."
   cancelled: "&cPre-generation cancelled and progress deleted."
   status-header: "&6=== Pre-generation ==="

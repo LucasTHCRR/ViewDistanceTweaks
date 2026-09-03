@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * applyDistances() skips the setter for a dimension the world excludes, then reported the
  * numbers it had been ASKED for rather than the ones the world ended up holding. A world
  * with exclude-simulation-distance therefore had its console line and its in-chat
- * announcement claim a simulation-distance change that never happened — while /vdt history,
+ * announcement claim a simulation-distance change that never happened - while /vdt history,
  * which reads the same event, showed the true value. An admin comparing the two is being
  * told two different things about one change.
  */

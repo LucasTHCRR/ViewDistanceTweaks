@@ -95,7 +95,7 @@ class ClusterAnalyzerTest {
     @Test
     @DisplayName("clustering is transitive: a chain counts as one group")
     void chainedCluster() {
-        // Each within radius of the next but the ends far apart — single-link clustering
+        // Each within radius of the next but the ends far apart - single-link clustering
         // should still see one group, which is what "sharing chunks" actually looks like
         // along a road or a rail line.
         assertEquals(4, analyzer.bonusFor(at(0, 0, 7, 0, 14, 0, 21, 0)));

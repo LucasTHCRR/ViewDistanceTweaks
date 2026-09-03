@@ -62,7 +62,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                 plugin.reloadConfiguration();
                 engine.clearAllTemporaryOverrides();
                 if (config.pluginEnabled) engine.armSchedule();
-                // FIX: apply the reloaded per-player settings straight away — enabling/disabling
+                // FIX: apply the reloaded per-player settings straight away - enabling/disabling
                 // the features or changing a permission-prefix used to only take effect on the
                 // next sweep, which made reload look like it did nothing.
                 engine.applyPerPlayerOverrides();
@@ -75,8 +75,8 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
             }
             case "profile" -> {
                 // FIX: this used to require the preset permission. The two are not the same
-                // level of trust — /vdt preset rewrites config.yml on disk, /vdt profile only
-                // lays a temporary overlay that "normal" undoes — so handing someone the
+                // level of trust - /vdt preset rewrites config.yml on disk, /vdt profile only
+                // lays a temporary overlay that "normal" undoes - so handing someone the
                 // in-event switch also handed them the config file. Own node now.
                 if (!requirePermission(sender, "viewdistancetweaks.vdt.command.profile")) return true;
                 sendProfile(sender, args);
@@ -129,7 +129,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                 config.pluginEnabled = false;
                 sender.sendMessage(messages.get("disabled"));
             }
-            // FIX: the only subcommand with no node of its own — it fell through to the
+            // FIX: the only subcommand with no node of its own - it fell through to the
             // base /vdt permission while every other read-only view (status, history,
             // simulate) required one. Reuses the status node rather than inventing a new
             // one, so nobody's existing grants change meaning: it reads the same figures
@@ -141,7 +141,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
             case "update" -> {
                 if (!requirePermission(sender, "viewdistancetweaks.vdt.command.reload")) return true;
                 // "download" stages the new jar right away, even with auto-update switched
-                // off — otherwise the only way to test the feature would be to edit the
+                // off - otherwise the only way to test the feature would be to edit the
                 // config and restart, which is exactly what it exists to avoid.
                 boolean forceDownload = args.length > 1 && args[1].equalsIgnoreCase("download");
                 sender.sendMessage(messages.get("update.checking"));
@@ -155,7 +155,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                     }
                     if (!updateChecker.isNewerAvailable()) {
                         // FIX: this reported latestVersion, while the log line from
-                        // UpdateChecker reports the installed one — the same {version}
+                        // UpdateChecker reports the installed one - the same {version}
                         // placeholder meaning two different things in two messages printed
                         // one after the other by this very command. On a beta build with the
                         // default accepted-release-types the newest accepted version is an
@@ -181,7 +181,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
 
                     if (!forceDownload && !config.autoUpdateEnabled) return;
 
-                    // Still on the async thread — the download must never touch the main one.
+                    // Still on the async thread - the download must never touch the main one.
                     plugin.scheduler().runGlobal(() ->
                             sender.sendMessage(messages.get("update.downloading", "version", latestVersion)));
                     AutoUpdater.Result result = autoUpdater.run(plugin.pluginJar());
@@ -258,7 +258,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         // FIX: this compared version strings with equals, which was left behind when 2.8
         // moved everything else to a numeric comparison. Since then getLatestVersion()
         // returns the newest COMPATIBLE version rather than the newest overall, so any
-        // difference — including an older one — was announced as an update. A server on a
+        // difference - including an older one - was announced as an update. A server on a
         // beta build with accepted-release-types left at "release" was told to "update" to
         // the older release it had already moved past.
         if (updateChecker.isNewerAvailable()) {
@@ -266,7 +266,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                     "version", updateChecker.getLatestVersion(), "project", ViewDistanceTweaks.MODRINTH_PROJECT_ID));
         }
 
-        // 2.7 subsystem lines — only shown when the relevant feature is switched on, so
+        // 2.7 subsystem lines - only shown when the relevant feature is switched on, so
         // an admin who uses none of them sees exactly the same status output as before.
         if (!config.activeProfile.equals("normal")) {
             sender.sendMessage(messages.get("status.profile", "profile", config.activeProfile));
@@ -330,7 +330,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
 
     // FEATURE: makes the permission-driven per-player overrides visible in-game. Without
     // this there was no way to tell whether a fixed distance was actually applied to a
-    // player — which is exactly what made the pre-2.5 bug so hard to diagnose.
+    // player - which is exactly what made the pre-2.5 bug so hard to diagnose.
     private void sendFixedStatus(CommandSender sender) {
         sender.sendMessage(messages.get("status.fixed.header"));
 
@@ -338,8 +338,8 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         // through the same PerPlayerOverride machinery the two permission features use, so a
         // server running ONLY the throttle had its players actively overridden while the one
         // command whose job is to show that answered "disabled" and listed nothing. The rows
-        // were already built for it — FixedOverrideInfo carries viewFromAfk/simFromAfk and
-        // the renderer below prints status.fixed.source-afk for them — only the gate never
+        // were already built for it - FixedOverrideInfo carries viewFromAfk/simFromAfk and
+        // the renderer below prints status.fixed.source-afk for them - only the gate never
         // let anyone reach them. Same shape as the 2.7.1 sweep bug: a feature gated on an
         // unrelated flag, which is why DistanceEngine#tick() lists all three.
         if (!config.perPlayerFixedViewEnabled && !config.perPlayerFixedSimEnabled
@@ -375,7 +375,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                 "simPrefix", config.perPlayerFixedSimPermPrefix));
     }
 
-    // FEATURE: profiles — swap a handful of tuning values wholesale for events or peak
+    // FEATURE: profiles - swap a handful of tuning values wholesale for events or peak
     // hours without hand-editing config.yml mid-event.
     private void sendProfile(CommandSender sender, String[] args) {
         java.util.Set<String> names = new java.util.LinkedHashSet<>();
@@ -450,7 +450,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                     "stddev", String.format("%.2f", msptTracker.getMsptStdDev()),
                     "threshold", String.format("%.1f", config.msptVarianceThreshold)));
         }
-        // FEATURE: per-world-mspt — the whole point of the feature is being able to name
+        // FEATURE: per-world-mspt - the whole point of the feature is being able to name
         // the world responsible, so /vdt mspt is where that has to show up.
         sendPerWorldMspt(sender);
 
@@ -512,7 +512,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                                int simDist, int viewDist, int durationMinutes, String label) {
         // Nothing below may run with an out-of-range value: applyOverride() registers the
         // override BEFORE applying it, so a value the Bukkit setter rejects does not just
-        // fail once — it stays in the map and checkWorld() throws on it again every cycle,
+        // fail once - it stays in the map and checkWorld() throws on it again every cycle,
         // stopping the engine until /vdt reload. The command therefore refuses outright
         // rather than clamping, so the admin is told what happened instead of silently
         // getting a different number than they typed.
@@ -529,7 +529,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
             int s = simDist  >= 0 ? simDist  : w.getSimulationDistance();
             int v = viewDist >= 0 ? viewDist : w.getViewDistance();
             if (v < s) {
-                // FIX: silently clamping here was confusing — an admin running
+                // FIX: silently clamping here was confusing - an admin running
                 // /vdt viewdistance 5 while sim is 8 would see nothing happen and no explanation.
                 sender.sendMessage(messages.get("override.view-below-sim",
                         "world", w.getName(), "view", v, "sim", s));
@@ -554,7 +554,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                 : messages.get("override.applied-permanent", "label", label));
     }
 
-    // FEATURE: /vdt pregen — manual control over the same engine the automatic
+    // FEATURE: /vdt pregen - manual control over the same engine the automatic
     // zero-player trigger drives, deliberately not a second implementation.
     private void handlePregen(CommandSender sender, String[] args) {
         PreGenerator pregen = engine.preGenerator();
@@ -586,7 +586,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                 int cx, cz;
                 // Reading the sender's own position is legal even on Folia: a player's
                 // command runs on that player's region thread, and the branch is guarded on
-                // the sender actually being a player — the console never reaches it.
+                // the sender actually being a player - the console never reaches it.
                 if (hasFlag(args, "--here") && sender instanceof Player player) {
                     cx = player.getLocation().getBlockX() >> 4;
                     cz = player.getLocation().getBlockZ() >> 4;
@@ -675,7 +675,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         }
     }
 
-    /** "2h 14m" / "3m 20s" / "45s" — for the pre-generation ETA. */
+    /** "2h 14m" / "3m 20s" / "45s" - for the pre-generation ETA. */
     private String formatDuration(long seconds) {
         if (seconds < 60) return seconds + "s";
         long minutes = seconds / 60;
@@ -780,7 +780,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
     /**
      * Reports what the server's own history says about its settings.
      *
-     * Suggestions only — nothing here changes a value. Each finding names the option and the
+     * Suggestions only - nothing here changes a value. Each finding names the option and the
      * observation behind it, so an admin can disagree with the reasoning rather than having to
      * take a number on trust.
      */
@@ -810,7 +810,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         List<WorldMsptSample> samples = perWorld.samples();
 
         if (samples.isEmpty()) {
-            // "disabled", "warming up", or the reason it could not start — an admin who
+            // "disabled", "warming up", or the reason it could not start - an admin who
             // turned this on and sees nothing needs to be told which of those it is.
             sender.sendMessage(messages.get("mspt.perworld.state", "state", perWorld.describe()));
             return;
@@ -836,7 +836,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                     "flags", flags));
 
             // Only worth a second line when attribution actually moved the figure this
-            // world is judged by — otherwise it just repeats the server-wide number.
+            // world is judged by - otherwise it just repeats the server-wide number.
             double factor = perWorld.attributionFactor(sample.world(), activeWorlds);
             if (factor != 1.0) {
                 sender.sendMessage(messages.get("mspt.perworld.judged",

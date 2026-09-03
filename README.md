@@ -67,7 +67,7 @@ On top of the mode itself:
 
 **Simulation first, view second.** With `prioritize-simulation-distance` on, view distance isn't touched until simulation distance is already at the world minimum. Simulation is the one that costs TPS, view is the one players see, so spend the cheap one first.
 
-**It can tell your worlds apart.** The server publishes one MSPT figure for everything, so a single world melting down drags every other world's distance down with it — the quiet ones get punished for their neighbour. With `per-world-mspt` on, the tick is split between worlds and each is judged by the part it actually causes. Off by default; see below.
+**It can tell your worlds apart.** The server publishes one MSPT figure for everything, so a single world melting down drags every other world's distance down with it - the quiet ones get punished for their neighbour. With `per-world-mspt` on, the tick is split between worlds and each is judged by the part it actually causes. Off by default; see below.
 
 ---
 
@@ -85,23 +85,23 @@ judged at     = server MSPT x attribution
 
 So a world pulling exactly its weight is judged by the plain server figure, unchanged. A world pulling twice its weight is judged at twice the figure and shrinks first; a quiet one is judged at less and is left alone, or keeps growing while its neighbour gives ground.
 
-**Your thresholds keep meaning what they meant.** This scales the figure the existing `decrease-mspt-threshold` is compared against — it does not replace it with a smaller per-world number. Nothing needs re-tuning, and on a single-world server the feature changes nothing at all.
+**Your thresholds keep meaning what they meant.** This scales the figure the existing `decrease-mspt-threshold` is compared against - it does not replace it with a smaller per-world number. Nothing needs re-tuning, and on a single-world server the feature changes nothing at all.
 
 Where the numbers come from depends on the platform:
 
-- **Paper** (and forks like Purpur) estimates. There's no per-world timing to read, so the tick is split by what each world made the server walk — entities, tickable block entities, loaded chunks. Reliable for ranking worlds; it will misjudge a world that's cheap by volume and expensive by content, like a few hundred hoppers feeding each other.
+- **Paper** (and forks like Purpur) estimates. There's no per-world timing to read, so the tick is split by what each world made the server walk - entities, tickable block entities, loaded chunks. Reliable for ranking worlds; it will misjudge a world that's cheap by volume and expensive by content, like a few hundred hoppers feeding each other.
 - **Folia** measures region tick times directly, and that turns out to mean per-world MSPT does nothing there by default. A region that keeps up reports the tick rate itself, so every world reads the same and there is no split to act on; the figure only becomes informative once a region falls behind. Set `prefer-exact-source: false` to run the estimating proxy on Folia instead, which does tell worlds apart. A laggy region with no players near it isn't probed either way.
 
 `/vdt mspt` shows the breakdown, which world is worst, and whether each figure is measured or estimated. `/vdt simulate` says so in its reason line when a world is being judged by an adjusted figure.
 
-If the measurement is unavailable for any reason — still warming up, or the library failed to start — every world falls back to the plain server-wide figure, which is what the plugin did before this existed.
+If the measurement is unavailable for any reason - still warming up, or the library failed to start - every world falls back to the plain server-wide figure, which is what the plugin did before this existed.
 
 ---
 
 ## Placeholders
 
 With PlaceholderAPI installed, everything the plugin knows is available on a scoreboard or in
-a chat format. The identifier is `viewdistancetweaks` — not `vdt`, which is the first thing
+a chat format. The identifier is `viewdistancetweaks` - not `vdt`, which is the first thing
 everybody tries.
 
 **Server-wide**
@@ -120,7 +120,7 @@ everybody tries.
 | `%viewdistancetweaks_ticking_chunk_count%` | ticking chunks across every world |
 | `%viewdistancetweaks_nonticking_chunk_count%` | non-ticking chunks across every world |
 
-**Per world.** Append the world name — `%viewdistancetweaks_view_distance_world_nether%`.
+**Per world.** Append the world name - `%viewdistancetweaks_view_distance_world_nether%`.
 Without a name, the server's first world is used.
 
 | Placeholder | Gives |
@@ -631,7 +631,7 @@ reactive-mode-settings:
 # ---------------------------------------------------------------------------
 # The server reports one MSPT figure for everything. When a single world is
 # responsible for the load, that one number drags every world down with it and
-# all of them get throttled — including the quiet ones that were not the
+# all of them get throttled - including the quiet ones that were not the
 # problem.
 #
 # With this on, the plugin splits the server tick between worlds and judges
@@ -650,7 +650,7 @@ per-world-mspt:
 
   # How many ticks between per-world cost readings. The server tick time itself
   # is read every tick regardless, so raising this does not make the plugin
-  # slower to notice lag spikes — it only makes the split between worlds
+  # slower to notice lag spikes - it only makes the split between worlds
   # refresh less often. Raise it on servers with very many worlds.
   # Default: 20 (once per second)
   sample-interval: 20
@@ -661,7 +661,7 @@ per-world-mspt:
   # Note what this costs: a measured Folia figure is a region's tick PERIOD, and
   # every region that is keeping up reports the tick rate itself. So the per-world
   # split comes out even no matter which world is busy, and there is nothing to
-  # attribute — with this on, per-world MSPT has no effect on Folia until regions
+  # attribute - with this on, per-world MSPT has no effect on Folia until regions
   # actually fall behind. Set it to false to use the estimating proxy on Folia too,
   # which is less precise but can tell a busy world from an idle one.
   # Default: true

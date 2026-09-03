@@ -150,7 +150,7 @@ class PerWorldMsptAttributionTest {
     @DisplayName("a measured source is never rescaled, because its shares carry no information")
     void exactSourceIsLeftAlone() {
         // Regression, seen on a live Folia server. An exact source reports a region's tick
-        // PERIOD, and every region keeping up reports the tick rate — so the shares come out
+        // PERIOD, and every region keeping up reports the tick rate - so the shares come out
         // evenly split regardless of which world is busy. Redistributing by them scaled every
         // world, including the one holding all the players, by the same arbitrary 0.50.
         PerWorldMsptTracker tracker = new PerWorldMsptTracker(null, config,
@@ -163,7 +163,7 @@ class PerWorldMsptAttributionTest {
     }
 
     // -------------------------------------------------------------------------
-    // Degradation — every one of these has to yield plain server-wide behaviour
+    // Degradation - every one of these has to yield plain server-wide behaviour
     // -------------------------------------------------------------------------
 
     @Test

@@ -9,7 +9,7 @@ import java.util.Locale;
 /**
  * Looks at what this server has actually been doing and suggests config values that fit it.
  *
- * <p>Presets guess from a category — "small server", "large network" — which is better than
+ * <p>Presets guess from a category - "small server", "large network" - which is better than
  * nothing and worse than measuring. This measures: it reads the change history the engine
  * already keeps and the (chunk count, MSPT) pairs behind the prediction, and reports what
  * those say about the settings currently in force.
@@ -57,7 +57,7 @@ public final class ConfigAnalyzer {
 
         if (samples.size() < MIN_SAMPLES) {
             findings.add(new Finding(Severity.FINE, "-",
-                    "Not enough data yet — leave it running for an hour or so.",
+                    "Not enough data yet - leave it running for an hour or so.",
                     "Only " + samples.size() + " MSPT samples so far; " + MIN_SAMPLES
                             + " are needed before any of this would mean anything."));
             return findings;
@@ -92,7 +92,7 @@ public final class ConfigAnalyzer {
     private void headroom(List<Finding> findings, double meanMspt, double peakMspt) {
         if (peakMspt < config.increaseMsptThreshold * 0.5) {
             findings.add(new Finding(Severity.SUGGESTION, "world-settings.<world>.max-view-distance",
-                    "Raise the per-world maximums — this server has room to spare.",
+                    "Raise the per-world maximums - this server has room to spare.",
                     String.format(Locale.ROOT,
                             "Peak MSPT was %.1fms against an increase threshold of %.1fms. "
                                     + "It never came close to being busy, so the ceiling is what is limiting view distance, not performance.",
@@ -109,7 +109,7 @@ public final class ConfigAnalyzer {
             // decrease threshold lands on 40 for the default 47, which is the shipped pair.
             double suggested = Math.max(1.0, config.decreaseMsptThreshold * 0.85);
             findings.add(new Finding(Severity.PROBLEM, "reactive-mode-settings.increase-mspt-threshold",
-                    String.format(Locale.ROOT, "Widen the gap — try %.0f, keeping decrease at %.0f.",
+                    String.format(Locale.ROOT, "Widen the gap - try %.0f, keeping decrease at %.0f.",
                             suggested, config.decreaseMsptThreshold),
                     String.format(Locale.ROOT,
                             "Only %.1fms separates the two thresholds. That is the dead zone the distance "
@@ -120,7 +120,7 @@ public final class ConfigAnalyzer {
                     "This server is over its decrease threshold on average, not just at peaks.",
                     String.format(Locale.ROOT,
                             "Mean MSPT %.1fms is above the %.1fms threshold. The plugin will hold distances "
-                                    + "at the minimum and cannot fix the underlying load — look for the cause first.",
+                                    + "at the minimum and cannot fix the underlying load - look for the cause first.",
                             meanMspt, config.decreaseMsptThreshold)));
         }
     }
@@ -182,7 +182,7 @@ public final class ConfigAnalyzer {
         double used = peakChunks / target;
         if (used > 0.95 && peakMspt < config.increaseMsptThreshold) {
             findings.add(new Finding(Severity.SUGGESTION, "proactive-mode-settings.global-ticking-chunk-count-target",
-                    String.format(Locale.ROOT, "Raise the targets — try %d ticking.",
+                    String.format(Locale.ROOT, "Raise the targets - try %d ticking.",
                             (int) (config.globalTickingChunkTarget * 1.3)),
                     String.format(Locale.ROOT,
                             "Chunk count reached %.0f%% of the budget while peak MSPT stayed at %.1fms, below the "
@@ -190,7 +190,7 @@ public final class ConfigAnalyzer {
                             used * 100, peakMspt, config.increaseMsptThreshold)));
         } else if (used < 0.4 && peakMspt > config.decreaseMsptThreshold) {
             findings.add(new Finding(Severity.SUGGESTION, "proactive-mode-settings.global-ticking-chunk-count-target",
-                    String.format(Locale.ROOT, "Lower the targets — try %d ticking.",
+                    String.format(Locale.ROOT, "Lower the targets - try %d ticking.",
                             (int) (config.globalTickingChunkTarget * 0.7)),
                     String.format(Locale.ROOT,
                             "MSPT peaked at %.1fms while only %.0f%% of the chunk budget was in use. The budget is "

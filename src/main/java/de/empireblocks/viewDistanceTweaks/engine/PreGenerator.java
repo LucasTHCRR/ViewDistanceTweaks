@@ -28,11 +28,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Doing it safely is the whole problem, and the design follows from three constraints:
  *
  * 1. It must never be the reason a server lags. Generation is throttled against the same
- *    rolling MSPT average the rest of the engine uses — not an instantaneous reading, which
+ *    rolling MSPT average the rest of the engine uses - not an instantaneous reading, which
  *    would produce a second, competing control loop that fights the distance logic.
  * 2. It must never be the reason a server runs out of memory. Mass generation can exhaust
  *    the heap inside a single 30-second check cycle, so this reads {@link MemoryMonitor}
- *    directly rather than the engine's cached figure, and STOPS rather than throttles —
+ *    directly rather than the engine's cached figure, and STOPS rather than throttles -
  *    a slower path to an OutOfMemoryError is still an OutOfMemoryError.
  * 3. It must survive a restart. Progress is written to disk, so a run that is interrupted
  *    by a crash or a nightly reboot resumes exactly where it stopped instead of silently
@@ -52,7 +52,7 @@ public final class PreGenerator {
      * FIX: finish() deleted the progress file and left nothing behind saying the work was
      * done, while abandonInFlight() set stateProbed, so maybeAutoStart() skipped loadState()
      * and simply called start() again on the same spawn centre and radius. An idle server
-     * therefore re-walked the whole area forever — 251,001 chunks per lap at the default
+     * therefore re-walked the whole area forever - 251,001 chunks per lap at the default
      * radius of 250, each probe pulling its chunk into the heap. The marker is compared
      * against the area the config currently asks for, so raising the radius or pointing the
      * feature at another world still starts a run; only repeating finished work is stopped.
@@ -106,7 +106,7 @@ public final class PreGenerator {
      * Chunks that turned out to exist already.
      *
      * FIX: this was a plain int while `generated` right above it is an AtomicInteger for
-     * exactly the stated reason — both are now incremented from the asynchronous chunk
+     * exactly the stated reason - both are now incremented from the asynchronous chunk
      * callback, on Folia from several region threads at once. Increments were being lost
      * and the main thread could read a stale value into /vdt pregen status and the state file.
      */
@@ -115,7 +115,7 @@ public final class PreGenerator {
     /** Chunk requests handed to the server that have not completed yet. */
     private final AtomicInteger inFlight = new AtomicInteger(0);
 
-    /** Existence probes outstanding — cheap next to a generation, so they get their own cap. */
+    /** Existence probes outstanding - cheap next to a generation, so they get their own cap. */
     private final AtomicInteger probesInFlight = new AtomicInteger(0);
 
     /**
@@ -128,7 +128,7 @@ public final class PreGenerator {
             new java.util.concurrent.ConcurrentLinkedDeque<>();
 
     /**
-     * Every spiral position this run has started and not yet finished — probed but not
+     * Every spiral position this run has started and not yet finished - probed but not
      * answered, answered but not yet generated, or generating right now.
      *
      * FIX: progress used to be derived by subtracting the *count* of outstanding work from
@@ -136,7 +136,7 @@ public final class PreGenerator {
      * recently probed ones, and probes complete out of order, so they are not: with
      * position 5 still waiting and the frontier at 100, the saved resume point was 99 and
      * chunk 5 was never built. A sorted set of the actual positions answers the question
-     * the state file needs — the lowest position that is not finished — instead of
+     * the state file needs - the lowest position that is not finished - instead of
      * approximating it. It also covers chunks that have left the pending queue and are
      * mid-generation, which the old arithmetic counted as done before they existed.
      */
@@ -213,7 +213,7 @@ public final class PreGenerator {
     }
 
     public String start(World world, int centerChunkX, int centerChunkZ, int radiusChunks, boolean manual) {
-        if (running) return "a pre-generation run is already active — stop or cancel it first";
+        if (running) return "a pre-generation run is already active - stop or cancel it first";
         if (world == null) return "world not found";
         if (radiusChunks < 1) return "radius must be at least 1 chunk";
         if (radiusChunks > config.pregenMaxRadius) {
@@ -244,7 +244,7 @@ public final class PreGenerator {
     /**
      * Admin-requested pause. Progress is kept and stays on disk.
      *
-     * FIX: this returned early on `paused`, which also covers an AUTOMATIC pause — the
+     * FIX: this returned early on `paused`, which also covers an AUTOMATIC pause - the
      * engine's own hold for players online, high MSPT or a tight heap. So /vdt pregen pause
      * during one of those did nothing at all while the command reported "paused", and the
      * moment the blocker cleared, tick() lifted its own pause and the run carried on. Only
@@ -281,7 +281,7 @@ public final class PreGenerator {
         if (!running) return;
         paused = true;
         autoPaused = false;
-        pauseReason = "stopped — progress kept, use /vdt pregen resume to continue";
+        pauseReason = "stopped - progress kept, use /vdt pregen resume to continue";
         chunkGenTracker.clearPreGenClaims();
         save();
         plugin.getLogger().info("Pre-generation stopped at " + generated.get() + "/" + totalChunks() + " chunks. Progress kept.");
@@ -297,7 +297,7 @@ public final class PreGenerator {
         rateSamples.clear();
         abandonInFlight();
         deleteState();
-        plugin.getLogger().info("Pre-generation cancelled — progress discarded.");
+        plugin.getLogger().info("Pre-generation cancelled - progress discarded.");
     }
 
     // -------------------------------------------------------------------------
@@ -308,7 +308,7 @@ public final class PreGenerator {
      * Draws a line under the current run: anything still in flight belongs to it and must
      * not be charged to whatever comes next.
      *
-     * Bumping the token is what abandons those callbacks — resetting the counter alone
+     * Bumping the token is what abandons those callbacks - resetting the counter alone
      * would let them decrement past zero as they arrive. Also marks the progress file as
      * already looked for, because every caller either just wrote it or just deleted it.
      */
@@ -331,7 +331,7 @@ public final class PreGenerator {
         // Work happens on an interval, not every tick: chunk generation is asynchronous and
         // submitting on every tick would just pile up requests faster than they complete.
         // FIX: the auto-start check used to sit above this, so on an empty server with no
-        // active run it read the progress file off disk on EVERY tick — twenty file reads
+        // active run it read the progress file off disk on EVERY tick - twenty file reads
         // per second, forever.
         if (++tickCounter < Math.max(config.pregenTickInterval, 1)) return;
         tickCounter = 0;
@@ -413,12 +413,12 @@ public final class PreGenerator {
         // terrain that already exists advanced at the same few chunks per batch as one
         // building new terrain. Resuming a large run near spawn crawled for hours over
         // ground it had nothing to do on. Existence is a cheap lookup next to a generation
-        // pass, so it gets its own, far larger allowance — computed as probeBudget below.
+        // pass, so it gets its own, far larger allowance - computed as probeBudget below.
 
         // FIX (Folia): the existence check used to be world.isChunkGenerated(cx, cz), a
         // synchronous call that blocks inside CraftWorld on a CompletableFuture. On Folia
         // that parked the global region thread on a future only that thread could have
-        // completed — the server stopped ticking entirely, the watchdog reported the
+        // completed - the server stopped ticking entirely, the watchdog reported the
         // global region missing for 30 seconds and it never came back. With
         // idle-pregeneration's default start-when-empty, that fired on its own the moment
         // the last player logged off.
@@ -426,11 +426,11 @@ public final class PreGenerator {
         // The probe below asks the same question without blocking anyone:
         // getChunkAtAsync(x, z, false) completes with the chunk when it exists and with
         // null when it would have to be generated, and it generates nothing either way.
-        // Existing chunks are therefore still skipped far faster than they are built —
-        // the property that keeps a resumed run from crawling over explored ground — but
+        // Existing chunks are therefore still skipped far faster than they are built -
+        // the property that keeps a resumed run from crawling over explored ground - but
         // the answer now arrives in a callback instead of on the calling thread.
-        // Probing is allowed to run ahead of generation — that is what keeps a resumed run
-        // from crawling over explored ground — but only by a bounded window. Without a cap
+        // Probing is allowed to run ahead of generation - that is what keeps a resumed run
+        // from crawling over explored ground - but only by a bounded window. Without a cap
         // the spiral is walked to its end within seconds while the backlog of chunks still
         // to build grows to the size of the whole run: progress then reports 100% with
         // thousands of chunks outstanding, and a restart at that point loses every one of
@@ -454,7 +454,7 @@ public final class PreGenerator {
             }
             probe(world, index++);
         }
-        // FIX: this used to write the progress file after every batch — several times a
+        // FIX: this used to write the progress file after every batch - several times a
         // second, for a run lasting hours. The file only has to be recent enough that a
         // crash costs seconds of work, not accurate to the individual chunk.
         saveThrottled();
@@ -475,7 +475,7 @@ public final class PreGenerator {
         scheduler.runForChunk(world, cx, cz, () -> {
             // FIX: the counter used to be decremented on this path too, but abandonInFlight()
             // has already zeroed it by the time a stale callback arrives, so every one of
-            // them drove it negative — which then widened the probe window of the run that
+            // them drove it negative - which then widened the probe window of the run that
             // came after. Guarded the way inFlight always was.
             if (runToken.get() != token) return;
             try {
@@ -550,7 +550,7 @@ public final class PreGenerator {
         // the guard held; on Folia a run that was cancelled or finished in between left the
         // task reading the token of the run that came NEXT. Its callback then decremented
         // that run's inFlight (past zero, widening its batch budget), counted a chunk it had
-        // not built, and released an index from its `unresolved` set — which is exactly what
+        // not built, and released an index from its `unresolved` set - which is exactly what
         // resolvedIndex() and therefore the saved resume point are derived from, so the new
         // run skipped ground it never generated. probe() has always captured at dispatch;
         // this path has to do the same.
@@ -567,7 +567,7 @@ public final class PreGenerator {
             java.util.concurrent.CompletableFuture<?> future =
                     world.getChunkAtAsync(cx, cz, true);
             future.whenComplete((chunk, error) -> {
-                // The run this chunk belonged to is over — its counters are not ours to touch.
+                // The run this chunk belonged to is over - its counters are not ours to touch.
                 if (runToken.get() != token) return;
                 inFlight.decrementAndGet();
                 // Released either way: a chunk that could not be built is not going to be
@@ -597,7 +597,7 @@ public final class PreGenerator {
      * A chunk request was refused. Shared by the probe and the generation path.
      *
      * FIX: this used to call cancel(), which deletes the progress file outright, so a single
-     * refused request threw away an entire run — hours of generation on a large radius — and
+     * refused request threw away an entire run - hours of generation on a large radius - and
      * the log line blamed the server jar whatever the real cause was. stop() keeps the
      * progress and leaves the run resumable once the cause is understood; the operator pause
      * it sets is not lifted automatically, so nothing retries the failure in a loop.
@@ -606,9 +606,9 @@ public final class PreGenerator {
         boolean apiMissing = t instanceof NoSuchMethodError || t instanceof UnsupportedOperationException;
         plugin.getLogger().warning(apiMissing
                 ? "Pre-generation needs Paper's async chunk API (" + t.getClass().getSimpleName()
-                  + ") — run stopped, progress kept."
+                  + ") - run stopped, progress kept."
                 : "Pre-generation could not request chunk " + cx + "," + cz + " (" + t
-                  + ") — run stopped, progress kept. Use /vdt pregen resume to continue.");
+                  + ") - run stopped, progress kept. Use /vdt pregen resume to continue.");
         stop();
     }
 
@@ -616,7 +616,7 @@ public final class PreGenerator {
      * Records where the run stands, so the rate reflects real progress.
      *
      * Generated chunks are sampled alongside processed ones because the two cost wildly
-     * different amounts and a single blended figure is worse than useless — see
+     * different amounts and a single blended figure is worse than useless - see
      * {@link #etaSeconds()}.
      */
     private synchronized void sampleRate() {
@@ -630,8 +630,8 @@ public final class PreGenerator {
         running = false;
         paused = false;
         chunkGenTracker.clearPreGenClaims();
-        // Remembered before abandonInFlight() clears the run's parameters is not a concern —
-        // it does not touch them — but the marker has to be written before the progress file
+        // Remembered before abandonInFlight() clears the run's parameters is not a concern -
+        // it does not touch them - but the marker has to be written before the progress file
         // is deleted, or a crash in between would leave nothing on record at all.
         // Only automatic runs: a manual one was asked for explicitly and is not something
         // the zero-player trigger would have started, so it says nothing about that area.
@@ -709,7 +709,7 @@ public final class PreGenerator {
      * NOT the probe frontier: a chunk that has only been asked about, or that is waiting
      * for a generation slot, is not done. Reporting the frontier made a run announce 100%
      * while thousands of chunks were still queued behind it, and an ETA computed from that
-     * is worse than none — the same reason etaSeconds() divides by the generation rate.
+     * is worse than none - the same reason etaSeconds() divides by the generation rate.
      */
     public int processedCount() { return Math.min(resolvedIndex(), totalChunks()); }
 
@@ -748,7 +748,7 @@ public final class PreGenerator {
         return rateOver(1);
     }
 
-    /** Chunks actually generated per second — the figure that decides when a run finishes. */
+    /** Chunks actually generated per second - the figure that decides when a run finishes. */
     public synchronized double generationRate() {
         return rateOver(2);
     }
@@ -775,12 +775,12 @@ public final class PreGenerator {
      * FIX: this used to divide the remaining chunks by the blended rate, which made the
      * number swing by two orders of magnitude depending on which phase the window happened
      * to cover. A resumed run crossing already-built terrain reported "2m 20s" at 1000
-     * chunks/s while genuinely generating at 11 — an estimate off by a factor of a hundred,
+     * chunks/s while genuinely generating at 11 - an estimate off by a factor of a hundred,
      * for a run that had hours left. An estimate nobody can trust is worse than none,
      * because people act on it.
      *
      * Generation rate is the right divisor. The spiral walks outward from the centre, and
-     * the terrain that already exists is the explored area around spawn — contiguous and
+     * the terrain that already exists is the explored area around spawn - contiguous and
      * near the middle. So once the run starts generating, it has left the explored region
      * and what remains is overwhelmingly new. While it is still only skipping there is no
      * generation rate to divide by, and the honest answer is that it is not known yet.
@@ -845,8 +845,8 @@ public final class PreGenerator {
             radius    = o.get("radius").getAsInt();
             index     = o.get("index").getAsInt();
 
-            // FIX: the file was trusted as written. A radius past the configured maximum —
-            // an old file kept after the limit was lowered, or one edited by hand — resumed
+            // FIX: the file was trusted as written. A radius past the configured maximum -
+            // an old file kept after the limit was lowered, or one edited by hand - resumed
             // a run that start() would have refused outright, and a radius of zero or less
             // made totalChunks() nonsense. The same bounds apply however a run begins.
             if (radius < 1 || radius > config.pregenMaxRadius) {
@@ -870,7 +870,7 @@ public final class PreGenerator {
             return true;
         } catch (Exception e) {
             plugin.getLogger().warning("Could not read " + STATE_FILE + " (" + e.getMessage()
-                    + ") — starting without a resumed run.");
+                    + ") - starting without a resumed run.");
             return false;
         }
     }
@@ -909,7 +909,7 @@ public final class PreGenerator {
                     o.get("centerX").getAsInt(), o.get("centerZ").getAsInt(), o.get("radius").getAsInt());
         } catch (Exception e) {
             plugin.getLogger().warning("Could not read " + DONE_FILE + " (" + e.getMessage()
-                    + ") — idle pre-generation will treat the area as unfinished.");
+                    + ") - idle pre-generation will treat the area as unfinished.");
         }
     }
 

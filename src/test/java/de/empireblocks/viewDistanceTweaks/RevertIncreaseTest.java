@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * This had no coverage at all, and it resists testing on a running server: the state it acts
  * on lives for exactly one check, so hitting it means changing a threshold inside a two-second
- * window. Three attempts on a live server missed it. It is worth pinning down anyway — the
+ * window. Three attempts on a live server missed it. It is worth pinning down anyway - the
  * feature exists to stop the "jump to max, then crawl back" loop, it has its own bStats
  * counter, and a silent failure would look exactly like the loop it prevents.
  */
@@ -130,7 +130,7 @@ class RevertIncreaseTest {
 
         assertTrue(world.sim >= 10, "a healthy server must not undo its own increase, got " + world.sim);
         assertFalse(revertStillPending(),
-                "the pending revert is consumed either way — it is only valid for one check");
+                "the pending revert is consumed either way - it is only valid for one check");
         assertEquals(0, engine.getAndResetRevertEventCount());
     }
 

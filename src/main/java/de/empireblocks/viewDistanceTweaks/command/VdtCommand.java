@@ -819,11 +819,10 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(messages.get("mspt.perworld.header", "source", perWorld.describe()));
 
         double globalMspt = msptTracker.getAverageMspt();
-        int activeWorlds = 0;
-        for (World world : Bukkit.getWorlds()) {
-            if (!world.getPlayers().isEmpty()) activeWorlds++;
-        }
-        activeWorlds = Math.max(activeWorlds, 1);
+        // Taken from the engine rather than counted here: this listing explains the factor
+        // the engine is applying right now, and a world that emptied since the last refresh
+        // would otherwise make the two disagree on screen.
+        int activeWorlds = engine.getActiveWorlds();
 
         for (WorldMsptSample sample : samples) {
             String flags = "";

@@ -321,6 +321,23 @@ public final class DistanceEngine {
         return tickCounter;
     }
 
+    // Worlds with at least one player — what per-world MSPT attribution splits the tick
+    // between. Never below 1, so callers can divide by it without guarding.
+    static int countActiveWorlds() {
+        int active = 0;
+        for (World world : Bukkit.getWorlds()) {
+            if (!world.getPlayers().isEmpty()) active++;
+        }
+        return Math.max(active, 1);
+    }
+
+    // The count the last refresh judged by. Anything reporting on a decision the engine has
+    // already made must read this instead of counting again — between two refreshes the live
+    // number can have moved while the engine is still acting on this one.
+    public int getActiveWorlds() {
+        return cachedActiveWorlds;
+    }
+
     // -1 if disabled, so callers can tell "not scheduled" apart from "0 ticks left"
     public long getTicksUntilNextCheck(String worldName) {
         if (!config.pluginEnabled) return -1;
@@ -415,14 +432,10 @@ public final class DistanceEngine {
                 && msptStdDev > config.msptVarianceThreshold
                 && globalMspt >= config.msptVarianceMinAvgMspt;
 
-        // FEATURE: per-world-mspt — counted here rather than read from cachedActiveWorlds so
-        // the preview stands on its own and stays correct when it runs before the first
-        // snapshot refresh.
-        int planActiveWorlds = 0;
-        for (World world : Bukkit.getWorlds()) {
-            if (!world.getPlayers().isEmpty()) planActiveWorlds++;
-        }
-        planActiveWorlds = Math.max(planActiveWorlds, 1);
+        // FEATURE: per-world-mspt — counted live rather than read from the cached snapshot
+        // so the preview stands on its own and stays correct when it runs before the first
+        // refresh has happened.
+        int planActiveWorlds = countActiveWorlds();
 
         // FIX: this used to inline "chunkWeight * (priorityWorld ? 1.5 : 1)" while the live
         // path in refreshGlobalSnapshot() uses weightOf(), which additionally divides by the
@@ -583,6 +596,12 @@ public final class DistanceEngine {
         // of the global budget (previously chunkWeight was only used to shrink the
         // *counted* totals, never to affect each world's own target).
         double totalWeight = 0.0;
+        // FEATURE: per-world-mspt — activeWorlds is the divisor for "fair share". Counted
+        // over worlds with players because those are the ones this engine actually adjusts;
+        // counting empty worlds too would shrink every fair share and make every populated
+        // world look like it is pulling more than its weight. Counted in this loop rather
+        // than a second one because it is the same emptiness test totalWeight already needs.
+        int activeWorlds = 0;
         for (World world : Bukkit.getWorlds()) {
             WorldSettings ws = config.getSettings(world.getName());
             int[] counts = countChunks(world, ws);
@@ -590,18 +609,10 @@ public final class DistanceEngine {
             totalNonTicking += (int) (counts[1] * ws.chunkWeight);
             if (!world.getPlayers().isEmpty()) {
                 totalWeight += weightOf(world, ws);
+                activeWorlds++;
             }
         }
         cachedWeightSum = Math.max(totalWeight, 0.0001); // avoid division by zero
-
-        // FEATURE: per-world-mspt — the divisor for "fair share". Counted over worlds with
-        // players because those are the ones this engine actually adjusts; counting empty
-        // worlds too would shrink every fair share and make every populated world look like
-        // it is pulling more than its weight.
-        int activeWorlds = 0;
-        for (World world : Bukkit.getWorlds()) {
-            if (!world.getPlayers().isEmpty()) activeWorlds++;
-        }
         cachedActiveWorlds = Math.max(activeWorlds, 1);
 
         // Prediction sample

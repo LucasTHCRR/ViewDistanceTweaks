@@ -76,7 +76,13 @@ public final class DistanceEngine {
     private final PlayerSnapshot    playerSnapshot;
 
     // Cached once per global refresh so every world's check sees the same figure.
-    private double cachedFreeMemoryPercent = 100.0;
+    // FIX: this used to start at a literal 100.0, which /vdt status printed verbatim until
+    // the first check ran - up to start-delay after every boot and every reload, two minutes
+    // out of the box. The same line already showed the real live-heap figure beside it, so
+    // it contradicted itself ("100.0% ... 392MB live / 2048MB"). Seeded from an actual
+    // reading instead, which on a fresh server is a high number anyway - so nothing blocks
+    // before a measurement exists, which is what the literal was there for.
+    private double cachedFreeMemoryPercent = MemoryMonitor.freePercent();
 
     // FIX (2.7.1): the cluster bonus was recomputed on every call - twice per world per
     // check (sim formula and view formula) plus once per /vdt status - and each call runs
@@ -215,6 +221,12 @@ public final class DistanceEngine {
         tickCounter++;
         msptTracker.sampleTick();
         chunkGenTracker.tick();
+        // FEATURE: memory-safeguard - the free-heap figure is a low-water mark over the last
+        // minute, so it has to be fed far more often than the check cycle that reads it.
+        // Sampled here, in front of every return below, for the same reason the MSPT average
+        // is: a figure built only from moments the engine was active would describe those
+        // moments rather than the server.
+        MemoryMonitor.sample();
 
         // Both run before the plugin-enabled / start-delay / startup-grace returns below.
         // They are independent of distance management: pre-generation is most useful on a

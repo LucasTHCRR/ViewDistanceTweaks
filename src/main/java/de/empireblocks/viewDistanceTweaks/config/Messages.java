@@ -162,7 +162,7 @@ public final class Messages {
 
         // --- 2.7 subsystems ---
         DEFAULTS.put("status.profile", "&7Active profile: &b{profile}");
-        DEFAULTS.put("status.memory", "&7Free heap: {color}{free}% &7(min {threshold}% | {used}MB / {max}MB){warning}");
+        DEFAULTS.put("status.memory", "&7Free heap: {color}{free}% &7(min {threshold}% | {used}MB live / {max}MB){warning}");
         DEFAULTS.put("status.memory-blocking", " &c⚠ increases blocked");
         DEFAULTS.put("status.afk", "&7AFK players throttled: &f{count} &8(via {source})");
         DEFAULTS.put("status.ping", "&7High-ping players throttled: &f{count} &8(threshold {threshold}ms)");

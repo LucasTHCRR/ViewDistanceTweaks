@@ -614,7 +614,21 @@ emergency-relief:
 #
 # While free heap is below min-free-percent, ALL increases are blocked
 # regardless of MSPT. Decreases always stay allowed.
-# Measured against the -Xmx ceiling, not the currently allocated heap.
+#
+# "Free" means free of LIVE data, measured against the -Xmx ceiling. It is the
+# lowest heap usage seen in the last minute, not the usage right now: every
+# collector deliberately lets garbage pile up before reclaiming it, so a single
+# reading says more about where the GC cycle happens to be than about how much
+# memory the server actually needs. Right after a collection, usage IS the live
+# set, and that is what this compares against.
+#
+# FIXED in 2.11.1: the old reading also credited whatever the JVM was still
+# allowed to grow by. Start with -Xms equal to -Xmx - what Aikar's flags and
+# every hosting panel recommend - and the heap is committed up front, that
+# credit is permanently zero, and the reading collapses to raw occupancy. On
+# ZGC that blocked increases outright; on G1 it started once live data passed
+# roughly half the heap. If you lowered min-free-percent to work around it,
+# you can put it back.
 memory-safeguard:
   enabled: true
   min-free-percent: 15.0

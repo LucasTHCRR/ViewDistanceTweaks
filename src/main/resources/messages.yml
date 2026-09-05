@@ -53,7 +53,7 @@ status:
 
   # 2.7 subsystem lines (only shown when the feature is enabled)
   profile: "&7Active profile: &b{profile}"
-  memory: "&7Free heap: {color}{free}% &7(min {threshold}% | {used}MB / {max}MB){warning}"
+  memory: "&7Free heap: {color}{free}% &7(min {threshold}% | {used}MB live / {max}MB){warning}"
   memory-blocking: " &c⚠ increases blocked"
   afk: "&7AFK players throttled: &f{count} &8(via {source})"
   ping: "&7High-ping players throttled: &f{count} &8(threshold {threshold}ms)"

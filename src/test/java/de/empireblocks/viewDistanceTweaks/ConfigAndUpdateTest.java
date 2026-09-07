@@ -57,23 +57,52 @@ class ConfigAndUpdateTest {
     void versionComparison() {
         assertTrue(UpdateChecker.compareVersions("2.7.1-RELEASE", "2.7-RELEASE") > 0);
         assertTrue(UpdateChecker.compareVersions("2.7-RELEASE", "2.7.1-RELEASE") < 0);
-        assertEquals(0, UpdateChecker.compareVersions("2.7.1-RELEASE", "2.7.1"));
+        assertEquals(0, UpdateChecker.compareVersions("2.7.1-RELEASE", "2.7.1"),
+                "a bare number and an explicit -RELEASE are the same version");
 
-        // Shipping a pre-release: the suffix must not decide the ordering, or an alpha would
-        // look older than the release it follows and never be offered to anyone who asked
-        // for alphas. Only the numbers rank; the channel is filtered separately, by the
-        // release type Modrinth reports.
+        // The numbers decide first, so a pre-release on a higher number still outranks the
+        // release below it and reaches anyone who asked for alphas.
         assertTrue(UpdateChecker.compareVersions("2.11.0-ALPHA", "2.10.8-RELEASE") > 0);
-        assertTrue(UpdateChecker.compareVersions("2.11.0-ALPHA", "2.11.0-RELEASE") == 0);
         assertTrue(UpdateChecker.compareVersions("2.10.8-RELEASE", "2.11.0-ALPHA") < 0);
-        assertTrue(UpdateChecker.compareVersions("2.11.0-BETA", "2.11.0-ALPHA") == 0);
         assertEquals(0, UpdateChecker.compareVersions("2.7.0", "2.7"));
-        assertEquals(0, UpdateChecker.compareVersions("1.0-SNAPSHOT", "1.0-RELEASE"),
-                "the suffix carries no ordering information");
         // The case a plain string comparison gets wrong, which is why this exists.
         assertTrue(UpdateChecker.compareVersions("2.10-RELEASE", "2.9-RELEASE") > 0);
         assertTrue(UpdateChecker.compareVersions("3.0-RELEASE", "2.99.99") > 0);
         assertTrue(UpdateChecker.compareVersions("2.7.1", "10.0") < 0);
+    }
+
+    @Test
+    @DisplayName("a finished release outranks the pre-release that carried the same number")
+    void preReleaseRanksBelowItsRelease() {
+        // The bug: these compared EQUAL, so a server running the alpha was never told the
+        // finished version existed - no notification, and auto-update never staged it. It
+        // also meant this project could not publish a stable under the number its own
+        // pre-release already used, and had to burn a patch number to be seen at all.
+        assertTrue(UpdateChecker.compareVersions("2.11.0-RELEASE", "2.11.0-ALPHA") > 0,
+                "the release has to be visible to whoever is running the alpha");
+        assertTrue(UpdateChecker.compareVersions("2.11.0-ALPHA", "2.11.0-RELEASE") < 0);
+        assertTrue(UpdateChecker.compareVersions("2.11.0-RELEASE", "2.11.0-BETA") > 0);
+        assertTrue(UpdateChecker.compareVersions("2.11.0-BETA", "2.11.0-ALPHA") > 0,
+                "beta follows alpha");
+        assertTrue(UpdateChecker.compareVersions("2.11.0-RC1", "2.11.0-BETA") > 0);
+        assertTrue(UpdateChecker.compareVersions("2.11.0", "2.11.0-RC1") > 0,
+                "a bare number is the finished thing, same as -RELEASE");
+        assertTrue(UpdateChecker.compareVersions("1.0-SNAPSHOT", "1.0-RELEASE") < 0);
+
+        // Never in the other direction: nothing here may make an older version look newer.
+        assertTrue(UpdateChecker.compareVersions("2.10.8-RELEASE", "2.11.0-BETA") < 0);
+        assertTrue(UpdateChecker.compareVersions("2.11.0-ALPHA", "2.11.1-ALPHA") < 0);
+    }
+
+    @Test
+    @DisplayName("an unrecognised suffix ranks as a release, so no update is invented for it")
+    void unknownSuffixIsNeverGuessedIntoAnUpdate() {
+        // Withholding an update is recoverable; staging a jar that is not actually newer is
+        // not. Anything the rank does not know keeps behaving exactly as it did before.
+        assertEquals(0, UpdateChecker.compareVersions("1.4.0-FORK", "1.4.0-RELEASE"));
+        assertEquals(0, UpdateChecker.compareVersions("1.4.0+build7", "1.4.0"),
+                "build metadata carries no precedence");
+        assertEquals(0, UpdateChecker.compareVersions("1.4.0-RELEASE+build7", "1.4.0-RELEASE"));
     }
 
     // -------------------------------------------------------------------------

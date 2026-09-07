@@ -241,12 +241,27 @@ public final class UpdateChecker {
     // -------------------------------------------------------------------------
 
     /**
-     * Compares versions like "2.7.1-RELEASE" numerically: negative if a &lt; b, 0 if equal.
+     * Compares versions like "2.7.1-RELEASE": negative if a &lt; b, 0 if equal.
      *
-     * Only the leading dot-separated numeric part is significant, so "2.7.1-RELEASE" and
-     * "2.7.1" compare equal. A missing component counts as 0, which makes 2.7 older than
-     * 2.7.1 and equal to 2.7.0. Anything unparseable falls back to a string comparison
+     * The leading dot-separated numeric part decides, so 2.11 outranks 2.9 the way a plain
+     * string comparison never would. A missing component counts as 0, which makes 2.7 older
+     * than 2.7.1 and equal to 2.7.0. Anything unparseable falls back to a string comparison
      * rather than claiming an update exists.
+     *
+     * FIX: the numbers used to be the whole answer, on the stated grounds that ranking the
+     * suffix would make an alpha "look older than the release it follows" and never reach
+     * anyone who asked for alphas. That does not follow - 2.11.0-ALPHA outranks 2.10.8 on
+     * the numbers alone, which is the case the argument was about, and the suffix is only
+     * consulted when the numbers tie. What the rule actually did was hide a promotion:
+     * 2.11.0-RELEASE and 2.11.0-ALPHA compared EQUAL, so a server running the alpha was
+     * never told the finished version existed, and auto-update never staged it. Nor could
+     * this project publish a stable under the number its own pre-release already carried -
+     * it had to burn a patch number to make the release visible at all.
+     *
+     * Ties are therefore broken by {@link #channelRank}, the way semantic versioning does
+     * it: a pre-release ranks below the release with the same numbers. Unknown suffixes
+     * rank as a release, so an unrecognised scheme keeps behaving exactly as it did rather
+     * than being guessed into an update that does not exist.
      */
     public static int compareVersions(String a, String b) {
         if (a == null || b == null) return 0;
@@ -259,18 +274,55 @@ public final class UpdateChecker {
             int y = i < pb.length ? pb[i] : 0;
             if (x != y) return Integer.compare(x, y);
         }
-        return 0;
+        return Integer.compare(channelRank(a), channelRank(b));
     }
 
-    private static int[] numericParts(String version) {
-        // Cut everything from the first character that is neither a digit nor a dot,
-        // so "2.7.1-RELEASE" and "2.7.1+build3" both reduce to "2.7.1".
+    /**
+     * Where this version's suffix sits relative to the finished release: 0 for the earliest
+     * pre-release, 3 for a release.
+     *
+     * Only used to break a numeric tie. Anything not recognised counts as a release, which
+     * is the conservative end - it can only ever withhold an update, never invent one.
+     */
+    static int channelRank(String version) {
+        String suffix = suffixOf(version);
+        if (suffix.startsWith("ALPHA") || suffix.startsWith("SNAPSHOT")
+                || suffix.startsWith("DEV") || suffix.startsWith("PRE")) return 0;
+        if (suffix.startsWith("BETA")) return 1;
+        if (suffix.startsWith("RC")) return 2;
+        return 3;
+    }
+
+    /** The part after the numeric head, without build metadata or its separator, uppercased. */
+    private static String suffixOf(String version) {
+        String tail = version.substring(numericHeadEnd(version));
+        // "+build3" is metadata and carries no precedence, in semver or here.
+        int plus = tail.indexOf('+');
+        if (plus >= 0) tail = tail.substring(0, plus);
+        int start = 0;
+        while (start < tail.length()
+                && (tail.charAt(start) == '-' || tail.charAt(start) == '_' || tail.charAt(start) == '.')) {
+            start++;
+        }
+        return tail.substring(start).toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * Index of the first character that is neither a digit nor a dot - where the version
+     * number stops and its channel begins. Shared so the two readings cannot drift apart.
+     */
+    private static int numericHeadEnd(String version) {
         int end = 0;
         while (end < version.length()
                 && (Character.isDigit(version.charAt(end)) || version.charAt(end) == '.')) {
             end++;
         }
-        String head = version.substring(0, end);
+        return end;
+    }
+
+    private static int[] numericParts(String version) {
+        // "2.7.1-RELEASE" and "2.7.1+build3" both reduce to "2.7.1".
+        String head = version.substring(0, numericHeadEnd(version));
         if (head.isEmpty()) return new int[0];
 
         String[] raw = head.split("\\.");

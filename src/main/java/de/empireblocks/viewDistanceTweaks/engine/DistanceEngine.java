@@ -332,6 +332,7 @@ public final class DistanceEngine {
         temporaryOverrides.remove(worldName);
         // Keyed by world name for the same reason and forgotten for the same reason.
         complexityWeigher.forget(worldName);
+        chunkGenTracker.forget(worldName);
     }
 
     public long getTickCounter() {

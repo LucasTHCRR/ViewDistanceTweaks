@@ -154,6 +154,20 @@ public final class ChunkGenTracker implements Listener {
         preGenClaimed.clear();
     }
 
+    /**
+     * Drops the bookkeeping for a world that is no longer loaded.
+     *
+     * FIX: both maps are keyed by world name and nothing removed them, so a server that
+     * creates and discards worlds at runtime - minigame arenas, per-player plots - kept an
+     * entry per world for the lifetime of the process. DistanceEngine#forgetWorld() exists
+     * for exactly this and already cleared its own six maps and the complexity weigher,
+     * but not these two: the same leak, in the one per-world collection nobody came back to.
+     */
+    public void forget(String worldName) {
+        currentWindow.remove(worldName);
+        lastRate.remove(worldName);
+    }
+
     public void reset() {
         currentWindow.clear();
         lastRate.clear();

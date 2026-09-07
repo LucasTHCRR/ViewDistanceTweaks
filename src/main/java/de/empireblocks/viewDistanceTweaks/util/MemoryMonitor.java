@@ -70,10 +70,27 @@ public final class MemoryMonitor {
      * Cheap enough to call every tick: {@code totalMemory()} and {@code freeMemory()} read
      * counters the JVM already maintains and neither triggers a collection.
      */
+    /**
+     * Elapsed-time source for the window.
+     *
+     * FIX: this used to be {@code System.currentTimeMillis()}, which is a wall clock and
+     * may step in either direction - an NTP correction, a VM being resumed, a host clock
+     * sync. Nothing here wants to know the date; every use is a duration. A backwards step
+     * larger than the sample gap was the dangerous one: {@code now - newest} goes negative,
+     * so the "append a new sample" branch stops firing and only the "correct this second's
+     * reading downwards" branch is left. The window then freezes with a mark that can fall
+     * but never rise, and reports that stale trough as live heap for the whole length of the
+     * jump - free memory the server no longer has, in the one direction that risks an OOM.
+     * {@link System#nanoTime()} is monotonic within a JVM, so the condition cannot arise.
+     */
+    private static long nowMillis() {
+        return System.nanoTime() / 1_000_000L;
+    }
+
     public static void sample() {
         Runtime runtime = Runtime.getRuntime();
         if (runtime.maxMemory() <= 0) return;
-        record(System.currentTimeMillis(), runtime.totalMemory() - runtime.freeMemory());
+        record(nowMillis(), runtime.totalMemory() - runtime.freeMemory());
     }
 
     /** Percentage of the -Xmx ceiling that is not held by live data, 0..100. */
@@ -82,7 +99,7 @@ public final class MemoryMonitor {
         long max = runtime.maxMemory();
         if (max <= 0) return 100.0; // unlimited heap (rare); never block on this
 
-        long used = record(System.currentTimeMillis(), runtime.totalMemory() - runtime.freeMemory());
+        long used = record(nowMillis(), runtime.totalMemory() - runtime.freeMemory());
         return Math.max(0.0, Math.min(100.0, ((max - used) * 100.0) / max));
     }
 
@@ -99,6 +116,15 @@ public final class MemoryMonitor {
      */
     static synchronized long record(long nowMillis, long usedBytes) {
         long[] newest = SAMPLES.peekLast();
+        // Belt and braces next to the monotonic clock above: a caller passing a timeline
+        // that jumps backwards must not be able to freeze the window. Every retained sample
+        // is timestamped on a scale that no longer holds, so the honest answer is to start
+        // over - which costs one window of history and reads as the plain instantaneous
+        // figure until it refills, the conservative direction.
+        if (newest != null && nowMillis < newest[0]) {
+            SAMPLES.clear();
+            newest = null;
+        }
         if (newest == null || nowMillis - newest[0] >= MIN_SAMPLE_GAP_MILLIS) {
             SAMPLES.addLast(new long[]{nowMillis, usedBytes});
         } else if (usedBytes < newest[1]) {
@@ -133,8 +159,7 @@ public final class MemoryMonitor {
     /** Live heap in MB as the safeguard judges it - the window's low-water mark. */
     public static long usedMb() {
         Runtime runtime = Runtime.getRuntime();
-        return record(System.currentTimeMillis(),
-                runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024);
+        return record(nowMillis(), runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024);
     }
 
     /** Heap in use right this instant, garbage included - for diagnostics, not decisions. */

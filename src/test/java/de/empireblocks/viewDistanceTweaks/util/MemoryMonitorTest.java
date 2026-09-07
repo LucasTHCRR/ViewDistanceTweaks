@@ -108,4 +108,35 @@ class MemoryMonitorTest {
         assertTrue(MemoryMonitor.maxMb() != 0);
         assertTrue(MemoryMonitor.usedNowMb() >= 0);
     }
+
+    @Test
+    @DisplayName("a timeline that steps backwards restarts the window instead of freezing it")
+    void backwardsClockDoesNotFreezeTheWindow() {
+        long t = 1_000_000L;
+        MemoryMonitor.record(t, 400 * MB);
+
+        // The clock steps back an hour: an NTP correction, a resumed VM, a host clock sync.
+        // Read from System.currentTimeMillis() this was reachable, and it was the dangerous
+        // direction - "now minus newest" goes negative, so the branch that appends a sample
+        // never fires again and only the one that corrects the current second DOWNWARDS is
+        // left. The 400MB trough then kept vouching for a heap that had filled up, for the
+        // whole length of the jump, and the safeguard reported free memory that was gone.
+        long low = MemoryMonitor.record(t - 3_600_000L, 1900 * MB);
+
+        assertEquals(1900 * MB, low, "a stale trough must not outlive the timeline it was taken on");
+    }
+
+    @Test
+    @DisplayName("the window keeps working normally once the timeline settles again")
+    void windowRefillsAfterAClockStep() {
+        long t = 1_000_000L;
+        MemoryMonitor.record(t, 1900 * MB);
+        MemoryMonitor.record(t - 3_600_000L, 1900 * MB);   // the step
+
+        // From here the clock behaves, and a genuine collection has to be believed again.
+        long shifted = t - 3_600_000L;
+        assertEquals(1900 * MB, MemoryMonitor.record(shifted + 1_000, 1950 * MB));
+        assertEquals(420 * MB, MemoryMonitor.record(shifted + 2_000, 420 * MB),
+                "the window has to track the live set again after the step");
+    }
 }

@@ -114,7 +114,14 @@ public final class ComplexityWeigher {
                     final int cz = player.chunkZ() + offset[1];
                     dispatched++;
                     outstanding.incrementAndGet();
-                    scheduler.runForChunk(world, cx, cz, () -> {
+                    // FIX: a refused dispatch used to leave its participant standing
+                    // forever. The counter is what decides who publishes, so on a Folia
+                    // fork whose region scheduler does not answer the way this expects,
+                    // outstanding never reached zero, nobody published, and every world
+                    // kept whatever multiplier it had - 1.00x from the start, in practice.
+                    // The same shape of silent nothing as the publish bug above, one layer
+                    // down. A dispatch that did not take releases its own participant.
+                    boolean accepted = scheduler.runForChunk(world, cx, cz, () -> {
                         try {
                             // Only chunks already resident are measured: loading one just to
                             // weigh it would cost more than the whole feature saves.
@@ -129,6 +136,7 @@ public final class ComplexityWeigher {
                             publishIfDone(name, total, counted, outstanding);
                         }
                     });
+                    if (!accepted) publishIfDone(name, total, counted, outstanding);
                 }
             }
             publishIfDone(name, total, counted, outstanding);   // the loop releases itself

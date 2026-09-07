@@ -107,13 +107,17 @@ public final class VectorPreloader {
             int share = reserve(pool, config.preloadLookaheadChunks);
             if (share <= 0) break;
             AtomicInteger own = new AtomicInteger(share);
-            scheduler.runForPlayerNow(player, () -> {
+            // A refused dispatch never runs the finally below, so its share would be lost
+            // from the pool for the rest of the cycle and every player behind this one
+            // would preload less than the config allows. Returned here instead.
+            boolean accepted = scheduler.runForPlayerNow(player, () -> {
                 try {
                     if (player.isOnline()) preloadFor(player, own);
                 } finally {
                     pool.addAndGet(own.getAndSet(0));   // give back what was not needed
                 }
             });
+            if (!accepted) pool.addAndGet(own.getAndSet(0));
         }
     }
 

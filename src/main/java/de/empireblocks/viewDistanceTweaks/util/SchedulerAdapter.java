@@ -166,19 +166,25 @@ public final class SchedulerAdapter {
      * deferring would change long-standing behaviour (and break callers that read
      * the result straight afterwards). On Folia it is handed to that player's own
      * region thread, which is the only thread allowed to touch them.
+     *
+     * @return true if the task ran or is going to run, false if it was refused. A caller
+     *         holding a resource on the task's behalf has to know: the task's own finally
+     *         block cannot release anything if the task never runs.
      */
-    public void runForPlayerNow(Player player, Runnable task) {
+    public boolean runForPlayerNow(Player player, Runnable task) {
         if (!isFolia()) {
             task.run();
-            return;
+            return true;
         }
         try {
             Object entityScheduler = entityGetScheduler.invoke(player);
             // The third argument is the "retired" callback, invoked if the entity is
             // removed before the task runs - nothing to do for us in that case.
             entityRun.invoke(entityScheduler, plugin, wrap(task), (Runnable) () -> {});
+            return true;
         } catch (Throwable t) {
             plugin.getLogger().warning("Could not schedule a per-player task on Folia: " + t);
+            return false;
         }
     }
 
@@ -211,16 +217,22 @@ public final class SchedulerAdapter {
      * printing - a frozen server, not a warning.
      *
      * On Paper this executes INLINE, so behaviour there is byte-for-byte what it was.
+     *
+     * @return true if the task ran or is going to run, false if it was refused. Running it
+     *         here anyway is not an option - the whole point is that this thread may not
+     *         touch that chunk - so the caller is told instead, and gets to decide.
      */
-    public void runForChunk(World world, int chunkX, int chunkZ, Runnable task) {
+    public boolean runForChunk(World world, int chunkX, int chunkZ, Runnable task) {
         if (!isFolia() || regionExecute == null) {
             task.run();
-            return;
+            return true;
         }
         try {
             regionExecute.invoke(regionScheduler, plugin, world, chunkX, chunkZ, task);
+            return true;
         } catch (Throwable t) {
             plugin.getLogger().warning("Could not schedule a chunk task on Folia: " + t);
+            return false;
         }
     }
 

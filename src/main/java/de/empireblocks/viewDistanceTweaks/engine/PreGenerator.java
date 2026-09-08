@@ -473,9 +473,25 @@ public final class PreGenerator {
             if (!running) return;
         }
 
+        // An operator pause is an instruction, not a hold that lifts once conditions improve,
+        // so nothing below may touch it.
+        //
+        // FIX: this check did not exist, and the blocker branch below set autoPaused = true
+        // whatever kind of pause was already standing. A run an operator had paused or
+        // stopped was therefore relabelled as an automatic pause by the next blocker to come
+        // along - a player logging in, an MSPT spike, a dip in free heap - and the release
+        // below then lifted it the moment that blocker cleared. /vdt pregen pause and
+        // /vdt pregen stop both reported success and were undone minutes later, and the
+        // pause reason an admin saw in /vdt pregen status was the blocker rather than their
+        // own command. handleRequestFailure() is the worse case: it calls stop() precisely
+        // so a refused chunk request is not retried, on the stated grounds that "the operator
+        // pause it sets is not lifted automatically" - which was not true, so the run came
+        // back and requested the same failing chunk again.
+        if (paused && !autoPaused) return;
+
         String blocker = currentBlocker();
         if (blocker != null) {
-            if (!paused || !autoPaused || !blocker.equals(pauseReason)) {
+            if (!paused || !blocker.equals(pauseReason)) {
                 paused = true;
                 autoPaused = true;
                 pauseReason = blocker;
@@ -484,13 +500,13 @@ public final class PreGenerator {
             return;
         }
 
-        // Nothing is blocking. Release an automatic pause; an operator pause stays put.
-        if (paused && autoPaused) {
+        // Nothing is blocking, and an operator pause returned above - so any pause still
+        // standing here is one this method set itself.
+        if (paused) {
             paused = false;
             autoPaused = false;
             pauseReason = "";
         }
-        if (paused) return;
 
         submitBatch();
         sampleRate();

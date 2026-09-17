@@ -60,6 +60,7 @@ status:
   relief: "&c⚠ Emergency relief active in: &f{worlds}"
   world-complexity: " &7| Complexity: &f{multiplier}"
   world-chunkgen: " &7| Chunk gen: {color}{rate}/s"
+  world-contested: " &c| not managed: overwritten by something else"
   world-cluster: " &7| Cluster bonus: &a+{bonus}"
 
 # --- /vdt profile -------------------------------------------

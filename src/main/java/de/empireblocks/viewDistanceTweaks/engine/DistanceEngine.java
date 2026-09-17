@@ -98,6 +98,21 @@ public final class DistanceEngine {
     private final Map<String, int[]>  pendingIncreaseRevert = new HashMap<>();
     private final Map<String, long[]> temporaryOverrides    = new HashMap<>();
 
+    // What WE last wrote to each world, as {sim, view}. Read back at the start of the next
+    // apply: if the world no longer holds it, something else on the server writes these
+    // too, and the plugin has been overwriting it every cycle without ever saying so.
+    private final Map<String, int[]>   lastApplied       = new HashMap<>();
+    private final Map<String, Integer> contestedCounters = new HashMap<>();
+    /** Worlds the engine has stopped fighting over, until a reload or a manual change. */
+    private final Map<String, int[]>   contestedWorlds   = new HashMap<>();
+
+    /**
+     * How many cycles in a row a world may come back changed before the engine gives up
+     * on it. Three is enough to rule out a one-off (a world reload, an admin's own
+     * command) while still reaching the log within two minutes at the default interval.
+     */
+    private static final int CONTESTED_THRESHOLD = 3;
+
     // Per-world ticks-since-last-check, used by the tick dispatcher to honor each
     // world's own effective check interval.
     private final Map<String, Integer> worldCheckCounters = new HashMap<>();
@@ -330,6 +345,9 @@ public final class DistanceEngine {
         pendingIncreaseRevert.remove(worldName);
         cachedClusterBonus.remove(worldName);
         temporaryOverrides.remove(worldName);
+        lastApplied.remove(worldName);
+        contestedCounters.remove(worldName);
+        contestedWorlds.remove(worldName);
         // Keyed by world name for the same reason and forgotten for the same reason.
         complexityWeigher.forget(worldName);
         chunkGenTracker.forget(worldName);
@@ -422,6 +440,10 @@ public final class DistanceEngine {
 
     public void setTemporaryOverride(String worldName, int simDist, int viewDist, long expiryTick) {
         temporaryOverrides.put(worldName, new long[]{simDist, viewDist, expiryTick});
+        // Someone is setting this world by hand, which is a deliberate instruction and
+        // outranks the engine's decision to stop managing it. If the conflict is still
+        // there, the next few cycles will find it again and say so a second time.
+        clearContested(worldName);
     }
 
     // used by /vdt reload - overrides without --duration are meant to hold until reload,
@@ -816,6 +838,11 @@ public final class DistanceEngine {
     // worlds checked at different cadences still see a consistent picture between
     // global refreshes.
     private void checkWorld(World world, WorldSettings ws) {
+        // Given up on: something else writes this world's distances, and continuing to
+        // set them against it only costs players a chunk reload every cycle. Cleared by
+        // /vdt reload or by a manual distance command for this world.
+        if (contestedWorlds.containsKey(world.getName())) return;
+
         // Apply temporary override
         if (temporaryOverrides.containsKey(world.getName())) {
             long[] ov = temporaryOverrides.get(world.getName());
@@ -1513,6 +1540,79 @@ public final class DistanceEngine {
         return out;
     }
 
+    /**
+     * Notices when this plugin's own setting does not survive until the next check.
+     *
+     * The engine used to read each world's current distances as its starting point without
+     * ever asking whether they were the values IT had left there. A second plugin writing
+     * the same fields is therefore invisible: every cycle reads the foreign value as the
+     * status quo, writes over it, logs an honest "20 to 12", and thirty seconds later does
+     * it again. Twenty worlds of that is a flooded console, and for players it is chunks
+     * unloading and reloading on a timer. Reported from a live server, where finding the
+     * cause took hours because nothing in the log hinted that the plugin was being
+     * overruled rather than simply doing its job.
+     *
+     * A single mismatch is not evidence: an admin runs a command, a world reloads, another
+     * plugin does something once. {@link #CONTESTED_THRESHOLD} consecutive ones are.
+     */
+    private void detectContested(World world, int currentSim, int currentView) {
+        String name = world.getName();
+        int[] mine = lastApplied.get(name);
+        if (mine == null) return;                       // nothing of ours to compare against yet
+        if (mine[0] == currentSim && mine[1] == currentView) {
+            contestedCounters.remove(name);             // our value held; any streak is over
+            return;
+        }
+        if (contestedWorlds.containsKey(name)) return;  // already reported, stays reported
+
+        if (contestedCounters.merge(name, 1, Integer::sum) < CONTESTED_THRESHOLD) return;
+
+        contestedWorlds.put(name, new int[]{currentSim, currentView});
+        contestedCounters.remove(name);
+        if (plugin == null) return;                     // headless tests carry no logger
+
+        StringBuilder what = new StringBuilder();
+        if (mine[1] != currentView) {
+            what.append("view distance set to ").append(mine[1])
+                .append(" but found at ").append(currentView);
+        }
+        if (mine[0] != currentSim) {
+            if (what.length() > 0) what.append(", ");
+            what.append("simulation distance set to ").append(mine[0])
+                .append(" but found at ").append(currentSim);
+        }
+        plugin.getLogger().warning("'" + name + "': " + what + " on the next check, "
+                + CONTESTED_THRESHOLD + " times in a row. Something else on this server writes"
+                + " these values too, so anything set here is undone within one cycle - which"
+                + " makes chunks reload for players on every pass. Leaving this world alone."
+                + " Check your other plugins for a view-distance setting, then /vdt reload to"
+                + " resume managing it.");
+    }
+
+    /** True while the engine has given up on a world because something else keeps overwriting it. */
+    public boolean isContested(String worldName) {
+        return contestedWorlds.containsKey(worldName);
+    }
+
+    /** The values that won, as {sim, view}, or null if the world is not contested. */
+    public int[] contestedValues(String worldName) {
+        return contestedWorlds.get(worldName);
+    }
+
+    /** Resumes management of every world the engine had given up on (reload, or an operator). */
+    public void clearContested() {
+        contestedWorlds.clear();
+        contestedCounters.clear();
+        lastApplied.clear();
+    }
+
+    /** Resumes management of one world, for a deliberate manual change to it. */
+    public void clearContested(String worldName) {
+        contestedWorlds.remove(worldName);
+        contestedCounters.remove(worldName);
+        lastApplied.remove(worldName);
+    }
+
     public void applyDistances(World world, int simDist, int viewDist, boolean log) {
         applyDistances(world, simDist, viewDist, log, "unspecified");
     }
@@ -1541,6 +1641,10 @@ public final class DistanceEngine {
 
         int     oldSim  = world.getSimulationDistance();
         int     oldView = world.getViewDistance();
+
+        // Before touching anything: is what we left here last time still here?
+        detectContested(world, oldSim, oldView);
+
         boolean changed = false;
 
         WorldSettings ws = config.getSettings(world.getName());
@@ -1554,7 +1658,12 @@ public final class DistanceEngine {
             world.setViewDistance(viewDist);
             changed = true;
         }
-        if (!changed) return;
+        if (!changed) {
+            // Nothing to write, but the world still holds what we want - remember it, or
+            // the next cycle has nothing to compare against and can never spot a conflict.
+            lastApplied.put(world.getName(), new int[]{oldSim, oldView});
+            return;
+        }
 
         // FIX: everything below reported the REQUESTED numbers while the history entry
         // recorded the applied ones. On a world with exclude-simulation-distance the two
@@ -1564,6 +1673,7 @@ public final class DistanceEngine {
         // Read back what the world actually holds and use it everywhere.
         int appliedSim  = world.getSimulationDistance();
         int appliedView = world.getViewDistance();
+        lastApplied.put(world.getName(), new int[]{appliedSim, appliedView});
 
         // Record before the side effects below, so /vdt history reflects exactly the
         // changes that were actually applied to the world.

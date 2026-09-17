@@ -169,6 +169,7 @@ public final class Messages {
         DEFAULTS.put("status.relief", "&c⚠ Emergency relief active in: &f{worlds}");
         DEFAULTS.put("status.world-complexity", " &7| Complexity: &f{multiplier}");
         DEFAULTS.put("status.world-chunkgen", " &7| Chunk gen: {color}{rate}/s");
+        DEFAULTS.put("status.world-contested", " &c| not managed: overwritten by something else");
         DEFAULTS.put("status.world-cluster", " &7| Cluster bonus: &a+{bonus}");
 
         DEFAULTS.put("profile.current", "&7Active profile: &b{profile}");

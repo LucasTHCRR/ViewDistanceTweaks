@@ -321,6 +321,12 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                 int bonus = engine.clusterBonusFor(w);
                 if (bonus > 0) line.append(messages.getRaw("status.world-cluster", "bonus", bonus));
             }
+            // A world the engine has stopped managing has to say so here too. The warning
+            // that announced it is logged once and then scrolls away; this is the line an
+            // admin looks at when they wonder why one world no longer moves.
+            if (engine.isContested(w.getName())) {
+                line.append(messages.getRaw("status.world-contested"));
+            }
             long ticksUntil = engine.getTicksUntilNextCheck(w.getName());
             if (ticksUntil >= 0) {
                 line.append(messages.getRaw("status.world-next-check", "seconds", ticksUntil / 20));

@@ -135,6 +135,9 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         // Never leave a world with its weather cleared and clock frozen because the
         // plugin happened to be unloaded while emergency relief was engaged.
         if (engine != null) {
+            // A reload is the point at which someone has had a chance to act on the
+            // "something else writes this world" warning, so give every world another go.
+            engine.clearContested();
             engine.emergencyRelief().restoreAll();
             // Flush pre-generation progress, so a planned restart costs nothing.
             engine.preGenerator().shutdown();

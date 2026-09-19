@@ -3,6 +3,7 @@ package de.empireblocks.viewDistanceTweaks.engine;
 import de.empireblocks.viewDistanceTweaks.config.VdtConfig;
 import de.empireblocks.viewDistanceTweaks.config.WorldSettings;
 import de.empireblocks.viewDistanceTweaks.util.MemoryMonitor;
+import de.empireblocks.viewDistanceTweaks.util.DistanceWriterScanner;
 import de.empireblocks.viewDistanceTweaks.util.SchedulerAdapter;
 import static de.empireblocks.viewDistanceTweaks.util.TextUtil.colorize;
 import static de.empireblocks.viewDistanceTweaks.util.TextUtil.parseInt;
@@ -112,6 +113,9 @@ public final class DistanceEngine {
      * command) while still reaching the log within two minutes at the default interval.
      */
     private static final int CONTESTED_THRESHOLD = 3;
+
+    /** The jar scan runs once per server start: twenty contested worlds share one answer. */
+    private boolean writerScanDone = false;
 
     // Per-world ticks-since-last-check, used by the tick dispatcher to honor each
     // world's own effective check interval.
@@ -1585,8 +1589,48 @@ public final class DistanceEngine {
                 + CONTESTED_THRESHOLD + " times in a row. Something else on this server writes"
                 + " these values too, so anything set here is undone within one cycle - which"
                 + " makes chunks reload for players on every pass. Leaving this world alone."
-                + " Check your other plugins for a view-distance setting, then /vdt reload to"
-                + " resume managing it.");
+                + " Use /vdt reload to resume managing it once that is sorted out.");
+
+        namePossibleWriters();
+    }
+
+    /**
+     * Follows the warning with the list of plugins that could be doing it.
+     *
+     * Deliberately worded as capability rather than blame: the scan reads bytecode, so it
+     * finds every plugin that CAN call the setters, including ones whose feature is switched
+     * off and per-player plugins that share the method name. Turning forty plugins into two
+     * worth checking is the whole benefit; naming a culprit would be a guess dressed up as a
+     * finding, and someone would remove an innocent plugin because of it.
+     *
+     * Off the main thread because it reads every jar in the folder, and once per start
+     * because the answer cannot differ between worlds.
+     */
+    private void namePossibleWriters() {
+        if (writerScanDone || scheduler == null) return;
+        writerScanDone = true;
+        scheduler.runAsync(() -> {
+            java.io.File dir = plugin.getDataFolder().getParentFile();
+            java.util.List<String> found = DistanceWriterScanner.candidates(dir);
+            // removeIf, not remove: that drops only the first match, and a plugins folder
+            // holding both the old and the new jar of this plugin is common enough after an
+            // update. One of them would have survived into the list and had us naming
+            // ourselves as a suspect.
+            found.removeIf(name -> name.equals(plugin.getName()));
+            if (found.isEmpty()) {
+                plugin.getLogger().warning("No other plugin here appears to write view or"
+                        + " simulation distance, so the source may be a server setting, a"
+                        + " proxy, or a plugin that does it in a way this check cannot see."
+                        + " Worth comparing the value against your server.properties.");
+                return;
+            }
+            plugin.getLogger().warning("Plugins installed here that CAN write view or"
+                    + " simulation distance: " + String.join(", ", found) + ". This lists what"
+                    + " is capable of it, not what did it - a plugin whose feature is turned"
+                    + " off still appears, and so does one that only changes it per player."
+                    + " Check their configs for a view-distance option before changing"
+                    + " anything, and do not remove a plugin on the strength of this line.");
+        });
     }
 
     /** True while the engine has given up on a world because something else keeps overwriting it. */

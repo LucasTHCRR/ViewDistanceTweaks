@@ -80,17 +80,7 @@ public final class BStatsSetup {
         return out;
     }
 
-    /**
-     * "6.8.0-137-generic" to "6.8".
-     *
-     * Only the series carries meaning across servers. Everything after it is a point
-     * release plus whatever the distribution appended - "-generic", "+deb13-amd64",
-     * ".el8.elrepo.x86_64" - which is why the default chart scatters one platform across
-     * dozens of slices that no two servers share.
-     *
-     * Anything unparseable is passed through whole rather than dropped: an OS reporting a
-     * version this code did not anticipate should still be visible in the chart.
-     */
+    /** "6.8.0-137-generic" to "6.8". */
     static String kernelSeries(String version) {
         if (version == null || version.isBlank()) return "unknown";
         Matcher m = Pattern.compile("^(\\d+)\\.(\\d+)").matcher(version);

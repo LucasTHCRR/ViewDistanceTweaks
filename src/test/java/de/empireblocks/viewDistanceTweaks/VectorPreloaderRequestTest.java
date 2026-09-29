@@ -25,16 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Which chunks predictive pre-loading actually asks for.
- *
- * The feature succeeds silently - it logs only on failure - so a running server shows only
- * that terrain appears further ahead, never which chunks were requested or why. Measured on a
- * live server it does work (a bot walking into fresh terrain left generated ground 38 chunks
- * ahead with the feature on against 23 with it off), but that comparison is worth a few chunks
- * either way and says nothing about the direction logic, the budget or the duplicate
- * suppression. Those are pinned here.
- */
+/** Which chunks predictive pre-loading actually asks for. */
 class VectorPreloaderRequestTest {
 
     /**

@@ -14,15 +14,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * That one pre-generation run cannot be charged for another's chunks.
- *
- * A chunk request is asynchronous, so requests are still outstanding when a run is
- * cancelled or completes. Nothing reset the in-flight counter and the callback incremented
- * the counters unconditionally, so those late arrivals landed on whichever run came next:
- * it reported terrain it had not built, and its first batches were charged for work that
- * belonged to a run that no longer existed.
- */
+/** That one pre-generation run cannot be charged for another's chunks. */
 class PreGeneratorRunIsolationTest {
 
     private PreGenerator generator() {

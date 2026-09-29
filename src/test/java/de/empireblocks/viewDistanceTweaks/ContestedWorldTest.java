@@ -15,19 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * A setting that does not survive until the next check has to be noticed and named.
- *
- * Reported from a live server: another plugin wrote the same worlds' view distance, so
- * every cycle read the foreign value as the status quo, wrote over it, logged an honest
- * change, and did it again 30 seconds later. Twenty worlds of that flooded the console and
- * made players reload chunks on a timer, and nothing in the log suggested the plugin was
- * being overruled rather than working normally.
- *
- * The engine is driven through applyDistances() directly rather than through tick(), which
- * would need a loaded server, an MSPT reading and a populated config to reach the same
- * branch - none of which say anything about the behaviour under test.
- */
+/** A setting that does not survive until the next check has to be noticed and named. */
 class ContestedWorldTest {
 
     /** A World whose distances the test can change behind the engine's back. */

@@ -13,16 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * A profile switch that fails must leave the running profile alone.
- *
- * applyProfile() tore the overlay down - restoring every profile-writable field to what
- * config.yml said and clearing both hard caps - and only then looked the name up. A
- * mistyped /vdt profile therefore reverted the profile that was running and answered
- * "unknown profile", so the command reported having done nothing while it had just dropped
- * every value the active profile set. activeProfile still named it, which meant /vdt status
- * went on reporting a profile that was no longer in effect until someone reloaded.
- */
+/** A profile switch that fails must leave the running profile alone. */
 class ProfileOverlayTest {
 
     private VdtConfig config;

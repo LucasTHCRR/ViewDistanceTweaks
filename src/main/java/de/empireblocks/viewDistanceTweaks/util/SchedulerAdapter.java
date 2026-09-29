@@ -9,22 +9,7 @@ import org.bukkit.scheduler.BukkitTask;
 import java.lang.reflect.Method;
 import java.util.function.Consumer;
 
-/**
- * Runs tasks on either the classic Bukkit scheduler or Folia's regionized schedulers.
- *
- * Folia removed {@code Bukkit.getScheduler()}'s task methods - they throw
- * {@link UnsupportedOperationException} - so a plugin that calls
- * {@code runTaskTimer} simply fails to start there. Everything below is reached by
- * reflection so the plugin still compiles and runs against plain Paper without a
- * Folia dependency on the classpath.
- *
- * Threading, on Folia:
- *   - global tasks run on the global region thread
- *   - a player's data may only be touched from that player's own region thread,
- *     which is what {@link #runForPlayerNow} is for
- * On Paper both collapse to "the main thread", and runForPlayerNow executes inline
- * so behaviour there is byte-for-byte what it was before this class existed.
- */
+/** Runs tasks on either the classic Bukkit scheduler or Folia's regionized schedulers. */
 public final class SchedulerAdapter {
 
     private final Plugin  plugin;
@@ -44,15 +29,7 @@ public final class SchedulerAdapter {
     private Object regionScheduler;
     private Method regionExecute;
 
-    /**
-     * Paper only; Folia cancels everything at once via cancelTasks(plugin).
-     *
-     * FIX: this was a single field, so a second runRepeating() overwrote the first and
-     * cancelAll() then cancelled only the newer one - leaving the engine's per-tick driver
-     * running against a disabled plugin after a reload or an unload. Nothing needed two
-     * repeating tasks until the update re-check was added, which is exactly the kind of
-     * change that would have walked into it.
-     */
+    /** Paper only; Folia cancels everything at once via cancelTasks(plugin). */
     private final java.util.List<BukkitTask> repeatingTasks = new java.util.ArrayList<>();
 
     public SchedulerAdapter(Plugin plugin) {
@@ -159,18 +136,7 @@ public final class SchedulerAdapter {
     // Player-bound tasks
     // -------------------------------------------------------------------------
 
-    /**
-     * Runs something that touches a single player's state.
-     *
-     * On Paper this executes INLINE - callers are already on the main thread, and
-     * deferring would change long-standing behaviour (and break callers that read
-     * the result straight afterwards). On Folia it is handed to that player's own
-     * region thread, which is the only thread allowed to touch them.
-     *
-     * @return true if the task ran or is going to run, false if it was refused. A caller
-     *         holding a resource on the task's behalf has to know: the task's own finally
-     *         block cannot release anything if the task never runs.
-     */
+    /** Runs something that touches a single player's state. */
     public boolean runForPlayerNow(Player player, Runnable task) {
         if (!isFolia()) {
             task.run();
@@ -207,21 +173,7 @@ public final class SchedulerAdapter {
     // Chunk-bound tasks
     // -------------------------------------------------------------------------
 
-    /**
-     * Runs something that touches one chunk, on the thread allowed to touch it.
-     *
-     * On Folia every chunk belongs to a region, and only that region's thread may read or
-     * load it. Calling from the global thread does not merely race: {@code isChunkGenerated}
-     * and friends block the caller on a future that the very thread they blocked would have
-     * had to complete, so the global region stops responding and the watchdog starts
-     * printing - a frozen server, not a warning.
-     *
-     * On Paper this executes INLINE, so behaviour there is byte-for-byte what it was.
-     *
-     * @return true if the task ran or is going to run, false if it was refused. Running it
-     *         here anyway is not an option - the whole point is that this thread may not
-     *         touch that chunk - so the caller is told instead, and gets to decide.
-     */
+    /** Runs something that touches one chunk, on the thread allowed to touch it. */
     public boolean runForChunk(World world, int chunkX, int chunkZ, Runnable task) {
         if (!isFolia() || regionExecute == null) {
             task.run();

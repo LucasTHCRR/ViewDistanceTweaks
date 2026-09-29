@@ -22,20 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * The zero-player trigger must not rebuild ground it has already finished.
- *
- * finish() deleted the progress file and left nothing on record saying the work was done,
- * while abandonInFlight() set stateProbed - so the next pass over an empty server skipped
- * loadState() and called start() again on the same spawn centre and radius. The run then
- * re-probed the whole area, and every probe is a getChunkAtAsync that pulls its chunk into
- * the heap: 251,001 of them per lap at the default radius of 250, for as long as the server
- * stayed empty. Nothing anywhere reported it, because each individual lap looked like a
- * perfectly ordinary run.
- *
- * Both disk paths are marked as already read, so what is under test is the decision alone
- * and not the two files around it.
- */
+/** The zero-player trigger must not rebuild ground it has already finished. */
 class PreGenCompletedAreaTest {
 
     @BeforeAll

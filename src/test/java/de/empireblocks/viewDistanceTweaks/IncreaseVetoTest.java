@@ -19,14 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The three vetoes that forbid an increase must answer the same way for the engine and for
- * the /vdt simulate preview.
- *
- * They used to be three inline conditions in checkWorld(), of which only the variance one
- * had a counterpart in computePlan(). A server whose free heap sat under min-free-percent
- * was therefore told by /vdt simulate that an increase "would apply now", every cycle,
- * while the engine refused it - the preview contradicting the thing it previews. Both call
- * increaseVeto() now, so a veto added to one side cannot go missing on the other.
+ * The three vetoes that forbid an increase must answer the same way for the engine and for the
+ * /vdt simulate preview.
  */
 class IncreaseVetoTest {
 

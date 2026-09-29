@@ -20,10 +20,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The plugin's own MSPT window: what it averages, and what it does when the server will not
  * tell it anything.
- *
- * Worth pinning down because every decision the engine makes rests on this number, and its
- * documented reason for existing is that Paper's own ring buffer is too short for a
- * collection-period longer than about five seconds.
  */
 class MsptTrackerTest {
 

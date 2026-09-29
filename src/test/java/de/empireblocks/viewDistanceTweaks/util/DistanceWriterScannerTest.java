@@ -16,14 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Turning "something else writes this" into "here is what to look at".
- *
- * The scan searches bytecode for the Bukkit setter names, which is why it reports capability
- * and not guilt: everything it can prove is that a plugin contains the call. These tests pin
- * that boundary as much as the matching itself, because a caller that presented the result as
- * an accusation would get someone to delete a working plugin.
- */
+/** Turning "something else writes this" into "here is what to look at". */
 class DistanceWriterScannerTest {
 
     /** Writes a jar holding one class-shaped entry with the given bytes, plus a plugin.yml. */

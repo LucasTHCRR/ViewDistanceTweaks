@@ -18,15 +18,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Every repeating task has to be cancellable, not just the most recent one.
- *
- * The adapter kept a single BukkitTask field, so a second runRepeating() overwrote the
- * first and cancelAll() cancelled only the newer one. Nothing needed two repeating tasks
- * until the update re-check was added - at which point the engine's per-tick driver would
- * have gone on running against a disabled plugin after a reload or an unload, which on
- * Paper means a task calling into a plugin that is no longer there.
- */
+/** Every repeating task has to be cancellable, not just the most recent one. */
 class SchedulerCancelTest {
 
     /** Tasks handed out by the stub scheduler, so the test can see what was cancelled. */

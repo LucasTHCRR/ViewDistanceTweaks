@@ -1,6 +1,6 @@
 package de.empireblocks.viewDistanceTweaks.engine;
 
-// what SHOULD happen to a world, without applying it - shared by runCheck() and /vdt simulate
+// What SHOULD happen to a world, without applying it - shared by runCheck() and /vdt simulate
 // so the two can't drift apart
 public final class PlanEntry {
     public final String world;

@@ -3,7 +3,7 @@ package de.empireblocks.viewDistanceTweaks.config;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-// dotted config path -> value, applied by /vdt preset. Starting points, not final answers
+// Dotted config path -> value, applied by /vdt preset. Starting points, not final answers
 public final class ConfigPresets {
 
     private ConfigPresets() {}

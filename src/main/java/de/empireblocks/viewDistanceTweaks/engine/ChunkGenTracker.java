@@ -14,37 +14,25 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Counts chunks that are genuinely being GENERATED, per world, as a rate per second.
+ * Counts chunks being generated, per world, as a rate per second.
  *
- * The distinction matters: loading an existing chunk off disk is comparatively cheap,
- * while generating a new one runs the whole terrain pipeline and is what actually
- * freezes the main thread when someone crosses unexplored terrain at elytra speed.
- * mspt-variance already sees the resulting stutter, but only as an unexplained spike -
- * this sees the cause, so the engine can hold distances down *while* it happens rather
- * than reacting a cycle later.
- *
- * ChunkPopulateEvent is the reliable "this was just generated" signal; ChunkLoadEvent
- * with isNewChunk() covers server versions/paths where populate doesn't fire.
+ * Loading an existing chunk is cheap; generating one runs the whole terrain pipeline.
+ * ChunkPopulateEvent is the reliable signal, ChunkLoadEvent with isNewChunk() covers
+ * paths where populate does not fire.
  */
 public final class ChunkGenTracker implements Listener {
 
     private final VdtConfig config;
 
-    // FIX (2.7.1): the VALUES were atomic but the maps themselves were plain HashMaps.
+    // The VALUES were atomic but the maps themselves were plain HashMaps.
     // On Folia chunk events fire on region threads, so concurrent computeIfAbsent could
     // corrupt the map or spin, and tick() iterating entrySet() while an event inserted
     // could throw ConcurrentModificationException. Both maps are concurrent now.
     private final Map<String, AtomicInteger> currentWindow = new ConcurrentHashMap<>();
     private final Map<String, Integer>       lastRate      = new ConcurrentHashMap<>();
 
-    // FIX: a freshly generated chunk fires ChunkPopulateEvent AND ChunkLoadEvent with
-    // isNewChunk() == true, and both handlers below counted it. Every rate was therefore
-    // roughly double the truth, so chunks-per-second-threshold: 15 actually tripped at
-    // around 7 real chunks per second and /vdt status reported inflated numbers. Keeping
-    // the second listener is still right - it covers paths where populate does not fire -
-    // but the pair has to be de-duplicated. This holds the chunk keys already counted in
-    // the current one-second window; it is cleared with the window, so it stays as small
-    // as the generation rate itself.
+    // A new chunk fires both events, so the two listeners would double every rate.
+    // Keys counted in the current window; cleared with it.
     private final Set<Long> countedThisWindow = ConcurrentHashMap.newKeySet();
 
     // Chunks the pre-generator asked for. Without this the plugin fights itself: pre-gen
@@ -80,18 +68,8 @@ public final class ChunkGenTracker implements Listener {
     private void count(Chunk chunk) {
         long k = key(chunk);
 
-        // Duplicate suppression has to come FIRST, so that one chunk produces exactly one
-        // decision per window no matter how many events carry it.
-        //
-        // FIX: the pre-gen check used to sit above this line, and consumed the claim before
-        // the chunk was ever marked as seen. A generated chunk arrives twice - once through
-        // ChunkPopulateEvent, once through ChunkLoadEvent - so the first arrival took the
-        // claim and returned, and the second found no claim and counted the chunk. Every
-        // pre-generated chunk therefore fed the safeguard it was explicitly excluded from,
-        // and a pre-generation run tripped the very clamp the exclusion exists to prevent:
-        // distance increases locked and view distance pinned to the emergency value while
-        // the plugin generated terrain by itself. Two separately correct fixes - the
-        // duplicate suppression from 2.8.1 and the claim from 2.9.0 - cancelling out.
+        // Order matters: dedup before the pre-gen claim. The other way round the first
+        // event consumed the claim and the second counted the chunk anyway.
         if (!countedThisWindow.add(k)) return;
 
         // Pre-gen's own terrain is not a symptom of player load, so it must not trip the
@@ -154,15 +132,7 @@ public final class ChunkGenTracker implements Listener {
         preGenClaimed.clear();
     }
 
-    /**
-     * Drops the bookkeeping for a world that is no longer loaded.
-     *
-     * FIX: both maps are keyed by world name and nothing removed them, so a server that
-     * creates and discards worlds at runtime - minigame arenas, per-player plots - kept an
-     * entry per world for the lifetime of the process. DistanceEngine#forgetWorld() exists
-     * for exactly this and already cleared its own six maps and the complexity weigher,
-     * but not these two: the same leak, in the one per-world collection nobody came back to.
-     */
+    /** Drops a world's bookkeeping. Both maps are keyed by name and leak otherwise. */
     public void forget(String worldName) {
         currentWindow.remove(worldName);
         lastRate.remove(worldName);

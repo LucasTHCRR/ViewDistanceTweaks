@@ -14,14 +14,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * An ampersand that is not a colour code has to survive as an ampersand.
- *
- * colorize() replaced every one of them, so a word written with "&" lost it and left a
- * section sign the client cannot resolve. That is invisible to every other test here:
- * the messages parity tests compare the raw strings before colourising, and an unresolved
- * section sign is not an error at runtime, so it reached the shipped help text and stayed.
- */
+/** An ampersand that is not a colour code has to survive as an ampersand. */
 class TextUtilColorizeTest {
 
     @Test

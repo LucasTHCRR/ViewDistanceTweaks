@@ -6,7 +6,7 @@ import org.bukkit.Bukkit;
 import java.util.ArrayDeque;
 import java.util.Deque;
 
-// reads MSPT/TPS/tick-time variance from Paper's API
+// Reads MSPT/TPS/tick-time variance from Paper's API
 public final class MsptTracker {
 
     private final VdtConfig config;
@@ -28,23 +28,12 @@ public final class MsptTracker {
             long[] tickTimes = Bukkit.getServer().getTickTimes();
             if (tickTimes == null || tickTimes.length == 0) return;
 
-            // FIX: this took tickTimes[length - 1] as "the tick that just finished". The
-            // API promises no such thing - its whole contract is "a sample of the servers
-            // last tick times", with nothing said about order. A ring buffer written
-            // modulo its length, which is the ordinary way to keep the last N of anything,
-            // puts the newest entry at a position that moves every tick; the last index
-            // would then hold the same reading for a hundred ticks at a stretch and this
-            // window would record it a hundred times over.
-            //
-            // The mean of the whole sample needs no such assumption and is right either
-            // way. It costs the per-tick resolution the old line appeared to have but
-            // never reliably had, and over a collection-period spanning many samples the
-            // long-run average is the same.
+            // This took tickTimes[length - 1] as "the tick that just finished".
             double mean = 0.0;
             for (long t : tickTimes) mean += t / 1_000_000.0;
             mean /= tickTimes.length;
 
-            // synchronized: bStats reads this same deque from its own timer thread via
+            // Synchronized: bStats reads this same deque from its own timer thread via
             // getAverageMspt(), while this runs on the main thread every tick
             synchronized (collectionWindow) {
                 collectionWindow.addLast(mean);
@@ -53,12 +42,12 @@ public final class MsptTracker {
                 }
             }
         } catch (Throwable ignored) {
-            // getTickTimes() not available on this server jar - collection window just
+            // GetTickTimes() not available on this server jar - collection window just
             // stays empty and getAverageMspt() falls back to the legacy API below.
         }
     }
 
-    // FIX: a previous implementation measured time between successive runs of a
+    // A previous implementation measured time between successive runs of a
     // runTaskTimer(period=1) task using System.nanoTime(). That does NOT reflect real
     // server tick duration - Bukkit's scheduler executes repeating tasks on its own
     // ~50ms tick-slot cadence, so the measured delta converges on ~50ms regardless of
@@ -110,7 +99,7 @@ public final class MsptTracker {
             }
             return out;
         } catch (Throwable ignored) {
-            // getTickTimes() not available on this server jar - variance tracking degrades
+            // GetTickTimes() not available on this server jar - variance tracking degrades
             // gracefully to "no data" (hasEnoughVarianceSamples() will return false).
             return new double[0];
         }

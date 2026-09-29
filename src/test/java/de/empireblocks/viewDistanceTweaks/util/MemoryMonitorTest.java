@@ -7,16 +7,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * The low-water window behind the memory safeguard.
- *
- * The bug this replaces was reported from a server started with -Xms equal to -Xmx under
- * ZGC, where the safeguard blocked every increase forever. The reading is driven by where
- * the GC cycle happens to be, not by how much memory the server needs, and a committed
- * heap removes the one term that used to paper over that. The numbers below are the shape
- * of a real allocation sawtooth: used climbs as garbage piles up, drops back to the live
- * set on collection, climbs again.
- */
+/** The low-water window behind the memory safeguard. */
 class MemoryMonitorTest {
 
     private static final long MB = 1024L * 1024L;

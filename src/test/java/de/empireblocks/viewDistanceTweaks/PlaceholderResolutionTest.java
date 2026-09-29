@@ -25,14 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/**
- * Placeholder resolution.
- *
- * Every one of these is a string a server owner puts on a scoreboard, so a silent "unknown"
- * or a wrong world lookup is visible to players rather than to an admin. The identifier is
- * `viewdistancetweaks`, not `vdt` - worth having pinned down, since guessing it wrong is the
- * first thing everyone does.
- */
+/** Placeholder resolution. */
 class PlaceholderResolutionTest {
 
     private static Object previousServer;

@@ -23,15 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * revert-increase-if-overloaded: roll a just-applied increase straight back when the very
- * next check finds the server overloaded, instead of crawling down through the normal
- * decrease delay.
- *
- * This had no coverage at all, and it resists testing on a running server: the state it acts
- * on lives for exactly one check, so hitting it means changing a threshold inside a two-second
- * window. Three attempts on a live server missed it. It is worth pinning down anyway - the
- * feature exists to stop the "jump to max, then crawl back" loop, it has its own bStats
- * counter, and a silent failure would look exactly like the loop it prevents.
+ * revert-increase-if-overloaded: roll a just-applied increase straight back when the very next
+ * check finds the server overloaded, instead of crawling down through the normal decrease
+ * delay.
  */
 class RevertIncreaseTest {
 

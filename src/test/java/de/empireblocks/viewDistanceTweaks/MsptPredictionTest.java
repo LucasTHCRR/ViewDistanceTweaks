@@ -26,10 +26,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The MSPT prediction: a linear regression over recent (chunk count, MSPT) pairs that vetoes
  * an increase whose predicted cost lands past the decrease threshold. It is what breaks the
  * raise-lag-drop-raise loop, and it had no coverage.
- *
- * Driven directly rather than through a server, because what is worth pinning down is the
- * arithmetic and its guards - too few samples, a degenerate fit where every sample has the
- * same chunk count, and the ordinary case where more chunks have plainly meant more MSPT.
  */
 class MsptPredictionTest {
 
@@ -39,13 +35,8 @@ class MsptPredictionTest {
     private static Object previousServer;
 
     /**
-     * wouldPredictionBlock() asks Bukkit how many players are online, so this class needs a
-     * server of its own.
-     *
-     * It used to borrow whichever one another test class happened to leave behind, which
-     * worked only as long as that class ran first - adding an unrelated test elsewhere was
-     * enough to break it. A test that depends on execution order is a test that will fail on
-     * somebody else's machine.
+     * wouldPredictionBlock() asks Bukkit how many players are online, so this class needs a server
+     * of its own.
      */
     @BeforeEach
     void installServer() throws Exception {

@@ -22,12 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * The priority chain a per-player distance is resolved through: an explicit fixed permission
- * always wins, and between the two automatic throttles the more restrictive (smaller)
- * distance wins - enabling one must never raise what the other already set.
- *
- * This is exactly the kind of decision that is easy to get backwards silently: swapping the
- * comparison would still throttle players, just to the wrong distances, with no error or log
- * line to say so.
+ * always wins, and between the two automatic throttles the more restrictive (smaller) distance
+ * wins - enabling one must never raise what the other already set.
  */
 class PingVsAfkPriorityTest {
 
@@ -60,7 +56,7 @@ class PingVsAfkPriorityTest {
         Field f = PlayerSnapshot.class.getDeclaredField("snaps");
         f.setAccessible(true);
         ((Map<UUID, PlayerSnapshot.Snap>) f.get(snapshot))
-                .put(id, new PlayerSnapshot.Snap(id, "world", 0, 0, false, pingThrottled));
+                .put(id, new PlayerSnapshot.Snap(id, "world", 0, 0, false, pingThrottled, 0));
     }
 
     private Player player(boolean afk, Set<PermissionAttachmentInfo> permissions) {

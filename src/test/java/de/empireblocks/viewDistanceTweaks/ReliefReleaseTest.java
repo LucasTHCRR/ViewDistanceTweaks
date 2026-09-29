@@ -12,16 +12,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * That emergency relief can always be lifted again.
- *
- * Relief clears a world's weather and freezes its clock, so the thing that matters most
- * about it is that it ends. The only path back used to be at the very end of
- * DistanceEngine#checkWorld(), behind six early returns - and two of those stay reachable
- * while relief is engaged. A world that recovered its tick time while free heap stayed low
- * hit the memory-safeguard return every cycle and never reached the check; a temporary
- * override did the same permanently, because that return is the method's first statement.
- */
+/** That emergency relief can always be lifted again. */
 class ReliefReleaseTest {
 
     private VdtConfig config() {

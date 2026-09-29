@@ -14,25 +14,17 @@ import java.util.concurrent.atomic.DoubleAdder;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Estimates how expensive a world's loaded chunks actually are, instead of assuming
- * every chunk costs the same.
+ * Estimates what a world's chunks actually cost, instead of counting them all the same.
  *
- * An ocean chunk costs almost nothing; a chunk holding a 500-hopper sorting system can
- * dominate a tick on its own. The plain (2d+1)^2 * players formula treats both as one
- * unit, so a world full of redstone gets the same budget as a world full of water.
- *
- * The catch is that inspecting chunks is itself work. Walking every loaded chunk every
- * cycle would cost more than the feature saves, so this SAMPLES a bounded number of
- * loaded chunks per world, derives an average multiplier from them, and caches it until
- * the next refresh. The multiplier is what the budget calculation uses - never a
- * per-chunk figure.
+ * Inspecting chunks is itself work, so this samples a bounded number per world and caches
+ * an average multiplier until the next refresh.
  */
 public final class ComplexityWeigher {
 
     private final VdtConfig config;
     private final SchedulerAdapter scheduler;
 
-    // worldName -> average cost multiplier (1.0 == an ordinary chunk).
+    // WorldName -> average cost multiplier (1.0 == an ordinary chunk).
     // Concurrent: on Folia each sample lands on the region owning that chunk, so the
     // published result is written from whichever region finished last.
     private final Map<String, Double> multipliers = new ConcurrentHashMap<>();
@@ -69,7 +61,7 @@ public final class ComplexityWeigher {
                 continue;
             }
 
-            // FIX (2.7.1): this used to call world.getLoadedChunks(), which allocates an
+            // This used to call world.getLoadedChunks(), which allocates an
             // array of EVERY loaded chunk - 15k+ entries on a busy server - just to read 40
             // of them. Sampling a ring around each player avoids that allocation entirely
             // and is the better sample anyway: the chunks that cost tick time are the ones
@@ -78,7 +70,7 @@ public final class ComplexityWeigher {
             int perPlayer = Math.max(1, budget / players.size());
             int cursor = sampleCursor.getOrDefault(world.getName(), 0);
 
-            // FIX (Folia): the sample used to run start to finish on the check cycle's
+            // The sample used to run start to finish on the check cycle's
             // thread - player positions, isChunkLoaded, getChunkAt and getTileEntities, all
             // of it region-owned data reached across regions. Each chunk is now measured on
             // the region that owns it, and the world's multiplier is published once the
@@ -88,21 +80,13 @@ public final class ComplexityWeigher {
             final DoubleAdder total = new DoubleAdder();
             final AtomicInteger counted = new AtomicInteger();
 
-            // FIX: the pass used to publish from whichever sample finished last, detected as
-            // "outstanding hit zero", and then wrote 1.0 after the loop if outstanding was
-            // already zero by then. On Paper runForChunk executes INLINE, so every sample
-            // finished inside the loop and outstanding was always zero afterwards - that
-            // line therefore overwrote the measured multiplier with 1.0 on every cycle, and
-            // use-complexity-weighting silently did nothing at all on Paper.
-            //
-            // The dispatch loop now counts as an outstanding participant of its own and
-            // releases itself at the end. Whoever drops the counter to zero publishes: the
-            // loop itself when every sample already ran inline, the last callback when they
-            // are still in flight. There is no longer a state where nobody publishes, and
-            // none where a finished result is overwritten.
+            // The dispatch loop counts as a participant and releases itself at the end.
+            // Whoever drops the counter to zero publishes. Without that, runForChunk running
+            // inline on Paper meant the loop always saw zero afterwards and overwrote the
+            // measured value with 1.0.
             final AtomicInteger outstanding = new AtomicInteger(1);
 
-            // FIX: the cap read `outstanding`, which is back at zero after every inline
+            // The cap read `outstanding`, which is back at zero after every inline
             // sample, so on Paper it never tripped and a world with more players than the
             // budget sampled one chunk per player instead. Count what was dispatched.
             int dispatched = 0;
@@ -114,7 +98,7 @@ public final class ComplexityWeigher {
                     final int cz = player.chunkZ() + offset[1];
                     dispatched++;
                     outstanding.incrementAndGet();
-                    // FIX: a refused dispatch used to leave its participant standing
+                    // A refused dispatch used to leave its participant standing
                     // forever. The counter is what decides who publishes, so on a Folia
                     // fork whose region scheduler does not answer the way this expects,
                     // outstanding never reached zero, nobody published, and every world
@@ -154,17 +138,9 @@ public final class ComplexityWeigher {
     }
 
     /**
-     * Chunk offset number {@code i} of a square spiral around the origin.
-     *
-     * FIX: the previous formula derived dz as {@code ring - abs(dx)}, which is never
-     * negative - so every sample landed in the same half-plane and the whole world's cost
-     * multiplier was measured from one side of each player. A hopper array a single chunk
-     * in the opposite direction was invisible, and with use-complexity-weighting on that
-     * multiplier moves real chunk budget between worlds.
-     *
-     * Ring r holds the 8r chunks with {@code max(|x|,|z|) == r}, walked edge by edge, so
-     * successive indices cover a complete square around the player: index 0..80 is exactly
-     * the 9x9 block centred on them, with all four quadrants equally represented.
+     * Chunk offset {@code i} of a square spiral around the origin. Ring r holds the 8r
+     * chunks with {@code max(|x|,|z|) == r}, so index 0..80 is the 9x9 block around the
+     * player with all four quadrants covered.
      */
     static int[] spiralOffset(int i) {
         if (i <= 0) return new int[]{0, 0};
@@ -184,7 +160,7 @@ public final class ComplexityWeigher {
     private double weightOf(Chunk chunk) {
         double weight = config.complexityDefaultWeight;
         try {
-            // false = no snapshot; we only read the block type, never mutate anything.
+            // False = no snapshot; we only read the block type, never mutate anything.
             BlockState[] tiles = chunk.getTileEntities(false);
             for (BlockState state : tiles) {
                 String type = state.getType().name().toUpperCase(Locale.ROOT);
@@ -198,14 +174,7 @@ public final class ComplexityWeigher {
         return weight;
     }
 
-    /**
-     * Drops the bookkeeping for a world that is no longer loaded.
-     *
-     * FIX: both maps are keyed by world name and nothing removed them, so a server that
-     * creates and discards worlds at runtime - minigame arenas, per-player plots - kept an
-     * entry per world for the lifetime of the process. DistanceEngine#forgetWorld() exists
-     * for exactly this and cleared its own six maps, but not these two.
-     */
+    /** Drops a world's bookkeeping. Keyed by name, so it leaks otherwise. */
     public void forget(String worldName) {
         multipliers.remove(worldName);
         sampleCursor.remove(worldName);

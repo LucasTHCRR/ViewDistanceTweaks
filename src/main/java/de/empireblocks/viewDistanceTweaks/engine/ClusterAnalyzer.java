@@ -6,18 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/**
- * Measures how spread out a world's players are, and turns that into a distance bonus.
- *
- * The proactive formula assumes every player loads their own private (2d+1)^2 chunks.
- * That holds when players are scattered, but 20 people standing around one community
- * farm share almost the same chunks - the formula then massively over-estimates the real
- * load and needlessly starves the world of view distance.
- *
- * Rather than guessing at a dispersion metric, this finds the largest group of players
- * that are actually within cluster-radius of each other and scales the bonus by what
- * share of the world's population that group holds.
- */
+/** Measures how spread out a world's players are, and turns that into a distance bonus. */
 public final class ClusterAnalyzer {
 
     private final VdtConfig config;
@@ -26,17 +15,7 @@ public final class ClusterAnalyzer {
         this.config = config;
     }
 
-    /**
-     * Extra distance this world may afford because its players are clustered.
-     *
-     * FIX (Folia): this used to take a World and call getLocation() on each of its players
-     * from the check cycle's thread. A player's position belongs to their own region, and
-     * the players of one world can sit in as many regions as there are players, so there
-     * was no thread from which that loop could be correct. It now works from
-     * {@link PlayerSnapshot}, which each region fills in for its own players.
-     *
-     * @return 0..max-bonus, always 0 when the feature is off or too few players are present
-     */
+    /** Extra distance this world may afford because its players are clustered. */
     public int bonusFor(List<PlayerSnapshot.Snap> players) {
         if (!config.densityScalingEnabled) return 0;
         if (players.size() < config.densityClusterPlayerThreshold) return 0;

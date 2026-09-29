@@ -14,18 +14,7 @@ import java.lang.reflect.Proxy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Whether pre-generation's own chunks stay out of the chunk-generation safeguard.
- *
- * They have to: the safeguard exists to notice players outrunning the generator, and if it
- * counts pre-gen as well then starting a run clamps everyone's view distance - the plugin
- * fighting its own feature.
- *
- * A newly generated chunk reaches the tracker TWICE, through ChunkPopulateEvent and through
- * ChunkLoadEvent with isNewChunk(). Both funnel into count(), which is what these tests
- * drive, because the interaction between the pre-gen claim and the duplicate suppression is
- * the whole point.
- */
+/** Whether pre-generation's own chunks stay out of the chunk-generation safeguard. */
 class ChunkGenClaimTest {
 
     private VdtConfig config;

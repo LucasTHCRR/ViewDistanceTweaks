@@ -18,16 +18,11 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Polls Modrinth for the newest version of this plugin. {@link #checkForUpdates()} blocks,
- * so call it through {@link SchedulerAdapter#runAsync}.
+ * Polls Modrinth for the newest version. {@link #checkForUpdates()} blocks, so call it
+ * through {@link SchedulerAdapter#runAsync}.
  *
- * Up to 2.7 this pulled the first "version_number" out of the raw JSON with indexOf and
- * compared it to the running version with equals. That was enough to print a notice, but
- * not to decide whether to DOWNLOAD something: it ignored which Minecraft versions and
- * loaders a release declares, treated any difference as "newer" (so a rolled-back release
- * looked like an update), and would happily have matched a "version_number" appearing
- * somewhere inside a changelog. Everything below exists because {@link AutoUpdater} acts
- * on the result instead of merely printing it.
+ * Parses properly rather than grepping the JSON, because {@link AutoUpdater} acts on the
+ * result instead of just printing it - game versions and loaders have to match.
  */
 public final class UpdateChecker {
 
@@ -240,29 +235,7 @@ public final class UpdateChecker {
     // Version comparison
     // -------------------------------------------------------------------------
 
-    /**
-     * Compares versions like "2.7.1-RELEASE": negative if a &lt; b, 0 if equal.
-     *
-     * The leading dot-separated numeric part decides, so 2.11 outranks 2.9 the way a plain
-     * string comparison never would. A missing component counts as 0, which makes 2.7 older
-     * than 2.7.1 and equal to 2.7.0. Anything unparseable falls back to a string comparison
-     * rather than claiming an update exists.
-     *
-     * FIX: the numbers used to be the whole answer, on the stated grounds that ranking the
-     * suffix would make an alpha "look older than the release it follows" and never reach
-     * anyone who asked for alphas. That does not follow - 2.11.0-ALPHA outranks 2.10.8 on
-     * the numbers alone, which is the case the argument was about, and the suffix is only
-     * consulted when the numbers tie. What the rule actually did was hide a promotion:
-     * 2.11.0-RELEASE and 2.11.0-ALPHA compared EQUAL, so a server running the alpha was
-     * never told the finished version existed, and auto-update never staged it. Nor could
-     * this project publish a stable under the number its own pre-release already carried -
-     * it had to burn a patch number to make the release visible at all.
-     *
-     * Ties are therefore broken by {@link #channelRank}, the way semantic versioning does
-     * it: a pre-release ranks below the release with the same numbers. Unknown suffixes
-     * rank as a release, so an unrecognised scheme keeps behaving exactly as it did rather
-     * than being guessed into an update that does not exist.
-     */
+    /** Compares versions like "2.7.1-RELEASE": negative if a &lt; b, 0 if equal. */
     public static int compareVersions(String a, String b) {
         if (a == null || b == null) return 0;
         int[] pa = numericParts(a);

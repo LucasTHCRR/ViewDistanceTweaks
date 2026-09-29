@@ -8,26 +8,7 @@ import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-/**
- * Names the plugins that are able to write view or simulation distance.
- *
- * When the engine finds its own setting overwritten it can say that something else writes
- * these fields, but not what. There is no event for World#setViewDistance and no caller
- * left on the stack by the time the next check notices, so the writer cannot be caught in
- * the act. What can be done is to ask which plugins are even capable of it: a call to
- * setViewDistance leaves the method name in the calling class's constant pool as plain
- * UTF-8, and Bukkit API names survive obfuscation because they are resolved externally.
- * Scanning the jars therefore finds every plugin that could be responsible.
- *
- * This produces CANDIDATES and nothing stronger. A plugin whose view-distance feature is
- * switched off still matches, and Player#setViewDistance carries the same name as the world
- * method, so per-player plugins match without ever touching a world. Callers must present
- * the result as "these can", never as "this did" - the point is to turn forty plugins into
- * two worth looking at, not to accuse one of them.
- *
- * Reads jars off disk, so it belongs on an async thread and is worth doing once per server
- * start rather than per world.
- */
+/** Names the plugins that are able to write view or simulation distance. */
 public final class DistanceWriterScanner {
 
     private DistanceWriterScanner() {}

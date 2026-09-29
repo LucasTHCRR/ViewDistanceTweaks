@@ -7,21 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Decides whether a player's connection is bad enough to throttle their personal distances.
- *
- * A single high reading does not trip this - ping jitters, and a lag spike that clears
- * itself a moment later would otherwise flap the player's view distance every sample. The
- * threshold has to hold for checks-before-throttle consecutive samples first. Recovery is
- * immediate: the moment a sample comes back under the threshold the streak resets and the
- * throttle lifts on the very next apply cycle - the same "give it back fast" asymmetry the
- * distance engine's own climb defaults use.
- *
- * {@link #sample} mutates a per-player streak counter, so it must be called exactly once per
- * player per refresh cycle. It is called from {@link PlayerSnapshot#refresh()}, which already
- * dispatches to each player's own region thread and already runs on exactly that cadence for
- * the same reason AFK state does - see the class comment there.
- */
+/** Decides whether a player's connection is bad enough to throttle their personal distances. */
 public final class PingTracker {
 
     private final VdtConfig config;

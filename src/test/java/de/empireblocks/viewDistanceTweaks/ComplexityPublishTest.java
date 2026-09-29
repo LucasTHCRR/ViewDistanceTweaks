@@ -20,19 +20,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
-/**
- * The sampled multiplier has to survive the end of the pass that measured it.
- *
- * It did not. The pass published from whichever sample finished last, spotted as
- * "outstanding hit zero", and then wrote 1.0 after the dispatch loop if outstanding was
- * already zero by then. On Paper every dispatch runs inline, so that was always the case:
- * the measured value was overwritten with 1.0 on every cycle and use-complexity-weighting
- * did nothing at all, on every server that is not Folia, without a line anywhere to say so.
- *
- * The chunks here carry no tile entities, so the answer must be exactly the configured
- * default weight - a value deliberately different from 1.0, because 1.0 is what the bug
- * produced and a test that cannot tell the two apart proves nothing.
- */
+/** The sampled multiplier has to survive the end of the pass that measured it. */
 class ComplexityPublishTest {
 
     private static final double DEFAULT_WEIGHT = 2.5;
@@ -74,7 +62,7 @@ class ComplexityPublishTest {
         f.setAccessible(true);
         UUID id = UUID.randomUUID();
         ((Map<UUID, PlayerSnapshot.Snap>) f.get(snapshot))
-                .put(id, new PlayerSnapshot.Snap(id, worldName, 0, 0, false, false));
+                .put(id, new PlayerSnapshot.Snap(id, worldName, 0, 0, false, false, 0));
         return snapshot;
     }
 

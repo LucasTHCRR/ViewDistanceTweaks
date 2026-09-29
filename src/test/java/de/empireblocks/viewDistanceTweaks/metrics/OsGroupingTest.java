@@ -10,14 +10,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Folding a kernel string down to the part that distinguishes one server from another.
- *
- * bStats' own Operating System chart drills down on os.version, which on Linux is the raw
- * kernel string. 90% of this plugin's servers therefore scatter across ~94 slices with the
- * largest holding under 10%, while Windows sits tidily under "Windows 11". The strings
- * below are the real ones from that chart.
- */
+/** Folding a kernel string down to the part that distinguishes one server from another. */
 class OsGroupingTest {
 
     /** Kernel versions taken verbatim from the plugin's own bStats data. */

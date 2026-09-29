@@ -8,17 +8,7 @@ import org.bukkit.plugin.Plugin;
 import java.lang.reflect.Method;
 import java.time.Duration;
 
-/**
- * Decides whether a player counts as AFK.
- *
- * Primary source is Paper's own {@code Player#getIdleDuration()}, which needs no
- * third-party plugin. If EssentialsX is installed its AFK state is preferred, because
- * admins and players already think in terms of "the /afk list" - a player who typed
- * /afk should be treated as AFK immediately, without waiting out afk-time-minutes.
- *
- * The Essentials call goes through reflection so EssentialsX stays a genuinely optional
- * soft dependency rather than a compile-time one.
- */
+/** Decides whether a player counts as AFK. */
 public final class AfkTracker {
 
     private final Plugin    plugin;
@@ -54,16 +44,7 @@ public final class AfkTracker {
         }
     }
 
-    /**
-     * Whether this player counts as idle.
-     *
-     * FIX (Folia): getIdleDuration() reads the player's own state, so this may only be
-     * called from that player's region thread. Both callers now are: the per-player
-     * override sweep dispatches the whole evaluation there, and PlayerSnapshot asks each
-     * region for its own players. The count for /vdt status and bStats comes from that
-     * snapshot rather than from a loop over every player, which no single thread could
-     * legally run.
-     */
+    /** Whether this player counts as idle. */
     public boolean isAfk(Player player) {
         if (!config.afkThrottleEnabled) return false;
 

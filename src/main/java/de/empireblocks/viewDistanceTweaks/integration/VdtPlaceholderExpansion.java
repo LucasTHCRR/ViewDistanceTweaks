@@ -51,7 +51,7 @@ public final class VdtPlaceholderExpansion extends PlaceholderExpansion {
     }
 
     @Override public @NotNull String getIdentifier() { return "viewdistancetweaks"; }
-    // FIX: this said "EmpireBlocks" - a leftover from the package name - while plugin.yml
+    // This said "EmpireBlocks" - a leftover from the package name - while plugin.yml
     // names LucasTHCR. /papi info viewdistancetweaks showed the wrong person as the author.
     @Override public @NotNull String getAuthor()     { return "LucasTHCR"; }
     @Override public @NotNull String getVersion()    { return plugin.getDescription().getVersion(); }
@@ -100,7 +100,7 @@ public final class VdtPlaceholderExpansion extends PlaceholderExpansion {
             int t = 0; for (World w : Bukkit.getWorlds()) t += engine.countChunks(w, config.getSettings(w.getName()))[1]; return String.valueOf(t);
         }
 
-        // FEATURE: per-world-mspt - the figures behind %vdt_mspt% broken down per world, so
+        // per-world-mspt - the figures behind %vdt_mspt% broken down per world, so
         // a scoreboard can name the world responsible instead of only showing that the
         // server as a whole is busy.
         if (p.equals("per_world_mspt_state")) return engine.perWorldMspt().describe();

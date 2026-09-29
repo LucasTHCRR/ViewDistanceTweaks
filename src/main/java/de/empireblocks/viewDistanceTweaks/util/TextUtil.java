@@ -9,18 +9,8 @@ public final class TextUtil {
     private static final String CODES = "0123456789abcdefklmnorABCDEFKLMNOR";
 
     /**
-     * Turns {@code &} colour codes into the section signs the client renders.
-     *
-     * FIX: this replaced every {@code &} in the string, whether or not a code followed, so
-     * an ampersand written as a word ate itself and left a bare section sign behind. The
-     * shipped help line for /vdt mspt read "Show MSPT, TPS § variance" on every server
-     * because of it, and any admin writing "&" in a custom message or announce-format got
-     * the same. A section sign the client cannot resolve is not an error either, so nothing
-     * ever reported it.
-     *
-     * Only {@code &} directly followed by a code is translated now, which is what
-     * Bukkit's own translateAlternateColorCodes does; a trailing {@code &} or one followed
-     * by anything else is left standing as the character the author typed.
+     * Turns {@code &} colour codes into section signs, like Bukkit's
+     * translateAlternateColorCodes. An {@code &} not followed by a code is left alone.
      */
     public static String colorize(String s) {
         if (s == null || s.indexOf('&') < 0) return s;

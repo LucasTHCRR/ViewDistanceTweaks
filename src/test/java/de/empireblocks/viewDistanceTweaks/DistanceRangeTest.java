@@ -19,15 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * The range Minecraft accepts for a world's view and simulation distance.
- *
- * Reported from a live server: {@code /vdt viewdistance 53} threw out of
- * World#setViewDistance. The command checked only the lower bound, and because the override
- * is registered before it is applied, the rejected value stayed in the map and the check
- * cycle threw on it again every time - which stops tick() and with it the whole engine, not
- * just the one change.
- */
+/** The range Minecraft accepts for a world's view and simulation distance. */
 class DistanceRangeTest {
 
     /** Records what the engine tried to push into the world, and enforces Bukkit's range. */

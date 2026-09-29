@@ -18,19 +18,7 @@ import java.lang.reflect.Proxy;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Emergency relief has to be able to engage while an increase is vetoed.
- *
- * It could not. The relief evaluation is the last statement of checkWorld(), and the veto
- * branch above it returned outright. In proactive mode a world pinned at its minimum still
- * computes a target above it - the chunk budget says it could afford more - so the cycle
- * counts as an increase, which the memory safeguard then refuses. That combination is
- * precisely what relief exists for: at the floor, still overloaded, nothing left to give
- * back. It was the one path that could never reach it, and on a server with a tight heap it
- * is the path taken every single cycle.
- *
- * {@link ReliefReleaseTest} covers the other half - that relief can always be lifted again.
- */
+/** Emergency relief has to be able to engage while an increase is vetoed. */
 class ReliefEngageTest {
 
     private VdtConfig config;

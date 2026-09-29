@@ -21,14 +21,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Sweeps the real distance calculation across every mode, load level and option combination
  * and asserts the guarantees it is supposed to make.
- *
- * This exists because reading the code is not enough. The never-reduce-below-players bug
- * fixed in 2.8.2 - which drove a struggling server straight to maximum distance - survived
- * three careful reads and was found in minutes by exactly this kind of sweep.
- *
- * Inputs are restricted to states the engine can legitimately be in: current distances
- * already inside the configured min/max. Feeding out-of-range values only proves that
- * clamping into the allowed band ignores the step cap, which is correct behaviour.
  */
 class DistanceEngineInvariantTest {
 

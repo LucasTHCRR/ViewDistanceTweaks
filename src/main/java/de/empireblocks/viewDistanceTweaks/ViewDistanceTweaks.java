@@ -18,7 +18,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.Objects;
 
-// just plugin lifecycle here, the actual logic lives in VdtConfig/MsptTracker/DistanceEngine etc.
+// Just plugin lifecycle here, the actual logic lives in VdtConfig/MsptTracker/DistanceEngine etc.
 public final class ViewDistanceTweaks extends JavaPlugin {
 
     // bStats plugin ID (https://bstats.org/plugin/bukkit/ViewDistance-Tweaks/32343).
@@ -45,7 +45,7 @@ public final class ViewDistanceTweaks extends JavaPlugin {
     public void onEnable() {
         saveDefaultConfig();
 
-        // FEATURE: folia-support - Folia removed the classic Bukkit scheduler's task
+        // folia-support - Folia removed the classic Bukkit scheduler's task
         // methods, so runTaskTimer() below used to throw UnsupportedOperationException and
         // the plugin never started there at all. SchedulerAdapter picks the right scheduler
         // and is a no-op wrapper on plain Paper.
@@ -77,17 +77,17 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         Objects.requireNonNull(getCommand("vdt")).setExecutor(commandHandler);
         Objects.requireNonNull(getCommand("vdt")).setTabCompleter(commandHandler);
 
-        // FIX: keep per-player-fixed-view-distance correct immediately on join/world-change
+        // Keep per-player-fixed-view-distance correct immediately on join/world-change
         // instead of waiting for the next scheduled global check cycle - see FixedViewListener.
         Bukkit.getPluginManager().registerEvents(new FixedViewListener(scheduler, engine), this);
-        // FEATURE: chunk-generation-safeguard - needs its own listener to see chunks
+        // Chunk-generation-safeguard - needs its own listener to see chunks
         // actually being generated rather than merely loaded off disk.
         Bukkit.getPluginManager().registerEvents(engine.chunkGenTracker(), this);
 
         // Resolved after every plugin is up, so an EssentialsX AFK hook can be found.
         engine.afkTracker().hookEssentials();
 
-        // FEATURE: idle-pregeneration - pick up a run that a crash or a scheduled reboot
+        // Idle-pregeneration - pick up a run that a crash or a scheduled reboot
         // interrupted. Without this the progress file would sit on disk unread and the run
         // would silently restart from the beginning the next time the server emptied.
         // Not gated on the config flag: a progress file only exists because a run was
@@ -113,14 +113,7 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         // Update checker (async, doesn't block server startup)
         if (config.updateCheckerEnabled) {
             runUpdateCheck();
-            // FIX: the check used to run exactly once, here. Since a staged jar is only
-            // installed by the NEXT restart, that made every update cost two: one to notice
-            // and stage it, one to apply it - and a server that stays up for weeks never
-            // noticed at all, because its single check happened before the release existed.
-            // Re-checking on a timer means the jar is already waiting whenever the server
-            // does restart, so one restart is enough. Six hours is frequent enough for that
-            // and quiet enough for Modrinth; there is deliberately no config key for it,
-            // since update-notify already decides whether any of this runs.
+            // The check used to run exactly once, here.
             scheduler.runRepeating(this::runUpdateCheck, UPDATE_RECHECK_TICKS, UPDATE_RECHECK_TICKS);
         }
 
@@ -158,7 +151,7 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         if (!config.updateCheckerEnabled) return;
         scheduler.runAsync(() -> {
             updateChecker.checkForUpdates();
-            // FEATURE: auto-update - runs inside the same async task so the download
+            // Auto-update - runs inside the same async task so the download
             // only starts once the check that justifies it has actually finished, and
             // so neither ever touches the main thread. The new jar goes to Bukkit's
             // update folder and is installed on the next start; see AutoUpdater.
@@ -182,15 +175,7 @@ public final class ViewDistanceTweaks extends JavaPlugin {
     }
 
 
-    /**
-     * Tops up config.yml with whatever a newer build added, before it is read.
-     *
-     * Bukkit only writes the bundled config when the file is missing, so an upgraded server
-     * kept its original copy and every option added since ran on a code default with only a
-     * warning to say so - one that repeated forever, because the version marker was never
-     * written back either. Runs before reloadConfig() so the values land in the same pass
-     * rather than a restart later.
-     */
+    /** Tops up config.yml with whatever a newer build added, before it is read. */
     private void upgradeConfigFile() {
         String shipped;
         try (java.io.InputStream in = getResource("config.yml")) {
@@ -217,7 +202,7 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         }
     }
 
-    // re-reads config.yml and messages.yml into the shared instances
+    // Re-reads config.yml and messages.yml into the shared instances
     public void reloadConfiguration() {
         upgradeConfigFile();
         reloadConfig();
@@ -230,13 +215,13 @@ public final class ViewDistanceTweaks extends JavaPlugin {
             config.applyProfile("normal", getLogger());
         }
         messages.load(this);
-        // FEATURE: per-world-mspt - restarted rather than left alone, so toggling the
+        // per-world-mspt - restarted rather than left alone, so toggling the
         // feature or changing its sample interval takes effect on /vdt reload instead of
         // needing a restart. start() shuts down any previous instance first.
         if (perWorldMspt != null) perWorldMspt.start();
         if (engine != null) {
             engine.emergencyRelief().restoreAll();
-            // FIX: the Essentials hook was resolved once at startup and never again, so
+            // The Essentials hook was resolved once at startup and never again, so
             // switching afk-use-essentials on and reloading left the plugin quietly using
             // Paper's idle timer until the next restart, with no line to say so. Resolving
             // it here also picks up an EssentialsX that was installed since.

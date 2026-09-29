@@ -14,19 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * An operator has to be able to pause a run the engine has already paused by itself.
- *
- * pause() returned early whenever the run was paused at all, and that also covers the
- * AUTOMATIC pause the engine sets for players online, high MSPT or a tight heap. So
- * /vdt pregen pause during one of those changed nothing while the command replied
- * "paused" - and the moment the blocker cleared, tick() lifted its own pause and the run
- * carried straight on. What separates the two is autoPaused, not paused.
- *
- * The state is written directly rather than driven through tick(): reaching the automatic
- * pause for real needs a loaded world, a live MSPT reading and a plugin for the progress
- * file, none of which say anything about the branch under test.
- */
+/** An operator has to be able to pause a run the engine has already paused by itself. */
 class PreGenPauseTakeoverTest {
 
     private PreGenerator generator() {

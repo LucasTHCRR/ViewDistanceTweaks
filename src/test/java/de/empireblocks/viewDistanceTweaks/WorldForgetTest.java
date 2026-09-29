@@ -16,16 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
-/**
- * Everything keyed by world name has to be dropped when the world goes.
- *
- * DistanceEngine#forgetWorld() exists for servers that create and discard worlds at
- * runtime - minigame arenas, per-player plots - and cleared its own six maps. The
- * complexity weigher keeps two more of exactly the same kind, keyed the same way, and
- * nobody told it. Each entry is tiny; what makes it a leak is that nothing bounded it.
- *
- * The chunk-generation tracker keeps two more again, and was missed by both rounds.
- */
+/** Everything keyed by world name has to be dropped when the world goes. */
 class WorldForgetTest {
 
     @SuppressWarnings("unchecked")

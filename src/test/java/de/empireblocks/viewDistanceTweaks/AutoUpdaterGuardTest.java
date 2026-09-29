@@ -11,14 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * The guards around downloading a jar and putting it where the server will install it.
- *
- * run() is reachable from the startup check and from /vdt update download, both async.
- * Overlapping calls wrote the same .part file from two threads, and the hash mismatch that
- * followed was reported as "corrupted or tampered with" - which reads as an attack rather
- * than as this plugin racing itself.
- */
+/** The guards around downloading a jar and putting it where the server will install it. */
 class AutoUpdaterGuardTest {
 
     private AutoUpdater updater() {

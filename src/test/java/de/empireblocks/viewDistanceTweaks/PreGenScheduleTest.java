@@ -27,14 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * /vdt pregen schedule: a start triggered by a clock time instead of an empty server.
- *
- * The time arithmetic (today vs. tomorrow) and the "don't fire twice, don't fire late"
- * behaviour around an already-running generator are exactly the kind of off-by-a-day or
- * off-by-a-cycle mistakes that pass every manual test run on the day it was written and then
- * misfire the first time someone actually leaves it running overnight.
- */
+/** /vdt pregen schedule: a start triggered by a clock time instead of an empty server. */
 class PreGenScheduleTest {
 
     private static final World WORLD = (World) Proxy.newProxyInstance(

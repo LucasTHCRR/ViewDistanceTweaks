@@ -16,19 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * A fresh install and an upgraded one have to behave identically.
- *
- * Every option exists twice: as a value in the shipped config.yml, and as the fallback in
- * VdtConfig.load(). A fresh install gets the file and reads the former; an upgraded install
- * runs on the latter for anything its file predates. If the two ever disagree, the same
- * plugin quietly does two different things depending on when the server was set up - and
- * nothing anywhere would say so.
- *
- * The config upgrader leans on this too. It can restore an option somebody deliberately
- * deleted, which is only harmless for as long as restoring it writes the value that was
- * already in effect.
- */
+/** A fresh install and an upgraded one have to behave identically. */
 class ShippedDefaultsParityTest {
 
     /** Loads the shipped config the way the plugin does, then reads it through VdtConfig. */

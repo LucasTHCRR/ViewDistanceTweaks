@@ -19,17 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Per-world attribution rescales the server-wide MSPT figure; it does not replace it.
- *
- * That distinction is the whole feature, and getting it wrong fails silently in the worst
- * possible direction: the library reports a world's share of the tick, which on a
- * three-world server is a number around 15ms. Handed straight to calcReactiveDist() it never
- * exceeds decrease-mspt-threshold, so the plugin would stop reducing distances entirely
- * while every log line and every command still looked healthy. Nothing would say so.
- *
- * So these tests pin the scale, not just the arithmetic.
- */
+/** Per-world attribution rescales the server-wide MSPT figure; it does not replace it. */
 class PerWorldMsptAttributionTest {
 
     private static final double EPSILON = 1e-9;

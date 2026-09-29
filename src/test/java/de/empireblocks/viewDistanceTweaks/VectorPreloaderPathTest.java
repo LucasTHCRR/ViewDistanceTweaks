@@ -29,14 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * The path the pre-loader actually walks for one moving player.
- *
- * Both cases here were live bugs that the rest of the suite could not see, because every
- * other test drives pure arithmetic and these only appear once the real method runs against
- * a World: a diagonal flight paid for the same chunk twice, and a player whose previous
- * world had been unloaded threw out of tick() and stopped the whole engine.
- */
+/** The path the pre-loader actually walks for one moving player. */
 class VectorPreloaderPathTest {
 
     /** World UIDs the stubbed server still considers loaded. */
@@ -211,16 +204,7 @@ class VectorPreloaderPathTest {
         return (java.util.Map<UUID, Location>) f.get(preloader);
     }
 
-    /**
-     * A pause has to end the tracking, not freeze it.
-     *
-     * Speed is (distance since the last sample) / preload-tick-interval, so a gate that
-     * returns with the samples left standing charges however far everybody travelled during
-     * the entire pause against one interval. The first cycle afterwards then reads a player
-     * who walked off and stopped as flying, along a vector pointing down a path they already
-     * finished - chunk requests for ground nobody is heading for, at exactly the moment the
-     * server was too busy to preload in the first place.
-     */
+    /** A pause has to end the tracking, not freeze it. */
     @Test
     @DisplayName("a pause drops the position samples instead of measuring across it")
     void pausingClearsTrackedPositions() throws Exception {

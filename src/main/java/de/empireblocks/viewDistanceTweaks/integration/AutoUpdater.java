@@ -14,19 +14,7 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 
-/**
- * Downloads a newer release from Modrinth and stages it for the next server start.
- *
- * It never touches the running jar. Bukkit has an update folder for exactly this: a file
- * placed in {@code plugins/update/} under the SAME name as an installed plugin's jar is
- * moved into place on the next startup, before anything is loaded. Swapping a jar while
- * its classes are loaded would at best do nothing and at worst break the plugin mid-run,
- * so "download now, apply on restart" is the only safe shape for this.
- *
- * The only file this ever writes is named after this plugin's own jar, so it cannot
- * replace, damage or stage anything for another plugin even if Modrinth served something
- * unexpected.
- */
+/** Downloads a newer release from Modrinth and stages it for the next server start. */
 public final class AutoUpdater {
 
     /** Refuse anything absurd for a plugin jar - a sign the URL served something else. */
@@ -40,14 +28,7 @@ public final class AutoUpdater {
     private final JavaPlugin plugin;
     private final UpdateChecker checker;
 
-    /**
-     * Guards against two downloads at once.
-     *
-     * FIX: run() is reachable from the startup check and from /vdt update download, both
-     * asynchronous. Overlapping calls wrote the same .part file from two threads, and the
-     * resulting hash mismatch was reported as "corrupted or tampered with" - an admin
-     * reading that concludes they were attacked, when it was this plugin racing itself.
-     */
+    /** Guards against two downloads at once. */
     private final java.util.concurrent.atomic.AtomicBoolean running =
             new java.util.concurrent.atomic.AtomicBoolean(false);
 
@@ -116,7 +97,7 @@ public final class AutoUpdater {
             Path part = updateDir.resolve(ownJar.getName() + ".part");
             Files.deleteIfExists(part);
 
-            // FIX: only the hash-mismatch branch used to clean up. A dropped connection or
+            // Only the hash-mismatch branch used to clean up. A dropped connection or
             // a file over the size limit left the partial download in the update folder,
             // where the next attempt would delete it - and if auto-update was switched off
             // in between, it simply stayed there. Bukkit ignores it, since only an exact

@@ -6,19 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * Looks at what this server has actually been doing and suggests config values that fit it.
- *
- * <p>Presets guess from a category - "small server", "large network" - which is better than
- * nothing and worse than measuring. This measures: it reads the change history the engine
- * already keeps and the (chunk count, MSPT) pairs behind the prediction, and reports what
- * those say about the settings currently in force.
- *
- * <p><b>It suggests and never applies.</b> Every finding names the option, the value, and the
- * observation behind it, so an admin can disagree with the reasoning rather than having to
- * trust a number. A server that has been running for ten minutes cannot be analysed
- * meaningfully, and this says so instead of inventing something.
- */
+/** Looks at what this server has actually been doing and suggests config values that fit it. */
 public final class ConfigAnalyzer {
 
     /** How many samples before the numbers are worth drawing conclusions from. */

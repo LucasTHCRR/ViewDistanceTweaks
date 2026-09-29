@@ -13,17 +13,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * The README carries a full copy of config.yml, and a copy drifts.
- *
- * It did: the `off` adjustment mode shipped while the README still described three modes
- * and still showed the old comment block, so the feature was invisible to anyone reading
- * the project page - which is where people actually read it. Same shape as the messages.yml
- * drift, one file quietly duplicating another.
- *
- * Keeping the copy is a deliberate choice: a single page that shows every option with its
- * comments is worth more than a link. So the copy is checked instead of removed.
- */
+/** The README carries a full copy of config.yml, and a copy drifts. */
 class ReadmeConfigParityTest {
 
     private static final Path README = Path.of("README.md");

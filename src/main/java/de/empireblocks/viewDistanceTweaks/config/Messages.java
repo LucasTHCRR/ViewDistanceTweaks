@@ -15,15 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.logging.Logger;
 
-/**
- * Loads messages.yml and resolves message keys with {placeholder} substitution.
- *
- * Every key has a hardcoded fallback in DEFAULTS. That is deliberate: a user who
- * updates the plugin keeps their own (now outdated) messages.yml, and without a
- * fallback every key added in a later version would render as an empty line or a
- * raw key. Missing keys are logged once at load time so the admin knows to top
- * their file up, but the plugin stays fully usable either way.
- */
+/** Loads messages.yml and resolves message keys with {placeholder} substitution. */
 public final class Messages {
 
     private static final Map<String, String> DEFAULTS = new LinkedHashMap<>();
@@ -170,6 +162,7 @@ public final class Messages {
         DEFAULTS.put("status.world-complexity", " &7| Complexity: &f{multiplier}");
         DEFAULTS.put("status.world-chunkgen", " &7| Chunk gen: {color}{rate}/s");
         DEFAULTS.put("status.world-contested", " &c| not managed: overwritten by something else");
+        DEFAULTS.put("status.world-client-view", " &7| Client max: &f{client}");
         DEFAULTS.put("status.world-cluster", " &7| Cluster bonus: &a+{bonus}");
 
         DEFAULTS.put("profile.current", "&7Active profile: &b{profile}");
@@ -230,7 +223,7 @@ public final class Messages {
             }
         }
         if (!missing.isEmpty()) {
-            // FIX: this reported a bare count and told the admin to delete the file. The
+            // This reported a bare count and told the admin to delete the file. The
             // count was right and the advice was not - the shipped messages.yml had itself
             // fallen behind the code defaults from 2.8 onwards, so regenerating handed back
             // the same incomplete copy and threw away any customisation for nothing. Naming

@@ -11,37 +11,12 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Where every online player is, and whether they are idle - read from the thread that is
- * allowed to read it.
- *
- * Two features need to look at all players at once: density scaling clusters their
- * positions, and complexity weighting samples the chunks around them. Both used to call
- * {@code player.getLocation()} straight from the global check cycle. On Paper that is the
- * main thread and perfectly fine. On Folia a player belongs to a region, their position may
- * only be read from that region's thread, and a world's players can be spread across as
- * many regions as there are players - so there is no single thread from which the old code
- * could ever have been correct.
- *
- * A cross-region question cannot be answered synchronously, so it is not asked that way.
- * Each player's own region reports where they are, into this map; the check cycle then
- * works from the map. The cost is that the figures are up to one refresh interval old
- * (30 seconds out of the box), which is the same age as the MSPT average the engine already
- * makes its decisions on, and far shorter than the several minutes of confirmation delay
- * that follow.
- *
- * On Paper every dispatch runs inline, so the map is filled before {@link #refresh} returns
- * and nothing is stale at all.
- *
- * The ping-throttle reading rides along here rather than being asked for fresh wherever it
- * is needed, unlike AFK state: {@link PingTracker#sample} mutates a debounce counter and may
- * only run once per player per cycle, and this is the one place that already calls into every
- * online player's own thread on exactly that cadence.
- */
+/** Where every online player is, read from the thread allowed to read it. */
 public final class PlayerSnapshot {
 
     /** One player's last reported position, in chunk coordinates. */
-    public record Snap(UUID id, String world, int chunkX, int chunkZ, boolean afk, boolean pingThrottled) {}
+    public record Snap(UUID id, String world, int chunkX, int chunkZ, boolean afk,
+                       boolean pingThrottled, int clientViewDistance) {}
 
     private final SchedulerAdapter scheduler;
     private final AfkTracker afkTracker;
@@ -79,13 +54,45 @@ public final class PlayerSnapshot {
                             loc.getBlockX() >> 4,
                             loc.getBlockZ() >> 4,
                             afkTracker.isAfk(player),
-                            pingTracker.sample(player)));
+                            pingTracker.sample(player),
+                            clientViewDistanceOf(player)));
                 } catch (Throwable ignored) {
                     // A player who left mid-task, or a server that refuses the read. Their
                     // old entry is dropped above on the next refresh either way.
                 }
             });
         }
+    }
+
+    /**
+     * What the client told the server it will actually render, or 0 if it never said.
+     *
+     * Paper API, and a client is free to report nonsense, so anything outside Minecraft's
+     * own bounds is treated as "unknown" rather than believed.
+     */
+    private static int clientViewDistanceOf(Player player) {
+        try {
+            int reported = player.getClientViewDistance();
+            return reported >= 2 && reported <= 32 ? reported : 0;
+        } catch (Throwable notPaper) {
+            return 0;
+        }
+    }
+
+    /**
+     * The largest client view distance in this world, or 0 if nobody reported one.
+     *
+     * The maximum rather than an average: the server has to satisfy the player who renders
+     * the most, and anyone below that is already covered.
+     */
+    public int maxClientViewDistance(String worldName) {
+        int max = 0;
+        for (Snap s : snaps.values()) {
+            if (s.world().equals(worldName) && s.clientViewDistance() > max) {
+                max = s.clientViewDistance();
+            }
+        }
+        return max;
     }
 
     /** Everyone last seen in this world. */

@@ -241,7 +241,7 @@ Generation is off by default too and should stay that way. With it on, this stop
 # ============================================================
 
 # Plugin version - DO NOT CHANGE
-version: 2
+version: 3
 
 # Master switch. The plugin manages sim/view distance out of the box with the
 # defaults below; set this to false if you want to configure everything first
@@ -811,6 +811,28 @@ chunk-generation-safeguard:
 # When enough players sit within cluster-radius chunks of each other, this
 # grants bonus distance proportional to how much of the world's population is
 # in that cluster.
+# ============================================================
+#   CLIENT VIEW DISTANCE CAP
+# ============================================================
+# Nobody sees further than their own client draws. If the highest client setting
+# in a world is 8, a server view distance of 16 loads, ticks and pays for rings
+# of chunks that are never sent to anyone.
+#
+# With this on, a world's view distance is capped at the largest value its
+# players' clients report, plus the headroom below. Never below that world's
+# min-view-distance, and never applied to an empty world or to players whose
+# client did not report a value.
+#
+# Off by default: it only helps if your players actually run low settings, and
+# on a server where everyone uses 16+ it changes nothing at all.
+client-view-distance-cap:
+  enabled: false
+
+  # Chunks on top of the highest reported setting. 1 means a player who raises
+  # their slider one notch is not left staring at ungenerated terrain until the
+  # next check. 0 caps exactly.
+  headroom-chunks: 1
+
 density-based-scaling:
   enabled: false
   # Radius in chunks within which players count as "together"

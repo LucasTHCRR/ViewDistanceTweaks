@@ -12,25 +12,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Brings an older config.yml up to date without throwing away what is in it.
- *
- * Bukkit writes the bundled config only when the file is missing, so a server that has ever
- * started keeps its original copy forever. Every option added since then is absent, the
- * feature behind it silently runs on a code default, and the only advice the plugin could
- * offer was "rename the file and restart" - which costs the admin every value they had
- * tuned. The version marker was never written back either, so the warning repeated on every
- * start and every reload with no way to satisfy it short of editing YAML by hand.
- *
- * The missing blocks are appended verbatim from the bundled file, comments and all. Two
- * decisions keep that safe:
- *
- * 1. Nothing existing is ever rewritten. Blocks are appended and the version line is
- *    replaced in place - YAML does not care what order top-level keys appear in, so
- *    appending cannot change the meaning of anything already there.
- * 2. A copy is kept as config.yml.bak before the first write, because being wrong about
- *    someone's configuration should cost them a rename, not their afternoon.
- */
+/** Brings an older config.yml up to date without throwing away what is in it. */
 public final class ConfigUpgrader {
 
     private ConfigUpgrader() {}
@@ -41,7 +23,7 @@ public final class ConfigUpgrader {
             "afk-player-throttling", "ping-throttling", "chunk-generation-safeguard",
             "density-based-scaling", "emergency-relief", "memory-safeguard", "profiles",
             "startup-grace", "per-player-fixed-view-distance", "per-player-fixed-simulation-distance",
-            "per-world-mspt");
+            "per-world-mspt", "client-view-distance-cap");
 
     /** What an upgrade did, so the caller can report it and tests can assert on it. */
     public record Result(List<String> added, boolean versionBumped, String failure) {
@@ -69,17 +51,8 @@ public final class ConfigUpgrader {
                 if (shippedBlocks.containsKey(key) && !declaresKey(existing, key)) missing.add(key);
             }
 
-            // FIX: only whole top-level blocks were ever considered, so an option added
-            // INSIDE a block the file already has could never arrive. Measured against a
-            // real 2.6 config, that left 17 options behind - the entire complexity-weighting
-            // feature, which lives under proactive-mode-settings - while the version marker
-            // was bumped to current, which silences checkVersion() for good. The admin was
-            // told ten blocks had been added and nothing about the seventeen that had not.
-            // Worse than absent: use-complexity-weighting reads false, so someone who found
-            // the option in the documentation and typed it in by hand got a feature that
-            // computes a 1.0 multiplier for every world, because complexity-weights was
-            // missing too. One level of nesting is enough to cover every option this plugin
-            // has ever added; a deeper merge would be guesswork about somebody's file.
+            // Only whole top-level blocks were ever considered, so an option added INSIDE a block the file
+            // already has could never arrive.
             List<String> addedKeys = new ArrayList<>(missing);
             String merged = mergeMissingChildren(existing, shippedYaml, addedKeys);
 
@@ -149,20 +122,10 @@ public final class ConfigUpgrader {
         return blocks;
     }
 
-    /**
-     * Adds options the shipped file has inside a block the user's file already declares.
-     *
-     * Appending such an option at the top level is not an option: a second
-     * {@code proactive-mode-settings:} is a duplicate mapping key, which is an error rather
-     * than a merge. So the missing children are spliced into the end of the block that owns
-     * them, in the user's own file, with their comments.
-     *
-     * @param addedKeys collects "parent.child" for each option added, for the caller's report
-     * @return the document, unchanged if there was nothing to add
-     */
+    /** Adds options the shipped file has inside a block the user's file already declares. */
     static String mergeMissingChildren(String userYaml, String shippedYaml, List<String> addedKeys) {
         Map<String, String> shippedBlocks = topLevelBlocks(shippedYaml);
-        // FIX: a file saved on Windows keeps a \r at the end of every line, and Java counts
+        // A file saved on Windows keeps a \r at the end of every line, and Java counts
         // \r as a line terminator - so ".*$" left it unconsumed and matches() failed on every
         // single line. The whole merge then found no blocks at all and quietly did nothing,
         // which is the one outcome indistinguishable from "there was nothing to add".
@@ -185,7 +148,7 @@ public final class ConfigUpgrader {
             int start = block.getValue()[0], stop = block.getValue()[1];
             // A block written inline ("foo: {}" or "foo: bar") owns no child lines, and
             // hanging children off it would contradict the value already there.
-            // FIX: a trailing comment is not a value. "proactive-mode-settings:  # my note"
+            // a trailing comment is not a value. "proactive-mode-settings:  # my note"
             // was read as an inline mapping and the whole block skipped, so a hand-annotated
             // config - exactly the kind someone has tuned and wants topped up - got nothing.
             String afterColon = lines[start].replaceFirst("^[^:]*:", "").trim();

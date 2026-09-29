@@ -28,7 +28,7 @@ import java.util.function.ObjIntConsumer;
 import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
 
-// works out target sim/view distance per world and applies it, subject to confirmation
+// Works out target sim/view distance per world and applies it, subject to confirmation
 // delays, step caps, MSPT prediction and variance overload. computePlan() is the same
 // calculation without the side effects, used for /vdt simulate so the two can't drift apart.
 // tick() runs every tick and dispatches per-world checks on each world's own interval;
@@ -36,17 +36,7 @@ import java.util.function.ToIntFunction;
 // interval in refreshGlobalSnapshot() and gets cached for whichever world checks next
 public final class DistanceEngine {
 
-    // Bounds Minecraft accepts for a view/simulation distance. Anything outside this range
-    // makes the setter throw - for World#setViewDistance just as much as for the per-player
-    // one, which is what these constants used to be named after.
-    //
-    // FIX: only the per-player path respected them, because that is where the problem was
-    // first noticed (2.5, an out-of-range permission value). World#setViewDistance has the
-    // same [2, 32] range and nothing enforced it, so /vdt viewdistance 53 threw out of
-    // CraftWorld - and, worse, the override had already been stored, so checkWorld()
-    // re-applied it and threw again on every cycle, taking the rest of tick() with it.
-    // Enforced centrally in applyDistances() now, which every world-level change goes
-    // through, so no caller can put the engine in that state again.
+    // Bounds Minecraft accepts for a view/simulation distance.
     public static final int MIN_DISTANCE = 2;
     public static final int MAX_DISTANCE = 32;
 
@@ -77,7 +67,7 @@ public final class DistanceEngine {
     private final PlayerSnapshot    playerSnapshot;
 
     // Cached once per global refresh so every world's check sees the same figure.
-    // FIX: this used to start at a literal 100.0, which /vdt status printed verbatim until
+    // this used to start at a literal 100.0, which /vdt status printed verbatim until
     // the first check ran - up to start-delay after every boot and every reload, two minutes
     // out of the box. The same line already showed the real live-heap figure beside it, so
     // it contradicted itself ("100.0% ... 392MB live / 2048MB"). Seeded from an actual
@@ -85,14 +75,14 @@ public final class DistanceEngine {
     // before a measurement exists, which is what the literal was there for.
     private double cachedFreeMemoryPercent = MemoryMonitor.freePercent();
 
-    // FIX (2.7.1): the cluster bonus was recomputed on every call - twice per world per
+    // The cluster bonus was recomputed on every call - twice per world per
     // check (sim formula and view formula) plus once per /vdt status - and each call runs
     // O(n^2) clustering over that world's players. Computed once per cycle now, like MSPT.
     private final Map<String, Integer> cachedClusterBonus = new HashMap<>();
 
     private final Map<String, Integer> increaseCounters = new HashMap<>();
     private final Map<String, Integer> decreaseCounters = new HashMap<>();
-    // FIX/FEATURE: revert-increase-if-overloaded - tracks worlds where an increase
+    // revert-increase-if-overloaded - tracks worlds where an increase
     // was just applied, along with the sim/view distance from before that increase,
     // so a sudden overload on the very next check can be rolled back immediately
     // instead of waiting through the normal passed-checks-for-decrease delay.
@@ -225,7 +215,7 @@ public final class DistanceEngine {
     public void armSchedule() {
         enableTick = tickCounter;
         worldCheckCounters.clear();
-        // FIX: starting this at 0 meant the shared snapshot (MSPT, weightSum, variance) was
+        // Starting this at 0 meant the shared snapshot (MSPT, weightSum, variance) was
         // only refreshed one full ticks-per-check AFTER the start delay. A world configured
         // with its own, shorter ticks-per-check fired its first check before that and ran on
         // the initial placeholders - cachedMspt 50.0, which is above the default decrease
@@ -240,7 +230,7 @@ public final class DistanceEngine {
         tickCounter++;
         msptTracker.sampleTick();
         chunkGenTracker.tick();
-        // FEATURE: memory-safeguard - the free-heap figure is a low-water mark over the last
+        // memory-safeguard - the free-heap figure is a low-water mark over the last
         // minute, so it has to be fed far more often than the check cycle that reads it.
         // Sampled here, in front of every return below, for the same reason the MSPT average
         // is: a figure built only from moments the engine was active would describe those
@@ -258,28 +248,15 @@ public final class DistanceEngine {
             temporaryOverrides.entrySet().removeIf(e -> tickCounter >= e.getValue()[2]);
         }
 
-        // FIX: the per-player overrides are client-side and have nothing to do with the
-        // world-management engine, but they used to sit at the BOTTOM of tick(), behind the
-        // plugin-enabled / start-delay / startup-grace returns below. With the default config
-        // that meant they did nothing for the first ~7 minutes after a restart (start-delay
-        // 2400 + startup-grace 6000 ticks), and nothing at all while the plugin itself was
-        // disabled - which is exactly the "permission does nothing" report. They also
-        // piggybacked on globalCycleCounter, which only advances past those returns.
-        // Own counter, before the returns, now.
-        // FIX: the snapshot used to be refreshed inside refreshGlobalSnapshot(), which sits
-        // behind the plugin-enabled / start-delay / startup-grace returns below - while the
-        // AFK sweep that feeds off it deliberately runs in front of them. So during the
-        // five minutes of startup grace, throughout start-delay, and for as long as the
-        // plugin was disabled, the throttle was actively changing player distances while
-        // /vdt status reported "AFK players throttled: 0" and /vdt status --fixed listed
-        // nothing at all, because every entry it reads comes from this map. Refreshed on
-        // its own counter, in front of the same returns, now.
+        // The per-player overrides are client-side and have nothing to do with the world-management
+        // engine, but they used to sit at the BOTTOM of tick(), behind the plugin-enabled /
+        // start-delay / startup-grace returns below.
         if (++snapshotCycleCounter >= FIXED_VIEW_CHECK_INTERVAL) {
             snapshotCycleCounter = 0;
             if (needsPlayerSnapshot()) playerSnapshot.refresh();
         }
 
-        // FIX (2.7.1): afkThrottleEnabled was missing from this gate, so a server that
+        // afkThrottleEnabled was missing from this gate, so a server that
         // enabled ONLY afk-player-throttling - with both per-player-fixed features left at
         // their default false - never ran the sweep and the throttle silently did nothing.
         // Same failure shape as the 2.5 fixed-view bug: a feature gated on an unrelated flag.
@@ -292,7 +269,7 @@ public final class DistanceEngine {
             }
         }
 
-        // FIX (2.7.1): emergency relief used to be evaluated only inside checkWorld(),
+        // Emergency relief used to be evaluated only inside checkWorld(),
         // which sits behind the returns below. Running /vdt disable while relief was
         // engaged therefore left the world's weather cleared and its daylight cycle
         // frozen indefinitely - only a reload or restart brought them back.
@@ -303,14 +280,14 @@ public final class DistanceEngine {
         // Lifting relief cannot depend on reaching the end of checkWorld(): six branches
         // return before that, and two of them stay reachable while relief is engaged. See
         // EmergencyRelief#releaseRecovered.
-        // FEATURE: per-world-mspt - same scale the engage side uses, see releaseRecovered().
+        // per-world-mspt - same scale the engage side uses, see releaseRecovered().
         emergencyRelief.releaseRecovered(cachedMspt,
                 w -> perWorldMspt.effectiveMspt(w, cachedMspt, cachedActiveWorlds));
 
         if (!config.pluginEnabled) return;
         if (tickCounter - enableTick < config.startDelay) return;
 
-        // FEATURE: startup-grace - hold at the fixed grace distances until the
+        // Startup-grace - hold at the fixed grace distances until the
         // configured duration has passed, then let normal proactive/reactive logic resume.
         if (startupGraceActive) {
             if (tickCounter < startupGraceEndTick) return;
@@ -338,7 +315,7 @@ public final class DistanceEngine {
     /**
      * Drops every per-world entry for a world that is no longer loaded.
      *
-     * FIX: all of these are keyed by world name and nothing ever removed them. On a server
+     * all of these are keyed by world name and nothing ever removed them. On a server
      * that creates and discards worlds at runtime - minigame arenas, per-player plots - the
      * maps grew for the lifetime of the process. Each entry is tiny, but nothing bounded it.
      */
@@ -405,13 +382,13 @@ public final class DistanceEngine {
         return startupGraceEndTick;
     }
 
-    // FEATURE: startup-grace - force a low sim/view distance immediately on enable,
+    // Startup-grace - force a low sim/view distance immediately on enable,
     // so the server never jumps straight to max (and potentially crashes/overloads)
     // before the normal proactive/reactive logic has had a chance to observe real load.
     // The grace period ends startupGraceDurationTicks after plugin enable; tick()
     // then takes back over as usual (clampStep already limits how fast it can climb).
     public void applyStartupGrace() {
-        // FIX: grace forces distances DOWN and relies on the normal check cycle to walk them
+        // Grace forces distances DOWN and relies on the normal check cycle to walk them
         // back up afterwards. Under adjustment-mode: off that cycle returns before it computes
         // anything, so nothing ever raised them again and the server stayed pinned to the
         // grace values for the rest of its uptime - with no log line saying why. Grace is part
@@ -450,7 +427,7 @@ public final class DistanceEngine {
         clearContested(worldName);
     }
 
-    // used by /vdt reload - overrides without --duration are meant to hold until reload,
+    // Used by /vdt reload - overrides without --duration are meant to hold until reload,
     // so reload has to actually clear them (setTemporaryOverride with Long.MAX_VALUE alone
     // never expires on its own)
     public void clearAllTemporaryOverrides() {
@@ -461,7 +438,7 @@ public final class DistanceEngine {
     // Plan preview (/vdt simulate)
     // -------------------------------------------------------------------------
 
-    // doesn't touch any actual distance or mutate counters, safe to call anytime (used by /vdt simulate).
+    // Doesn't touch any actual distance or mutate counters, safe to call anytime (used by /vdt simulate).
     // since it skips the confirmation counters, "wouldApplyNow" means "if the delay were already
     // satisfied" - the reason string spells that out so admins aren't confused when a simulated
     // change doesn't show up live right after
@@ -476,12 +453,12 @@ public final class DistanceEngine {
                 && msptStdDev > config.msptVarianceThreshold
                 && globalMspt >= config.msptVarianceMinAvgMspt;
 
-        // FEATURE: per-world-mspt - counted live rather than read from the cached snapshot
+        // per-world-mspt - counted live rather than read from the cached snapshot
         // so the preview stands on its own and stays correct when it runs before the first
         // refresh has happened.
         int planActiveWorlds = countActiveWorlds();
 
-        // FIX: this used to inline "chunkWeight * (priorityWorld ? 1.5 : 1)" while the live
+        // This used to inline "chunkWeight * (priorityWorld ? 1.5 : 1)" while the live
         // path in refreshGlobalSnapshot() uses weightOf(), which additionally divides by the
         // complexity multiplier. With use-complexity-weighting on, the preview therefore
         // computed a different weightSum than the engine and showed targets that never
@@ -509,7 +486,7 @@ public final class DistanceEngine {
                 continue;
             }
 
-            // adjustment-mode: off - mirror checkWorld()'s early return so the preview
+            // Adjustment-mode: off - mirror checkWorld()'s early return so the preview
             // never suggests a target that checkWorld() would not actually apply.
             if (config.adjustmentMode.equals("off")) {
                 plan.add(new PlanEntry(world.getName(), currentSim, currentView, currentSim, currentView,
@@ -519,7 +496,7 @@ public final class DistanceEngine {
 
             // Same target-calculation pipeline the tick dispatcher uses (see checkWorld()) -
             // computeTarget() is shared so this preview can never drift from the real thing.
-            // FEATURE: per-world-mspt - resolved per world for the same reason.
+            // per-world-mspt - resolved per world for the same reason.
             double currentMspt = perWorldMspt.effectiveMspt(world, globalMspt, planActiveWorlds);
             int[] target = computeTarget(world, ws, currentSim, currentView, currentMspt, varianceOverload, weightSum);
             int targetSim  = target[0];
@@ -604,14 +581,14 @@ public final class DistanceEngine {
     private void refreshGlobalSnapshot() {
         cachedMspt = msptTracker.getAverageMspt();
         cachedMsptStdDev = msptTracker.getMsptStdDev();
-        // FEATURE: memory-safeguard - sampled here so every world's check in this cycle
+        // memory-safeguard - sampled here so every world's check in this cycle
         // sees one consistent figure instead of each re-reading a drifting value.
         cachedFreeMemoryPercent = MemoryMonitor.freePercent();
         // The snapshot both features below read is refreshed from tick(), on its own
         // cadence and in front of the returns this method sits behind - see there.
-        // FEATURE: complexity-weighting - re-sample chunk complexity on the same cadence.
+        // complexity-weighting - re-sample chunk complexity on the same cadence.
         complexityWeigher.refresh(Bukkit.getWorlds(), playerSnapshot);
-        // FEATURE: density-based-scaling - same cadence, same reason: one consistent
+        // Density-based-scaling - same cadence, same reason: one consistent
         // figure per cycle instead of an O(n^2) recount per formula call.
         cachedClusterBonus.clear();
         if (config.densityScalingEnabled) {
@@ -619,7 +596,7 @@ public final class DistanceEngine {
                 cachedClusterBonus.put(w.getName(), clusterAnalyzer.bonusFor(playerSnapshot.inWorld(w.getName())));
             }
         }
-        // FEATURE: mspt-variance - a server can look fine on average but still be
+        // mspt-variance - a server can look fine on average but still be
         // stuttering tick-to-tick. When enabled and stddev of recent tick times
         // exceeds variance-threshold, treat the server as overloaded for decrease
         // purposes (and optionally block increases), even if the plain average is
@@ -635,12 +612,12 @@ public final class DistanceEngine {
 
         int totalTicking    = 0;
         int totalNonTicking = 0;
-        // FIX: sum of chunk-weight across worlds that actually have players, needed so
+        // Sum of chunk-weight across worlds that actually have players, needed so
         // calcProactiveSimDist/ViewDist can give each world its correct weighted share
         // of the global budget (previously chunkWeight was only used to shrink the
         // *counted* totals, never to affect each world's own target).
         double totalWeight = 0.0;
-        // FEATURE: per-world-mspt - activeWorlds is the divisor for "fair share". Counted
+        // per-world-mspt - activeWorlds is the divisor for "fair share". Counted
         // over worlds with players because those are the ones this engine actually adjusts;
         // counting empty worlds too would shrink every fair share and make every populated
         // world look like it is pulling more than its weight. Counted in this loop rather
@@ -662,7 +639,7 @@ public final class DistanceEngine {
         // Prediction sample
         if (config.msptPredictionEnabled) {
             msptChunkHistory.addLast(new double[]{totalTicking + totalNonTicking, cachedMspt});
-            // FIX: ticksPerCheck is now guaranteed to be >= 20
+            // TicksPerCheck is now guaranteed to be >= 20
             int maxSamples = config.msptPredictionHistoryLength * 60 / (config.ticksPerCheck / 20);
             while (msptChunkHistory.size() > Math.max(maxSamples, 1)) msptChunkHistory.pollFirst();
         }
@@ -716,7 +693,7 @@ public final class DistanceEngine {
             }
         }
 
-        // FEATURE: mspt-variance - an unstable server (high stddev) gets nudged
+        // mspt-variance - an unstable server (high stddev) gets nudged
         // down by max-decrease-step regardless of what proactive/reactive computed,
         // on top of whatever those already decided. This runs before clampStep so
         // the per-cycle step cap still applies uniformly afterwards.
@@ -727,7 +704,7 @@ public final class DistanceEngine {
             }
         }
 
-        // FIX/FEATURE: max-increase-step / max-decrease-step
+        // max-increase-step / max-decrease-step
         // Without this, proactive mode can recompute a wildly different target
         // (e.g. players suddenly clustering together) and jump straight from a
         // heavily-reduced distance to max in a single check - instantly re-overloading
@@ -736,23 +713,16 @@ public final class DistanceEngine {
         targetSim  = clampStep(currentSim,  targetSim,  config.maxIncreaseStep, config.maxDecreaseStep);
         targetView = clampStep(currentView, targetView, config.maxIncreaseStep, config.maxDecreaseStep);
 
-        // FIX/FEATURE: prioritize-simulation-distance
-        // When the server is overloaded and this is enabled, only reduce view
-        // distance once simulation distance has already reached its minimum
-        // for this world. Simulation distance has a bigger impact on TPS, and
-        // touching view distance causes visible chunk flicker for players.
-        // FIX: must also trigger on varianceOverload - the mspt-variance block above
-        // force-decreases both sim and view whenever tick-to-tick variance is high,
-        // even if the plain MSPT average is still under decreaseMsptThreshold. Without
-        // checking varianceOverload here too, a variance-triggered decrease bypassed
-        // this guard entirely and dropped view distance right alongside sim.
+        // prioritize-simulation-distance When the server is overloaded and this is enabled, only
+        // reduce view distance once simulation distance has already reached its minimum for this
+        // world.
         if (config.prioritizeSimulationDistance && (currentMspt > config.decreaseMsptThreshold || varianceOverload)) {
             boolean simAtMinimum = currentSim <= ws.minSimDistance || ws.excludeSimulation;
             if (!simAtMinimum && targetView < currentView) {
                 // Sim still has room to shrink further - hold view distance steady this cycle
                 targetView = currentView;
             }
-            // if sim is already at minimum (or excluded), view is allowed to shrink normally
+            // If sim is already at minimum (or excluded), view is allowed to shrink normally
         }
 
         // Clamp to min/max
@@ -767,24 +737,10 @@ public final class DistanceEngine {
             targetView = currentView;
         }
 
-        // neverReduceBelowPlayers
-        // FIX: previously ran unconditionally, so an excluded dimension (excludeSimulation/
-        // excludeView == true, which forces target = current a few lines above) could still
-        // get bumped up here based on player count - silently reintroducing management for
-        // a value the admin explicitly excluded. Only applies to non-excluded values now.
-        // FIX: this used to raise the target to the raw player count, running after
-        // clampStep and after the min/max clamp, so it escaped both. A world with 20
-        // players jumped from 4 to its maximum in a single cycle - with max-increase-step
-        // at 1 - and did so even at 120ms MSPT, in every mode, because nothing downstream
-        // could pull it back. The option is documented as "never lower the distance below
-        // the current player count" and advertised for small servers, but as written it
-        // forced distances UP, and the more players a world held the harder it pushed:
-        // exactly backwards from what an overloaded server needs.
-        //
-        // It is a floor now, never a lift. The bound can never exceed the current value,
-        // so it can only hold a decrease back - it cannot manufacture an increase, and
-        // since the result always lies between target and current the step caps above
-        // stay intact by construction.
+        // NeverReduceBelowPlayers previously ran unconditionally, so an excluded dimension
+        // (excludeSimulation/ excludeView == true, which forces target = current a few lines above)
+        // could still get bumped up here based on player count - silently reintroducing management for
+        // a value the admin explicitly excluded.
         if (ws.neverReduceBelowPlayers) {
             int inWorld = world.getPlayers().size();
             if (!ws.excludeSimulation) {
@@ -797,19 +753,19 @@ public final class DistanceEngine {
             }
         }
 
-        // FIX: View >= Sim invariant must be enforced LAST, after neverReduceBelowPlayers
+        // View >= Sim invariant must be enforced LAST, after neverReduceBelowPlayers
         // may have raised targetSim again - otherwise targetSim could end up greater than
         // targetView (an invalid state Minecraft doesn't expect: view must be >= sim).
         if (!ws.excludeView) {
             targetView = Math.max(targetView, targetSim);
             targetView = Math.min(targetView, ws.maxViewDistance); // re-clamp in case this pushed it over max
             if (targetView < targetSim) {
-                // maxViewDistance is configured lower than the sim distance we need - reduce sim to match
+                // MaxViewDistance is configured lower than the sim distance we need - reduce sim to match
                 targetSim = targetView;
             }
         }
 
-        // FEATURE: profiles - a profile's hard cap is deliberately the LAST word, applied
+        // Profiles - a profile's hard cap is deliberately the LAST word, applied
         // after every other rule, so "max-view-distance-cap: 8" during an event genuinely
         // means 8 and can't be undone by never-reduce-below-players or the view>=sim rule.
         if (config.profileMaxSimCap > 0 && !ws.excludeSimulation) {
@@ -820,7 +776,7 @@ public final class DistanceEngine {
             targetSim  = Math.min(targetSim, targetView); // keep view >= sim intact
         }
 
-        // FEATURE: chunk-generation-safeguard - while this world is actively generating
+        // Chunk-generation-safeguard - while this world is actively generating
         // terrain faster than the threshold, clamp view distance hard. Generation is the
         // one load source that can freeze the main thread outright, and it is caused by
         // exactly the players whose view distance we control.
@@ -828,6 +784,21 @@ public final class DistanceEngine {
                 && config.chunkGenEmergencyViewDistance > 0 && !ws.excludeView) {
             targetView = Math.min(targetView, Math.max(config.chunkGenEmergencyViewDistance, ws.minViewDistance));
             targetSim  = Math.min(targetSim, targetView);
+        }
+
+        // Nobody can see further than their own client draws. A world where the highest
+        // client setting is 8 gains nothing from a server view distance of 16 - the extra
+        // rings are loaded, ticked and paid for, and then never sent to anyone. Capped
+        // last, alongside the other hard limits, and never below the configured minimum.
+        if (config.clientViewCapEnabled && !ws.excludeView) {
+            int highest = playerSnapshot.maxClientViewDistance(world.getName());
+            if (highest > 0) {
+                int cap = Math.max(ws.minViewDistance, highest + config.clientViewCapHeadroom);
+                if (cap < targetView) {
+                    targetView = cap;
+                    targetSim  = Math.min(targetSim, targetView);
+                }
+            }
         }
 
         return new int[]{targetSim, targetView};
@@ -854,7 +825,7 @@ public final class DistanceEngine {
             return;
         }
 
-        // FEATURE: adjustment-mode: off - lets an admin who only wants idle-pregeneration
+        // Adjustment-mode: off - lets an admin who only wants idle-pregeneration
         // or predictive pre-loading run the plugin without it ever touching sim/view
         // distance. Everything computeTarget()/checkWorld() would normally do (proactive,
         // reactive, variance-forced decreases, step clamps, emergency relief) is part of
@@ -863,7 +834,7 @@ public final class DistanceEngine {
         // from the top of tick(), unconditionally, so they are unaffected by this.
         if (config.adjustmentMode.equals("off")) return;
 
-        // FEATURE: per-world-mspt - judge this world by the part of the tick it is
+        // per-world-mspt - judge this world by the part of the tick it is
         // responsible for rather than by the server-wide figure, so one heavy world stops
         // dragging every other world's distance down with it. Returns cachedMspt unchanged
         // when the feature is off, still warming up, or this world carries its fair share.
@@ -889,7 +860,7 @@ public final class DistanceEngine {
 
         String key = world.getName();
 
-        // FIX/FEATURE: revert-increase-if-overloaded
+        // revert-increase-if-overloaded
         // If we increased this world last check and it's now immediately overloaded,
         // roll straight back to the pre-increase distance instead of crawling down
         // one step at a time through the normal decrease-counter delay.
@@ -905,7 +876,7 @@ public final class DistanceEngine {
             }
         }
 
-        // FIX: previously classified the whole world as "increase" or "decrease" based on
+        // Previously classified the whole world as "increase" or "decrease" based on
         // sim/view combined, so a mixed change (e.g. sim wants to rise while view wants to
         // fall - possible with prioritize-simulation-distance / neverReduceBelowPlayers edge
         // cases) could be misclassified as a pure decrease and skip the passed-checks-for-increase
@@ -922,15 +893,8 @@ public final class DistanceEngine {
         // Shared with the /vdt simulate preview via increaseVeto() - see there.
         if (increaseVeto(key, varianceOverload, anyIncrease, anyDecrease) != null) {
             increaseCounters.put(key, 0);
-            // FIX: this returned outright, and the emergency-relief evaluation is the last
-            // statement of this method - so relief could never ENGAGE while a veto was
-            // standing. In proactive mode a world pinned at its minimum still computes a
-            // target above it (the budget says it could afford more), which makes the cycle
-            // an increase, which the memory safeguard or the chunk-generation lock then
-            // vetoes. That is exactly the situation relief exists for: at the floor, still
-            // overloaded, nothing left to reduce - and it was the one situation that could
-            // not reach it. EmergencyRelief#releaseRecovered already covers the lifting side
-            // for the same reason; engaging needed the same treatment.
+            // This returned outright, and the emergency-relief evaluation is the last statement of this
+            // method - so relief could never ENGAGE while a veto was standing.
             evaluateRelief(world, ws, currentMspt);
             return;
         }
@@ -970,17 +934,7 @@ public final class DistanceEngine {
         evaluateRelief(world, ws, currentMspt);
     }
 
-    /**
-     * FEATURE: emergency-relief - evaluated once this cycle's outcome is known.
-     *
-     * Only fires when there is genuinely nothing left to reduce: both values already sit at
-     * their configured minimum (or are excluded) and the server is still over the threshold.
-     * Shedding weather and the daylight cycle is the cheapest load left to give up before
-     * the server starts dropping ticks outright.
-     *
-     * Reads the world's distances back rather than trusting this cycle's targets, because
-     * it runs after whatever was applied - the question is where the world stands now.
-     */
+    /** Emergency-relief - evaluated once this cycle's outcome is known. */
     private void evaluateRelief(World world, WorldSettings ws, double currentMspt) {
         boolean simAtFloor  = ws.excludeSimulation || world.getSimulationDistance() <= ws.minSimDistance;
         boolean viewAtFloor = ws.excludeView       || world.getViewDistance()       <= ws.minViewDistance;
@@ -993,34 +947,19 @@ public final class DistanceEngine {
         }
     }
 
-    /**
-     * Why an increase must not be applied right now, or null if nothing forbids it.
-     *
-     * FIX: these three vetoes lived inline in checkWorld() and only the variance one had a
-     * counterpart in computePlan(). The memory safeguard and the chunk-generation lock were
-     * therefore invisible to /vdt simulate, which announced an increase the engine went on
-     * to refuse - on a server with a tight heap, every single cycle. computeTarget() is
-     * shared precisely so the preview cannot drift from the real decision; the vetoes sit
-     * one level above it and needed the same treatment. Sharing them also makes the reason
-     * string the preview prints the same condition the engine acted on, rather than a
-     * second wording that can fall out of step.
-     *
-     * Decreases are never vetoed: every one of these conditions describes a server that
-     * has too much load already, so giving distance back must always stay possible. A
-     * cycle that wants both (sim up, view down) counts as a decrease and passes.
-     */
+    /** Why an increase must not be applied right now, or null if nothing forbids it. */
     private String increaseVeto(String worldName, boolean varianceOverload,
                                 boolean anyIncrease, boolean anyDecrease) {
         if (!anyIncrease || anyDecrease) return null;
 
-        // FEATURE: mspt-variance / block-increase-on-high-variance - even if the computed
+        // mspt-variance / block-increase-on-high-variance - even if the computed
         // target moved up, refuse to grow while the server is tick-unstable, regardless of
         // the passed-checks-for-increase delay.
         if (varianceOverload && config.msptVarianceBlockIncrease) {
             return "increase blocked by high MSPT variance";
         }
 
-        // FEATURE: memory-safeguard - MSPT can look perfect right up until the heap fills
+        // memory-safeguard - MSPT can look perfect right up until the heap fills
         // and the JVM spends every tick in GC, at which point MSPT reacts far too late.
         // Free heap is an independent veto on growth.
         if (isMemoryBlocking()) {
@@ -1028,7 +967,7 @@ public final class DistanceEngine {
                     cachedFreeMemoryPercent, config.memoryMinFreePercent);
         }
 
-        // FEATURE: chunk-generation-safeguard / lock-increase-during-gen - growing view
+        // Chunk-generation-safeguard / lock-increase-during-gen - growing view
         // distance while terrain is being generated feeds the exact thing that is stalling
         // the server, and produces the rubber-banding this is meant to avoid.
         if (config.chunkGenLockIncrease && chunkGenTracker.isGenerating(worldName)) {
@@ -1038,17 +977,7 @@ public final class DistanceEngine {
         return null;
     }
 
-    /**
-     * Why a decrease is being applied, in terms of what actually drove it.
-     *
-     * FIX: this always read "decrease (mspt=X, mode=Y)", which blames tick load for every
-     * reduction. A world sitting above its configured maximum - the usual case right after
-     * installing, because server.properties and config.yml disagree - is brought into range
-     * by the min/max clamp, not by load. The line then reported "decrease (mspt=1.9,
-     * mode=reactive)" on a server idling at 1.9ms, which reads as a malfunction and sent at
-     * least one admin looking for a bug that was not there. /vdt history exists to answer
-     * "why is my view distance 6"; an answer that names the wrong cause is worse than none.
-     */
+    /** Why a decrease is being applied, in terms of what actually drove it. */
     private String decreaseReason(WorldSettings ws, int currentSim, int currentView,
                                   double mspt, boolean varianceOverload) {
         boolean simOverMax  = !ws.excludeSimulation && currentSim  > ws.maxSimDistance;
@@ -1069,7 +998,7 @@ public final class DistanceEngine {
     // Per-player fixed distances (permission-based)
     // -------------------------------------------------------------------------
 
-    // FEATURE: lets specific players (mods, streamers, etc.) keep a fixed view and/or
+    // Lets specific players (mods, streamers, etc.) keep a fixed view and/or
     // simulation distance regardless of what the plugin sets for their world. Uses
     // Paper's per-player Player#setViewDistance / Player#setSimulationDistance, which
     // only affect that individual player - they do NOT change World#getViewDistance or
@@ -1082,6 +1011,7 @@ public final class DistanceEngine {
         return config.afkThrottleEnabled || config.pingThrottleEnabled
                 || config.perPlayerFixedViewEnabled || config.perPlayerFixedSimEnabled
                 || config.densityScalingEnabled || config.complexityWeightingEnabled
+                || config.clientViewCapEnabled
                 || hasPerPlayerOverrides();
     }
 
@@ -1091,7 +1021,7 @@ public final class DistanceEngine {
         fixedSim.applyAll();
     }
 
-    // FIX: World#setViewDistance (called from applyDistances()) resets EVERY player in
+    // World#setViewDistance (called from applyDistances()) resets EVERY player in
     // that world back to the world's own distance - including players who hold a fixed
     // permission - so their client visibly flashes to the new world distance until the
     // next scheduled sweep re-corrects it (previously up to ticks-per-check, ~30s,
@@ -1101,7 +1031,7 @@ public final class DistanceEngine {
         applyPerPlayerOverrides(player, false);
     }
 
-    // force = the server just reset this player's distances out from under us (world
+    // Force = the server just reset this player's distances out from under us (world
     // distance changed, player joined, player switched worlds), so the values have to be
     // re-sent even when our cache still records them as applied.
     public void applyPerPlayerOverrides(Player player, boolean force) {
@@ -1116,7 +1046,7 @@ public final class DistanceEngine {
 
     /** Drops a disconnected player's tracked overrides so the maps don't grow unbounded. */
     public void forgetPlayer(UUID id) {
-        // FIX: the predictive pre-loader keeps a last-known position per player to derive
+        // The predictive pre-loader keeps a last-known position per player to derive
         // their movement vector. Without this it kept one entry for every player who had
         // ever moved fast, for as long as the server ran.
         vectorPreloader.forget(id);
@@ -1129,7 +1059,7 @@ public final class DistanceEngine {
     public List<FixedOverrideInfo> getActiveFixedOverrides() {
         List<FixedOverrideInfo> out = new ArrayList<>();
         for (Player player : Bukkit.getOnlinePlayers()) {
-            // getWorld() on a Player is a cross-region read on Folia; the snapshot already
+            // GetWorld() on a Player is a cross-region read on Folia; the snapshot already
             // carries which world each player was last seen in, gathered from their own
             // region. A player we have never sampled yet simply has nothing to report.
             String worldName = playerSnapshot.worldOf(player.getUniqueId());
@@ -1167,17 +1097,7 @@ public final class DistanceEngine {
     // jar - so it lives here once instead of being duplicated per dimension.
     private final class PerPlayerOverride {
 
-        /**
-         * One value we handed a player, and why.
-         *
-         * FIX: only the number used to be stored, so "is this player overridden?" had to be
-         * guessed by comparing it against the world's current distance. A player holding
-         * viewdistancetweaks.fixed.16 in a world that happened to sit at 16 was therefore
-         * reported as not overridden by /vdt status --fixed - the one command whose entire
-         * job is showing what the plugin is doing. The reason is recorded now instead of
-         * inferred. A null source means "not an override, this is just mirroring the
-         * world's own value" - see applyNow().
-         */
+        /** One value we handed a player, and why. */
         private record Applied(int value, OverrideSource source) {}
 
         private final String label;                        // used in log output
@@ -1212,20 +1132,7 @@ public final class DistanceEngine {
             return !applied.isEmpty();
         }
 
-        /**
-         * The value we hold for this player, or null if they currently have no override.
-         *
-         * FIX (Folia): this used to re-derive the answer live - reading the player's
-         * permissions and idle time from whichever thread ran /vdt status, which on Folia
-         * is not the thread that owns them. It now reports what was actually applied and
-         * is still held, which is both thread-safe and a better answer for a command whose
-         * job is to show what the plugin is doing: a value we recorded is a fact, a value
-         * re-resolved at display time is a second opinion that can disagree with it.
-         *
-         * A player we released back to their world's value keeps their entry on purpose
-         * (see applyNow()), which is why the entry carries whether it is an override
-         * rather than that being inferred from the number.
-         */
+        /** The value we hold for this player, or null if they currently have no override. */
         Integer appliedValueIfOverridden(Player player) {
             if (apiUnavailable) return null;
             Applied held = applied.get(player.getUniqueId());
@@ -1249,7 +1156,7 @@ public final class DistanceEngine {
 
         void apply(Player player, boolean force) {
             if (apiUnavailable) return;
-            // FIX (Folia): everything below reads this player's own state - their effective
+            // Everything below reads this player's own state - their effective
             // permissions, their idle time, the world they are standing in - and then writes
             // their view distance. All of it belongs to that player's region thread; only the
             // final setter call used to be dispatched there, while the decision that produced
@@ -1266,16 +1173,10 @@ public final class DistanceEngine {
             int fixed = enabled.getAsBoolean() ? resolve(player) : -1;
             OverrideSource source = fixed >= MIN_DISTANCE ? OverrideSource.PERMISSION : null;
 
-            // FEATURE: afk-player-throttling / ping-throttling - an idle player at spawn, or
-            // one whose connection cannot keep up anyway, does not need the same distances as
-            // someone flying an elytra, and the chunks they free up go straight back into the
-            // global budget for players who are actually playing. An explicit fixed-distance
-            // permission deliberately WINS over both throttles: if an admin pinned a value for
-            // that player, silently overriding it would be the same class of surprise this
-            // plugin exists to avoid. Throttle them by not granting the permission instead.
-            //
-            // If both throttles apply to the same player, the smaller (more restrictive)
-            // distance wins - enabling one must never raise what the other already set.
+            // afk-player-throttling / ping-throttling - an idle player at spawn, or one whose connection
+            // cannot keep up anyway, does not need the same distances as someone flying an elytra, and the
+            // chunks they free up go straight back into the global budget for players who are actually
+            // playing.
             if (source == null) {
                 boolean afk  = config.afkThrottleEnabled && afkTracker.isAfk(player);
                 // Read from the snapshot rather than sampling PingTracker again here: a
@@ -1296,20 +1197,13 @@ public final class DistanceEngine {
             if (isOverride) {
                 desired = fixed;
             } else if (applied.containsKey(id)) {
-                // FIX: nothing ever released a player from their override. Losing the
-                // permission, dropping to a lower value, or turning the feature off in
-                // config + /vdt reload all left the client pinned to the old value until
-                // relog. Hand them back to their world's current value - but only if WE
-                // put them there. The entry deliberately stays in the map afterwards:
-                // there is no API to make Paper forget a per-player override, so we keep
-                // mirroring the world for the rest of the session (behaviourally identical
-                // to having none, and it survives later world-distance changes).
+                // Nothing ever released a player from their override.
                 desired = worldValue.applyAsInt(player.getWorld());
             } else {
                 return; // never overrode this player, nothing to undo
             }
 
-            // FIX: the old code guarded with `if (player.getViewDistance() != fixed)`, but
+            // The old code guarded with `if (player.getViewDistance() != fixed)`, but
             // Player#getViewDistance() reports the WORLD's value when no per-player override
             // is set. Whenever the world happened to already sit at the permission's value,
             // that guard read "already applied" and skipped the call - so no override was
@@ -1331,7 +1225,7 @@ public final class DistanceEngine {
 
         /** Highest value across all "<prefix><number>" permissions the player has, or -1. */
         int resolve(Player player) {
-            // FIX: Bukkit stores permission nodes lowercased, so a permission-prefix
+            // Bukkit stores permission nodes lowercased, so a permission-prefix
             // configured with any uppercase letter never matched a single node.
             String prefix = permissionPrefix.get().toLowerCase(Locale.ROOT);
             int best = -1;
@@ -1340,7 +1234,7 @@ public final class DistanceEngine {
                 String perm = info.getPermission().toLowerCase(Locale.ROOT);
                 if (!perm.startsWith(prefix)) continue;
                 int value = parseInt(perm.substring(prefix.length()), -1);
-                // FIX: clamp instead of letting an out-of-range permission (e.g. ".64")
+                // Clamp instead of letting an out-of-range permission (e.g. ".64")
                 // throw inside the setter and take the whole feature down via the catch.
                 if (value >= MIN_DISTANCE) {
                     best = Math.max(best, Math.min(value, MAX_DISTANCE));
@@ -1358,7 +1252,7 @@ public final class DistanceEngine {
                 setter.accept(player, clamped);
                 applied.put(id, new Applied(clamped, source));
             } catch (Throwable t) {
-                // FIX: this used to be an empty catch, so an unsupported server jar
+                // This used to be an empty catch, so an unsupported server jar
                 // looked exactly like a mis-configured permission - no output either way.
                 apiUnavailable = true;
                 applied.clear();
@@ -1376,28 +1270,20 @@ public final class DistanceEngine {
     // Calculations
     // -------------------------------------------------------------------------
 
-    /**
-     * This world's share weight in the global chunk budget.
-     *
-     * FIX (2.7.1): complexity was multiplied in here, which had it exactly backwards.
-     * myWeight decides how many chunks this world is ALLOWED, so multiplying by a 2.0x
-     * cost multiplier handed an expensive world twice the chunks - roughly four times the
-     * real cost - and starved the cheap world that could actually have afforded them.
-     * Expensive chunks must mean FEWER of them, so the multiplier divides.
-     */
+    /** This world's share weight in the global chunk budget. */
     private double weightOf(World world, WorldSettings ws) {
         double base = ws.chunkWeight * (ws.priorityWorld ? 1.5 : 1.0);
         double complexity = Math.max(complexityWeigher.multiplierFor(world.getName()), 0.01);
         return base / complexity;
     }
 
-    // FIX: chunkWeight now actually determines this world's share of the global budget,
+    // ChunkWeight now actually determines this world's share of the global budget,
     // instead of being computed into an unused "totalTicking" sum. weightSum is the sum
     // of (chunkWeight * priorityMultiplier) across all worlds that currently have players.
     private int calcProactiveSimDist(World world, WorldSettings ws, double weightSum) {
         if (ws.excludeSimulation) return world.getSimulationDistance();
         int inWorld = world.getPlayers().size();
-        // FIX: an empty world used to be driven to its MAXIMUM. No chunks tick without
+        // An empty world used to be driven to its MAXIMUM. No chunks tick without
         // players so that costs nothing while it's empty, but the first player to walk in
         // lands on a fully maxed-out world and the step cap can only walk it back down one
         // notch per check - exactly the load spike startup-grace exists to avoid. Now
@@ -1414,7 +1300,7 @@ public final class DistanceEngine {
 
         // (2d+1)^2 * inWorld = allowedTicking  =>  d = (sqrt(allowedTicking/inWorld) - 1) / 2
         double d = (Math.sqrt((double) allowedTicking / inWorld) - 1.0) / 2.0;
-        // FEATURE: density-based-scaling - clustered players share chunks, so the flat
+        // Density-based-scaling - clustered players share chunks, so the flat
         // per-player assumption above under-estimates what this world can afford.
         int result = (int) Math.round(d) + clusterBonusFor(world);
         return Math.max(result, ws.minSimDistance);
@@ -1442,7 +1328,7 @@ public final class DistanceEngine {
         return Math.max(result, simDist);
     }
 
-    // FIX: previously always returned current +/- 1 regardless of max-increase-step /
+    // Previously always returned current +/- 1 regardless of max-increase-step /
     // max-decrease-step, meaning those config options had no effect in reactive mode
     // (the later clampStep() call can only shrink a change, never grow one, so a
     // hardcoded +/-1 here made the step-size settings pointless). Now scales the step
@@ -1465,7 +1351,7 @@ public final class DistanceEngine {
         return current;
     }
 
-    // FIX/FEATURE: limits how far target can move away from current in a single
+    // limits how far target can move away from current in a single
     // check cycle, independently for increases and decreases (max-increase-step /
     // max-decrease-step in config). Prevents proactive-mode target recalculations
     // from causing a sudden large jump (e.g. straight to max) in one step.
@@ -1524,14 +1410,7 @@ public final class DistanceEngine {
                                int oldSim, int newSim, int oldView, int newView,
                                String reason) {}
 
-    /** Most recent change first. */
-    /**
-     * The (chunk count, MSPT) pairs behind the prediction, oldest first.
-     *
-     * Copied rather than shared: this is read from the command thread while tick() appends
-     * to the live list, and handing that out would be a concurrent modification waiting to
-     * happen.
-     */
+    /** /** The (chunk count, MSPT) pairs behind the prediction, oldest first. */
     public List<double[]> getMsptChunkSamples() {
         List<double[]> out = new ArrayList<>(msptChunkHistory.size());
         for (double[] sample : msptChunkHistory) out.add(new double[]{sample[0], sample[1]});
@@ -1544,21 +1423,7 @@ public final class DistanceEngine {
         return out;
     }
 
-    /**
-     * Notices when this plugin's own setting does not survive until the next check.
-     *
-     * The engine used to read each world's current distances as its starting point without
-     * ever asking whether they were the values IT had left there. A second plugin writing
-     * the same fields is therefore invisible: every cycle reads the foreign value as the
-     * status quo, writes over it, logs an honest "20 to 12", and thirty seconds later does
-     * it again. Twenty worlds of that is a flooded console, and for players it is chunks
-     * unloading and reloading on a timer. Reported from a live server, where finding the
-     * cause took hours because nothing in the log hinted that the plugin was being
-     * overruled rather than simply doing its job.
-     *
-     * A single mismatch is not evidence: an admin runs a command, a world reloads, another
-     * plugin does something once. {@link #CONTESTED_THRESHOLD} consecutive ones are.
-     */
+    /** Notices when this plugin's own setting does not survive until the next check. */
     private void detectContested(World world, int currentSim, int currentView) {
         String name = world.getName();
         int[] mine = lastApplied.get(name);
@@ -1594,25 +1459,14 @@ public final class DistanceEngine {
         namePossibleWriters();
     }
 
-    /**
-     * Follows the warning with the list of plugins that could be doing it.
-     *
-     * Deliberately worded as capability rather than blame: the scan reads bytecode, so it
-     * finds every plugin that CAN call the setters, including ones whose feature is switched
-     * off and per-player plugins that share the method name. Turning forty plugins into two
-     * worth checking is the whole benefit; naming a culprit would be a guess dressed up as a
-     * finding, and someone would remove an innocent plugin because of it.
-     *
-     * Off the main thread because it reads every jar in the folder, and once per start
-     * because the answer cannot differ between worlds.
-     */
+    /** Follows the warning with the list of plugins that could be doing it. */
     private void namePossibleWriters() {
         if (writerScanDone || scheduler == null) return;
         writerScanDone = true;
         scheduler.runAsync(() -> {
             java.io.File dir = plugin.getDataFolder().getParentFile();
             java.util.List<String> found = DistanceWriterScanner.candidates(dir);
-            // removeIf, not remove: that drops only the first match, and a plugins folder
+            // RemoveIf, not remove: that drops only the first match, and a plugins folder
             // holding both the old and the new jar of this plugin is common enough after an
             // update. One of them would have survived into the list and had us naming
             // ourselves as a suspect.
@@ -1709,7 +1563,7 @@ public final class DistanceEngine {
             return;
         }
 
-        // FIX: everything below reported the REQUESTED numbers while the history entry
+        // Everything below reported the REQUESTED numbers while the history entry
         // recorded the applied ones. On a world with exclude-simulation-distance the two
         // setters above are skipped, so the console line announced "Sim: 12→6" and the
         // chat format's {newSim} said 6 for a value nothing had touched - contradicting
@@ -1725,7 +1579,7 @@ public final class DistanceEngine {
                 oldSim, appliedSim, oldView, appliedView, reason));
         while (history.size() > HISTORY_SIZE) history.pollFirst();
 
-        // FIX: re-apply per-player overrides right away instead of waiting for the next
+        // Re-apply per-player overrides right away instead of waiting for the next
         // scheduled sweep - World#setViewDistance() above just reset every player in this
         // world (including overridden ones) back to the world's new default. force=true
         // because that reset happened server-side without going through us, so our
@@ -1747,7 +1601,7 @@ public final class DistanceEngine {
                     .replace("{newSim}",  String.valueOf(appliedSim))
                     .replace("{oldView}", String.valueOf(oldView))
                     .replace("{newView}", String.valueOf(appliedView)));
-            // FIX: only send if players are online and have permission
+            // Only send if players are online and have permission
             Bukkit.getOnlinePlayers().stream()
                     .filter(p -> p.hasPermission("viewdistancetweaks.notify"))
                     .forEach(p -> p.sendMessage(msg));

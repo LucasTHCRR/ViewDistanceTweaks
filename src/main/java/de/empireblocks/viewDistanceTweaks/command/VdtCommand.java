@@ -13,6 +13,8 @@ import de.empireblocks.viewDistanceTweaks.engine.PlanEntry;
 import de.empireblocks.viewDistanceTweaks.engine.PreGenerator;
 import de.empireblocks.viewDistanceTweaks.integration.AutoUpdater;
 import de.empireblocks.viewDistanceTweaks.integration.UpdateChecker;
+import de.empireblocks.viewDistanceTweaks.util.DistanceWriterScanner;
+import de.empireblocks.viewDistanceTweaks.util.MemoryMonitor;
 import de.empireblocks.worldmspttracker.api.WorldMsptSample;
 import static de.empireblocks.viewDistanceTweaks.util.TextUtil.parseInt;
 import org.bukkit.Bukkit;
@@ -84,6 +86,10 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
             case "history" -> {
                 if (!requirePermission(sender, "viewdistancetweaks.vdt.command.status")) return true;
                 sendHistory(sender);
+            }
+            case "doctor" -> {
+                if (!requirePermission(sender, "viewdistancetweaks.vdt.command.status")) return true;
+                sendDoctor(sender);
             }
             case "analyze", "analyse" -> {
                 if (!requirePermission(sender, "viewdistancetweaks.vdt.command.status")) return true;
@@ -766,6 +772,8 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         s.sendMessage(messages.get("help.status"));
         s.sendMessage(messages.get("help.simulate"));
         s.sendMessage(messages.get("help.history"));
+        s.sendMessage(messages.get("help.analyze"));
+        s.sendMessage(messages.get("help.doctor"));
         s.sendMessage(messages.get("help.simulationdistance"));
         s.sendMessage(messages.get("help.viewdistance"));
         s.sendMessage(messages.get("help.toggle"));
@@ -797,7 +805,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1)
-            return filterStart(args[0], "reload","status","history","analyze","simulate","simulationdistance","viewdistance","enable","disable","mspt","preset","profile","pregen","update");
+            return filterStart(args[0], "reload","status","history","analyze","doctor","simulate","simulationdistance","viewdistance","enable","disable","mspt","preset","profile","pregen","update");
         if (args.length == 2 && args[0].equalsIgnoreCase("profile")) {
             List<String> names = new ArrayList<>();
             names.add("normal");
@@ -889,6 +897,106 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(messages.get("analyze.because", "because", f.because()));
         }
         sender.sendMessage(messages.get("analyze.footer"));
+    }
+
+    /**
+     * One look at everything that commonly goes wrong, for a bug report or a first install.
+     * Reads state only, changes nothing. Each line is OK, a warning, or a problem, and says
+     * what to do about it.
+     */
+    private void sendDoctor(CommandSender sender) {
+        List<String[]> lines = new ArrayList<>();   // {level, text}
+
+        // Platform
+        boolean paper = classExists("com.destroystokyo.paper.PaperConfig") || classExists("io.papermc.paper.configuration.Configuration");
+        lines.add(new String[]{"ok", "Platform: " + Bukkit.getName() + " " + Bukkit.getMinecraftVersion()
+                + ", " + plugin.scheduler().platformName()});
+        if (!paper) {
+            lines.add(new String[]{"warn", "Not running on Paper. Per-player distances, pre-generation and"
+                    + " pre-loading are off, and MSPT is read more coarsely."});
+        }
+
+        // Master switch and thresholds
+        if (!config.pluginEnabled) {
+            lines.add(new String[]{"warn", "The plugin is disabled (enabled: false or /vdt disable). Nothing is adjusted."});
+        }
+        if (config.increaseMsptThreshold >= config.decreaseMsptThreshold) {
+            lines.add(new String[]{"problem", "increase-mspt-threshold (" + config.increaseMsptThreshold
+                    + ") is not below decrease-mspt-threshold (" + config.decreaseMsptThreshold
+                    + "). Distances will flip up and down. Keep a gap of at least 5 ms."});
+        } else {
+            lines.add(new String[]{"ok", "MSPT thresholds: up below " + config.increaseMsptThreshold
+                    + " ms, down above " + config.decreaseMsptThreshold + " ms."});
+        }
+
+        // Per-world limits
+        for (var entry : config.worldSettingsMap.entrySet()) {
+            String name = entry.getKey();
+            var ws = entry.getValue();
+            if (ws.minSimDistance > ws.maxSimDistance || ws.minViewDistance > ws.maxViewDistance) {
+                lines.add(new String[]{"problem", "World '" + name + "' has a minimum above its maximum"
+                        + " (sim " + ws.minSimDistance + "-" + ws.maxSimDistance
+                        + ", view " + ws.minViewDistance + "-" + ws.maxViewDistance + ")."});
+            }
+            if (!"default".equals(name) && Bukkit.getWorld(name) == null) {
+                lines.add(new String[]{"warn", "World '" + name + "' is configured but not loaded. Check the spelling."});
+            }
+        }
+
+        // Other plugins writing distances
+        var contested = engine.contestedWorldNames();
+        if (contested.isEmpty()) {
+            lines.add(new String[]{"ok", "No other plugin is overwriting view or simulation distance."});
+        } else {
+            List<String> writers = DistanceWriterScanner.candidates(plugin.getDataFolder().getParentFile());
+            writers.removeIf(n -> n.equals(plugin.getName()));
+            lines.add(new String[]{"problem", "Another plugin keeps overwriting " + String.join(", ", contested)
+                    + ", so those worlds are left alone." + (writers.isEmpty() ? ""
+                    : " Possible culprits: " + String.join(", ", writers) + ".")});
+        }
+
+        // Per-world MSPT
+        if (config.perWorldMsptEnabled) {
+            PerWorldMsptTracker perWorld = engine.perWorldMspt();
+            lines.add(new String[]{perWorld.isActive() ? "ok" : "warn", "Per-world MSPT: " + perWorld.describe()});
+        }
+
+        // Memory
+        double free = MemoryMonitor.freePercent();
+        lines.add(new String[]{free < 15.0 ? "warn" : "ok", String.format("Free heap: %.0f%% of %d MB", free, MemoryMonitor.maxMb())
+                + (free < 15.0 ? ". Increases are blocked until more is free." : ".")});
+
+        // PlaceholderAPI
+        lines.add(new String[]{"ok", "PlaceholderAPI: " + (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null
+                ? "hooked, placeholders start with %viewdistancetweaks_" : "not installed (optional)")});
+
+        // Updates
+        if (updateChecker == null || updateChecker.getLatestVersion() == null) {
+            lines.add(new String[]{"warn", "No update check has run yet. /vdt update checks now."});
+        } else if (updateChecker.isNewerAvailable()) {
+            lines.add(new String[]{"warn", "Version " + updateChecker.getLatestVersion() + " is out, this is "
+                    + updateChecker.currentVersion() + ". /vdt update download fetches it."});
+        } else {
+            lines.add(new String[]{"ok", "Up to date (" + updateChecker.currentVersion() + ")."});
+        }
+
+        sender.sendMessage(messages.get("doctor.header"));
+        int problems = 0;
+        for (String[] line : lines) {
+            if (line[0].equals("problem")) problems++;
+            sender.sendMessage(messages.get("doctor." + line[0], "text", line[1]));
+        }
+        sender.sendMessage(problems == 0 ? messages.get("doctor.footer-ok")
+                : messages.get("doctor.footer-problems", "count", String.valueOf(problems)));
+    }
+
+    private static boolean classExists(String name) {
+        try {
+            Class.forName(name);
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
     }
 
     /** Per-world breakdown for /vdt mspt. Says why it has nothing to show when it does not. */

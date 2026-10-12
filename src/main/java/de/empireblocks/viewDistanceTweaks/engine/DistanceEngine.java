@@ -1618,6 +1618,11 @@ public final class DistanceEngine {
     public ClusterAnalyzer   clusterAnalyzer()   { return clusterAnalyzer; }
     public EmergencyRelief   emergencyRelief()   { return emergencyRelief; }
     public PerWorldMsptTracker perWorldMspt()     { return perWorldMspt; }
+
+    /** Worlds this engine stopped managing because another plugin keeps overwriting them. */
+    public java.util.Set<String> contestedWorldNames() {
+        return new java.util.TreeSet<>(contestedWorlds.keySet());
+    }
     public ComplexityWeigher complexityWeigher() { return complexityWeigher; }
     public PreGenerator      preGenerator()      { return preGenerator; }
     public VectorPreloader   vectorPreloader()   { return vectorPreloader; }

@@ -132,6 +132,9 @@ Without a name, the server's first world is used.
 | `%viewdistancetweaks_min_view_distance_<world>%` | configured minimum |
 | `%viewdistancetweaks_max_view_distance_<world>%` | configured maximum |
 | `%viewdistancetweaks_chunk_count_<world>%` | loaded chunks in that world |
+| `%viewdistancetweaks_ticking_chunk_count_<world>%` | ticking chunks in that world |
+| `%viewdistancetweaks_nonticking_chunk_count_<world>%` | non-ticking chunks in that world |
+| `%viewdistancetweaks_chunk_weight_<world>%` | configured chunk weight |
 
 **Per-world MSPT.** These need `per-world-mspt` switched on; without it they fall back to the
 server-wide figure or report that the feature is off, rather than failing.
@@ -160,6 +163,8 @@ MSPT isn't the only thing worth reacting to. Everything here except the memory s
 - **Density scaling** - twenty players at one farm load nearly the same chunks, but the proactive formula assumes twenty separate rings and starves the world for nothing. When enough players sit close together the world gets bonus distance, scaled by how much of its population is in that group.
 - **Complexity weighting** - an ocean chunk is free, a chunk with a 500-hopper sorter can eat a tick by itself, and `(2d+1)²` counts both as one. Samples a bounded number of chunks around players and derives an average multiplier, so a redstone-heavy world gets a smaller budget than one full of water.
 - **Emergency relief** - last resort. World is at minimum sim and view, MSPT is still over the line, nothing left to take. So it sheds thunderstorms and the daylight cycle instead. Both come back when MSPT recovers, on `/vdt disable`, and on shutdown. The world's original weather and gamerule state are remembered on the way in.
+- **Client view distance cap** - nobody sees further than their own client draws. If the highest setting among a world's players is 8, a server view distance of 16 pays for rings of chunks nobody receives. With `client-view-distance-cap` on, a world is capped at the highest reported client value plus a small headroom, never below its minimum. Off by default.
+- **Conflict detection** - if another plugin keeps overwriting a world's distances, the two would fight forever. After a few cycles of that, ViewDistanceTweaks stops managing that world, says so once in the console, and names the installed plugins that could be doing it. `/vdt doctor` shows it too. A manual `/vdt viewdistance` on that world takes it back.
 - **Startup grace** - holds a low distance for the first few minutes after a restart. Keeps a cold server from getting hit at max distance while it's still finding its feet.
 
 ---
@@ -1025,6 +1030,8 @@ An older config.yml gets topped up on start with whatever a newer build added, a
 | `/vdt status [--weight] [--fixed]` | Live state per world: distances, chunk counts, MSPT, variance, plus a line for each subsystem that is actually switched on. `--weight` adds chunk weight and complexity multiplier, `--fixed` lists per-player overrides |
 | `/vdt simulate [world]` | Dry run. Shows what the next check would decide and the reason for it, without changing anything |
 | `/vdt history` | The last 20 applied changes, each with the reason it was made. Answers "why is view distance 6 right now" after the fact |
+| `/vdt analyze` | Suggestions from this server's own history, e.g. a threshold that is never reached. Changes nothing |
+| `/vdt doctor` | One check of everything that commonly goes wrong: platform, thresholds, world limits, other plugins overwriting distances, per-world MSPT, free memory, updates. Paste it into a bug report |
 | `/vdt mspt [debug]` | MSPT, TPS and standard deviation. `debug` adds the raw Paper tick samples |
 | `/vdt viewdistance <n> [world] [--duration <min>]` | Manual override. Without `--duration` it holds until the next reload |
 | `/vdt simulationdistance <n> [world] [--duration <min>]` | Same, for simulation distance |
@@ -1042,7 +1049,7 @@ Everything defaults to OP, except the two numeric families at the bottom, which 
 | Node | Grants |
 |---|---|
 | `viewdistancetweaks.command.vdt` | Access to `/vdt` at all |
-| `viewdistancetweaks.vdt.command.status` | `/vdt status`, `/vdt history` and `/vdt mspt` |
+| `viewdistancetweaks.vdt.command.status` | `/vdt status`, `/vdt history`, `/vdt mspt`, `/vdt analyze` and `/vdt doctor` |
 | `viewdistancetweaks.vdt.command.simulate` | `/vdt simulate` |
 | `viewdistancetweaks.vdt.command.viewdistance` | `/vdt viewdistance` |
 | `viewdistancetweaks.vdt.command.simulationdistance` | `/vdt simulationdistance` |
@@ -1053,45 +1060,6 @@ Everything defaults to OP, except the two numeric families at the bottom, which 
 | `viewdistancetweaks.notify` | Receives the in-chat announcement when a distance changes |
 | `viewdistancetweaks.fixed.<n>` | Fixed view distance for that player |
 | `viewdistancetweaks.simfixed.<n>` | Fixed simulation distance for that player |
-
----
-
-## Placeholders
-
-Needs [PlaceholderAPI](https://modrinth.com/plugin/placeholderapi). Everything is prefixed `%viewdistancetweaks_`.
-
-**Server-wide**
-
-| Placeholder | Value |
-|---|---|
-| `mspt%` | Current average MSPT |
-| `tps%` | Current TPS |
-| `mspt_stddev%` | Tick-to-tick standard deviation in ms |
-| `mspt_color%` | `&a` / `&e` / `&c` against the two MSPT thresholds |
-| `tps_color%` | `&a` / `&e` / `&c` against 19 and 15 TPS |
-| `mspt_stddev_color%` | `&a` / `&e` / `&c` against `variance-threshold` |
-| `mode%` | Active adjustment mode |
-| `enabled%` | `true` or `false` |
-| `chunk_count%` | All loaded chunks across every world |
-| `ticking_chunk_count%` | Ticking chunks across every world |
-| `nonticking_chunk_count%` | Non-ticking chunks across every world |
-| `sim_distance%` | Simulation distance of the first world |
-| `view_distance%` | View distance of the first world |
-
-**Per world**, append the world name:
-
-| Placeholder | Value |
-|---|---|
-| `sim_distance_<world>%` | Current simulation distance |
-| `view_distance_<world>%` | Current view distance |
-| `min_sim_distance_<world>%` | Configured minimum |
-| `max_sim_distance_<world>%` | Configured maximum |
-| `min_view_distance_<world>%` | Configured minimum |
-| `max_view_distance_<world>%` | Configured maximum |
-| `chunk_count_<world>%` | Loaded chunks in that world |
-| `ticking_chunk_count_<world>%` | Ticking chunks in that world |
-| `nonticking_chunk_count_<world>%` | Non-ticking chunks in that world |
-| `chunk_weight_<world>%` | Configured chunk weight |
 
 ---
 

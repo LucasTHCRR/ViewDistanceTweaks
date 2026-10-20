@@ -48,7 +48,7 @@ It loads on Spigot and Bukkit, but a few parts need Paper's API and switch thems
 
 ## How it decides
 
-MSPT is sampled every tick. Every `ticks-per-check` (30 seconds by default) each world is looked at once and the answer is up, down, or leave it alone.
+MSPT is sampled every tick. Every `ticks-per-check` (10 seconds by default) each world is looked at once and the answer is up, down, or leave it alone.
 
 **Four modes:**
 
@@ -154,10 +154,10 @@ visible instead of looking like a healthy server.
 
 ## Safety nets
 
-MSPT isn't the only thing worth reacting to. Everything here except the memory safeguard is off by default.
+MSPT isn't the only thing worth reacting to. Everything here except the memory and chunk generation safeguards is off by default.
 
 - **Memory safeguard** - free heap under `min-free-percent` blocks any increase, whatever MSPT says. A server can idle at 20ms and still be one ring of chunks away from spending every tick in GC. On by default at 15%.
-- **Chunk generation safeguard** - counts chunks genuinely being generated, not ones read off disk. Past a per-second rate it stops increases and can clamp view distance until generation calms down. This is the someone-just-flew-an-elytra-into-fresh-terrain case.
+- **Chunk generation safeguard** - counts chunks genuinely being generated, not ones read off disk. Past a per-second rate (8 by default) it stops increases and clamps view distance to 8 until generation calms down. This is the someone-just-flew-an-elytra-into-fresh-terrain case. On by default since 2.14, after a benchmark showed the distance climbing while single ticks on fresh terrain took over a second.
 - **AFK throttling** - a player standing at spawn doesn't need 16 chunks. Their personal distances drop to the AFK values and what they free up goes back into the budget. Uses EssentialsX AFK state if it's installed so `/afk` counts immediately, otherwise Paper's idle timer.
 - **Ping throttling** - same idea, triggered by a bad connection instead of an idle one. A player whose ping stays above the threshold for a few checks in a row gets reduced personal distances too, so their packets stop queuing and everyone else's budget stops paying for it. If both throttles apply, the more restrictive distance wins.
 - **Density scaling** - twenty players at one farm load nearly the same chunks, but the proactive formula assumes twenty separate rings and starves the world for nothing. When enough players sit close together the world gets bonus distance, scaled by how much of its population is in that group.
@@ -246,7 +246,7 @@ Generation is off by default too and should stay that way. With it on, this stop
 # ============================================================
 
 # Plugin version - DO NOT CHANGE
-version: 3
+version: 4
 
 # Master switch. The plugin manages sim/view distance out of the box with the
 # defaults below; set this to false if you want to configure everything first
@@ -428,17 +428,19 @@ adjustment-mode: mixed
 start-delay: 2400
 
 # How many ticks between checks for whether distances need to be adjusted?
-# 600 = every 30 seconds
-ticks-per-check: 600
+# 200 = every 10 seconds. A short interval mostly buys a faster decrease:
+# growing is still held back by passed-checks-for-increase below.
+ticks-per-check: 200
 
 # How many consecutive checks must confirm an increase before it is applied?
 #
 # This is the main brake on how fast distances recover. With ticks-per-check at
-# 600 (30s), each confirmation costs half a minute before anything grows, and it
+# 200 (10s), each confirmation costs ten seconds before anything grows, and it
 # resets on any check that is not healthy.
 #
-# 3 confirmations and max-increase-step 2 means roughly +2 chunks every 90
+# 9 confirmations and max-increase-step 2 means roughly +2 chunks every 90
 # seconds, so a world walks 4 -> 16 in about nine minutes of good health.
+# If you change ticks-per-check, scale this with it to keep the same pace.
 # Earlier versions shipped 10 here with a step of 1, which is five minutes per
 # single chunk and an hour for that same climb - safe, but slow enough that
 # admins reasonably thought the plugin had stopped working.
@@ -446,7 +448,7 @@ ticks-per-check: 600
 # Raise it if your MSPT is spiky and you would rather be sure before growing;
 # lower it only if you also trust mspt-prediction and revert-increase to catch
 # a bad decision.
-passed-checks-for-increase: 3
+passed-checks-for-increase: 9
 
 # How many consecutive checks must confirm a decrease?
 # 1 = immediate reaction when overloaded (recommended)
@@ -576,8 +578,9 @@ reactive-mode-settings:
   mspt-tracker-settings:
 
     # Over how many ticks is the MSPT average calculated?
-    # 1200 = 1 minute. Higher = more stable but slower to react.
-    collection-period: 1200
+    # 200 = 10 seconds, one check interval. Higher = smoother but slower to react:
+    # a one-minute average hides a second-long freeze almost completely.
+    collection-period: 200
 
     # MSPT prediction: Prevents increasing distances
     # even though we know from history that this would cause lag.
@@ -782,7 +785,7 @@ ping-throttling:
   ping-view-distance: 6
 
 # ============================================================
-#   CHUNK GENERATION SAFEGUARD (optional, NEW in 2.7)
+#   CHUNK GENERATION SAFEGUARD (on by default since 2.14)
 # ============================================================
 # mspt-variance notices the stutter that terrain generation causes, but not the
 # cause. This counts chunks that are genuinely being GENERATED (not merely read
@@ -791,10 +794,12 @@ ping-throttling:
 # Generating a chunk runs the whole terrain pipeline and is what actually
 # freezes the main thread when someone crosses unexplored terrain at speed.
 chunk-generation-safeguard:
-  enabled: false
+  enabled: true
 
   # Newly generated chunks per second, per world, above which the safeguard trips.
-  chunks-per-second-threshold: 15
+  # 8 catches elytra and horse travel through new terrain; someone walking into
+  # new land generates fewer and is left alone.
+  chunks-per-second-threshold: 8
 
   # Block distance increases while generation is running. Growing view distance
   # mid-generation feeds the exact thing that is stalling the server and causes
@@ -803,7 +808,8 @@ chunk-generation-safeguard:
 
   # Additionally clamp view distance to this value while generating.
   # -1 disables the hard clamp and only uses lock-increase-during-gen above.
-  emergency-view-distance: -1
+  # Never goes below the world's min-view-distance.
+  emergency-view-distance: 8
 
 # ============================================================
 #   DENSITY-BASED SCALING (optional, NEW in 2.7)
@@ -917,7 +923,7 @@ profiles:
   event-mode:
     decrease-mspt-threshold: 42.0   # react to load much earlier
     max-view-distance-cap: 8        # hard ceiling for the duration of the event
-    passed-checks-for-increase: 20  # and be very reluctant to grow again
+    passed-checks-for-increase: 60  # and be very reluctant to grow again
 
   night-mode:
     increase-mspt-threshold: 45.0   # be generous while the server is quiet
@@ -1017,7 +1023,7 @@ world-settings:
 
 `messages.yml` has every string players and staff see, with `&` colours and `{placeholder}` substitution. It's copied into the data folder on first start. Every key also has a fallback inside the jar, so an older messages.yml keeps working instead of rendering blank lines, and anything missing gets listed in the console once at load.
 
-Distances are in **chunks**, timings are in **ticks**, so `ticks-per-check: 600` is 30 seconds. The `--duration` flag on the two override commands is the exception, that one takes minutes.
+Distances are in **chunks**, timings are in **ticks**, so `ticks-per-check: 200` is 10 seconds. The `--duration` flag on the two override commands is the exception, that one takes minutes.
 
 An older config.yml gets topped up on start with whatever a newer build added, and your previous file is kept as `config.yml.bak`. Nothing existing is rewritten.
 

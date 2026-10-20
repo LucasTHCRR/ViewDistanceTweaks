@@ -26,11 +26,27 @@ public final class ConfigUpgrader {
             "per-world-mspt", "client-view-distance-cap");
 
     /** What an upgrade did, so the caller can report it and tests can assert on it. */
-    public record Result(List<String> added, boolean versionBumped, String failure) {
-        public boolean changedAnything() { return !added.isEmpty() || versionBumped; }
-        public static Result nothing()          { return new Result(List.of(), false, null); }
-        public static Result failed(String why) { return new Result(List.of(), false, why); }
+    public record Result(List<String> added, List<String> retuned, boolean versionBumped, String failure) {
+        public boolean changedAnything() { return !added.isEmpty() || !retuned.isEmpty() || versionBumped; }
+        public static Result nothing()          { return new Result(List.of(), List.of(), false, null); }
+        public static Result failed(String why) { return new Result(List.of(), List.of(), false, why); }
     }
+
+    /**
+     * A shipped default that changed in config version {@code since}. Only a file that still
+     * holds {@code oldValue} gets the new one; anything an admin typed stays as it is.
+     * {@code block} is the top-level block the key sits in, or null for a top-level key.
+     */
+    record Retune(int since, String block, String key, String oldValue, String newValue) {}
+
+    // Measured in 2.14: on fresh terrain the old values let the distance climb while single
+    // ticks took over a second, because a one-minute average hid them and the generation
+    // safeguard was off.
+    static final List<Retune> RETUNED = List.of(
+            new Retune(4, "reactive-mode-settings", "collection-period", "1200", "200"),
+            new Retune(4, "chunk-generation-safeguard", "enabled", "false", "true"),
+            new Retune(4, "chunk-generation-safeguard", "chunks-per-second-threshold", "15", "8"),
+            new Retune(4, "chunk-generation-safeguard", "emergency-view-distance", "-1", "8"));
 
     /**
      * Appends whatever the user's file is missing and brings its version marker up to date.
@@ -56,6 +72,9 @@ public final class ConfigUpgrader {
             List<String> addedKeys = new ArrayList<>(missing);
             String merged = mergeMissingChildren(existing, shippedYaml, addedKeys);
 
+            List<String> retuned = new ArrayList<>();
+            merged = retune(merged, readVersion(existing), retuned);
+
             boolean needsVersion = readVersion(existing) < targetVersion;
             if (missing.isEmpty() && !needsVersion && merged.equals(existing)) return Result.nothing();
 
@@ -79,7 +98,7 @@ public final class ConfigUpgrader {
             }
 
             Files.writeString(userConfig, out.toString(), StandardCharsets.UTF_8);
-            return new Result(addedKeys, needsVersion, null);
+            return new Result(addedKeys, retuned, needsVersion, null);
         } catch (IOException | RuntimeException e) {
             // An upgrade that cannot be completed must not stop the plugin from starting on
             // the config the server already has.
@@ -275,6 +294,77 @@ public final class ConfigUpgrader {
             }
         }
         return out.toString();
+    }
+
+    /**
+     * Moves untouched old defaults to their new values, for files older than config version 4.
+     *
+     * ticks-per-check is special: it went from 600 to 200, so every confirmation now costs a
+     * third of the time. Each passed-checks-for-increase in the file, profiles included, is
+     * tripled along with it, so a server keeps the climbing pace its admin chose.
+     */
+    static String retune(String yaml, int fileVersion, List<String> changed) {
+        boolean crlf = yaml.contains("\r\n");
+        String[] lines = yaml.split("\r?\n", -1);
+
+        if (fileVersion < 4 && setIfEquals(lines, null, "ticks-per-check", "600", "200")) {
+            changed.add("ticks-per-check");
+            Map<String, int[]> ranges = topLevelRanges(lines);
+            for (int i = 0; i < lines.length; i++) {
+                boolean topLevel = lines[i].startsWith("passed-checks-for-increase:");
+                int[] profiles = ranges.get("profiles");
+                boolean inProfiles = profiles != null && i > profiles[0] && i < profiles[1];
+                if (!topLevel && !inProfiles) continue;
+                Matcher m = valueLine("passed-checks-for-increase").matcher(lines[i]);
+                if (!m.matches()) continue;
+                try {
+                    int tripled = Integer.parseInt(m.group(2)) * 3;
+                    lines[i] = m.group(1) + tripled + note(m.group(3), "tripled in 2.14 with ticks-per-check, was " + m.group(2));
+                    changed.add(topLevel ? "passed-checks-for-increase" : "profiles: passed-checks-for-increase");
+                } catch (NumberFormatException ignored) {
+                    // Not a whole number; VdtConfig warns about that on its own.
+                }
+            }
+        }
+        for (Retune r : RETUNED) {
+            if (fileVersion < r.since() && setIfEquals(lines, r.block(), r.key(), r.oldValue(), r.newValue())) {
+                changed.add(r.block() == null ? r.key() : r.block() + "." + r.key());
+            }
+        }
+        return String.join(crlf ? "\r\n" : "\n", lines);
+    }
+
+    /** {@code key: value}, keeping the indentation and any comment behind it. */
+    private static Pattern valueLine(String key) {
+        return Pattern.compile("^(\\s*" + Pattern.quote(key) + ":\\s*)([^\\s#]+)(\\s*(?:#.*)?)$");
+    }
+
+    /**
+     * The comment block above a retuned key still describes the old value, so the line says
+     * what happened. A comment the admin wrote on that line is kept instead.
+     */
+    private static String note(String trailing, String text) {
+        return trailing.isBlank() ? "  # " + text : trailing;
+    }
+
+    private static boolean setIfEquals(String[] lines, String block, String key, String oldValue, String newValue) {
+        int from = 0, to = lines.length;
+        if (block != null) {
+            int[] range = topLevelRanges(lines).get(block);
+            if (range == null) return false;
+            from = range[0] + 1;
+            to = range[1];
+        }
+        Pattern p = valueLine(key);
+        for (int i = from; i < to; i++) {
+            if (block == null && Character.isWhitespace(lines[i].isEmpty() ? 'x' : lines[i].charAt(0))) continue;
+            Matcher m = p.matcher(lines[i]);
+            if (!m.matches()) continue;
+            if (!m.group(2).equals(oldValue)) return false;
+            lines[i] = m.group(1) + newValue + note(m.group(3), "new default since 2.14, was " + oldValue);
+            return true;
+        }
+        return false;
     }
 
     /** Whether the document sets this key at the top level, ignoring commented-out copies. */

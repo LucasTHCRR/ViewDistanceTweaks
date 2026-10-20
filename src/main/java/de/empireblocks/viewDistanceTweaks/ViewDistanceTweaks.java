@@ -193,11 +193,18 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         if (result.failure() != null) {
             getLogger().warning("config.yml could not be updated automatically ("
                     + result.failure() + "). Your file is unchanged.");
-        } else if (!result.added().isEmpty()) {
+            return;
+        }
+        if (!result.retuned().isEmpty()) {
+            getLogger().info("Moved " + result.retuned().size() + " setting(s) from the old default to the new one: "
+                    + String.join(", ", result.retuned())
+                    + ". Values you had changed yourself were left alone. Previous file: config.yml.bak.");
+        }
+        if (!result.added().isEmpty()) {
             getLogger().info("Added " + result.added().size() + " missing block(s) to config.yml: "
                     + String.join(", ", result.added())
                     + ". Your previous file is kept as config.yml.bak.");
-        } else if (result.versionBumped()) {
+        } else if (result.versionBumped() && result.retuned().isEmpty()) {
             getLogger().info("config.yml was already complete; its version marker is now up to date.");
         }
     }

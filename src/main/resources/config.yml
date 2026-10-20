@@ -4,7 +4,7 @@
 # ============================================================
 
 # Plugin version - DO NOT CHANGE
-version: 3
+version: 4
 
 # Master switch. The plugin manages sim/view distance out of the box with the
 # defaults below; set this to false if you want to configure everything first
@@ -186,17 +186,19 @@ adjustment-mode: mixed
 start-delay: 2400
 
 # How many ticks between checks for whether distances need to be adjusted?
-# 600 = every 30 seconds
-ticks-per-check: 600
+# 200 = every 10 seconds. A short interval mostly buys a faster decrease:
+# growing is still held back by passed-checks-for-increase below.
+ticks-per-check: 200
 
 # How many consecutive checks must confirm an increase before it is applied?
 #
 # This is the main brake on how fast distances recover. With ticks-per-check at
-# 600 (30s), each confirmation costs half a minute before anything grows, and it
+# 200 (10s), each confirmation costs ten seconds before anything grows, and it
 # resets on any check that is not healthy.
 #
-# 3 confirmations and max-increase-step 2 means roughly +2 chunks every 90
+# 9 confirmations and max-increase-step 2 means roughly +2 chunks every 90
 # seconds, so a world walks 4 -> 16 in about nine minutes of good health.
+# If you change ticks-per-check, scale this with it to keep the same pace.
 # Earlier versions shipped 10 here with a step of 1, which is five minutes per
 # single chunk and an hour for that same climb - safe, but slow enough that
 # admins reasonably thought the plugin had stopped working.
@@ -204,7 +206,7 @@ ticks-per-check: 600
 # Raise it if your MSPT is spiky and you would rather be sure before growing;
 # lower it only if you also trust mspt-prediction and revert-increase to catch
 # a bad decision.
-passed-checks-for-increase: 3
+passed-checks-for-increase: 9
 
 # How many consecutive checks must confirm a decrease?
 # 1 = immediate reaction when overloaded (recommended)
@@ -334,8 +336,9 @@ reactive-mode-settings:
   mspt-tracker-settings:
 
     # Over how many ticks is the MSPT average calculated?
-    # 1200 = 1 minute. Higher = more stable but slower to react.
-    collection-period: 1200
+    # 200 = 10 seconds, one check interval. Higher = smoother but slower to react:
+    # a one-minute average hides a second-long freeze almost completely.
+    collection-period: 200
 
     # MSPT prediction: Prevents increasing distances
     # even though we know from history that this would cause lag.
@@ -540,7 +543,7 @@ ping-throttling:
   ping-view-distance: 6
 
 # ============================================================
-#   CHUNK GENERATION SAFEGUARD (optional, NEW in 2.7)
+#   CHUNK GENERATION SAFEGUARD (on by default since 2.14)
 # ============================================================
 # mspt-variance notices the stutter that terrain generation causes, but not the
 # cause. This counts chunks that are genuinely being GENERATED (not merely read
@@ -549,10 +552,12 @@ ping-throttling:
 # Generating a chunk runs the whole terrain pipeline and is what actually
 # freezes the main thread when someone crosses unexplored terrain at speed.
 chunk-generation-safeguard:
-  enabled: false
+  enabled: true
 
   # Newly generated chunks per second, per world, above which the safeguard trips.
-  chunks-per-second-threshold: 15
+  # 8 catches elytra and horse travel through new terrain; someone walking into
+  # new land generates fewer and is left alone.
+  chunks-per-second-threshold: 8
 
   # Block distance increases while generation is running. Growing view distance
   # mid-generation feeds the exact thing that is stalling the server and causes
@@ -561,7 +566,8 @@ chunk-generation-safeguard:
 
   # Additionally clamp view distance to this value while generating.
   # -1 disables the hard clamp and only uses lock-increase-during-gen above.
-  emergency-view-distance: -1
+  # Never goes below the world's min-view-distance.
+  emergency-view-distance: 8
 
 # ============================================================
 #   DENSITY-BASED SCALING (optional, NEW in 2.7)
@@ -675,7 +681,7 @@ profiles:
   event-mode:
     decrease-mspt-threshold: 42.0   # react to load much earlier
     max-view-distance-cap: 8        # hard ceiling for the duration of the event
-    passed-checks-for-increase: 20  # and be very reluctant to grow again
+    passed-checks-for-increase: 60  # and be very reluctant to grow again
 
   night-mode:
     increase-mspt-threshold: 45.0   # be generous while the server is quiet

@@ -182,8 +182,8 @@ public final class VdtConfig {
         adjustmentMode          = readAdjustmentMode(cfg);
         startDelay              = Math.max(cfg.getInt("start-delay", 2400), 0);
         // TicksPerCheck minimum 20 (1 second), otherwise division-by-zero in the prediction buffer
-        ticksPerCheck           = Math.max(cfg.getInt("ticks-per-check", 600), 20);
-        passedChecksForIncrease = Math.max(cfg.getInt("passed-checks-for-increase", 3), 1);
+        ticksPerCheck           = Math.max(cfg.getInt("ticks-per-check", 200), 20);
+        passedChecksForIncrease = Math.max(cfg.getInt("passed-checks-for-increase", 9), 1);
         passedChecksForDecrease = Math.max(cfg.getInt("passed-checks-for-decrease", 1), 1);
         logChanges              = cfg.getBoolean("log-changes", true);
         announceChangesInChat   = cfg.getBoolean("announce-changes-in-chat", false);
@@ -238,7 +238,7 @@ public final class VdtConfig {
         revertIncreaseIfOverloaded = cfg.getBoolean("reactive-mode-settings.revert-increase-if-overloaded", true);
 
         // Minimum 1 to avoid division-by-zero
-        msptCollectionPeriod        = Math.max(cfg.getInt("reactive-mode-settings.mspt-tracker-settings.collection-period", 1200), 1);
+        msptCollectionPeriod        = Math.max(cfg.getInt("reactive-mode-settings.mspt-tracker-settings.collection-period", 200), 1);
         msptPredictionEnabled       = cfg.getBoolean("reactive-mode-settings.mspt-tracker-settings.mspt-prediction.enabled", true);
         msptPredictionHistoryLength = Math.max(cfg.getInt("reactive-mode-settings.mspt-tracker-settings.mspt-prediction.history-length", 30), 1);
         msptPredictionMinSamples    = Math.max(cfg.getInt("reactive-mode-settings.mspt-tracker-settings.mspt-prediction.min-samples", 5), 2);
@@ -316,10 +316,10 @@ public final class VdtConfig {
         // Chunk-generation-safeguard - mspt-variance notices the stutter that
         // terrain generation causes but not the cause. Counting genuinely NEW chunks
         // lets us react to the cause directly instead of to its symptom.
-        chunkGenSafeguardEnabled      = cfg.getBoolean("chunk-generation-safeguard.enabled", false);
-        chunkGenPerSecondThreshold    = Math.max(cfg.getInt("chunk-generation-safeguard.chunks-per-second-threshold", 15), 1);
+        chunkGenSafeguardEnabled      = cfg.getBoolean("chunk-generation-safeguard.enabled", true);
+        chunkGenPerSecondThreshold    = Math.max(cfg.getInt("chunk-generation-safeguard.chunks-per-second-threshold", 8), 1);
         chunkGenLockIncrease          = cfg.getBoolean("chunk-generation-safeguard.lock-increase-during-gen", true);
-        chunkGenEmergencyViewDistance = cfg.getInt("chunk-generation-safeguard.emergency-view-distance", -1);
+        chunkGenEmergencyViewDistance = cfg.getInt("chunk-generation-safeguard.emergency-view-distance", 8);
         if (chunkGenEmergencyViewDistance > 0) chunkGenEmergencyViewDistance = clampDistance(chunkGenEmergencyViewDistance);
 
         // Density-based-scaling - 20 players standing together load largely the
@@ -429,7 +429,7 @@ public final class VdtConfig {
      * The config version this build ships. Bumped whenever a release adds keys an older
      * file will not have.
      */
-    public static final int CURRENT_CONFIG_VERSION = 3;
+    public static final int CURRENT_CONFIG_VERSION = 4;
 
     /** Warns when config.yml predates this build. */
     private void checkVersion(FileConfiguration cfg, Logger logger) {

@@ -254,6 +254,7 @@ public final class DistanceEngine {
         if (++snapshotCycleCounter >= FIXED_VIEW_CHECK_INTERVAL) {
             snapshotCycleCounter = 0;
             if (needsPlayerSnapshot()) playerSnapshot.refresh();
+            if (scheduler.isFolia()) sampleRegionMspt();
         }
 
         // afkThrottleEnabled was missing from this gate, so a server that
@@ -1005,6 +1006,17 @@ public final class DistanceEngine {
     // the server-side chunk budget the rest of this plugin manages. Permission format:
     // "<permission-prefix><value>", e.g. "viewdistancetweaks.fixed.20" -> view distance 20.
     // If a player holds several such permissions, the highest value wins.
+
+    /** Folia: asks every online player's region for its own MSPT, see MsptTracker. */
+    private void sampleRegionMspt() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            UUID id = player.getUniqueId();
+            scheduler.runForPlayerNow(player, () -> {
+                if (player.isOnline()) msptTracker.recordPlayerRegion(id);
+                else msptTracker.forgetPlayerRegion(id);
+            });
+        }
+    }
 
     /** True when anything actually reads the player snapshot, so an idle server skips it. */
     private boolean needsPlayerSnapshot() {

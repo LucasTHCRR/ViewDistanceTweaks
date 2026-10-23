@@ -77,6 +77,19 @@ class MessagesParityTest {
                         + missing);
     }
 
+    // Messages.load() only copies keys that have a code default, so a key that exists only in
+    // messages.yml is never read: /vdt doctor printed its raw key names in 2.13 and 2.14.0.
+    @Test
+    @DisplayName("every key in the shipped messages.yml has a code default")
+    void everyShippedKeyHasACodeDefault() throws Exception {
+        Set<String> defaults = codeDefaults();
+        List<String> orphaned = shippedKeys().stream().filter(k -> !defaults.contains(k)).sorted().toList();
+
+        assertTrue(orphaned.isEmpty(),
+                orphaned.size() + " key(s) are in messages.yml but have no code default, so they are"
+                        + " never loaded and show up as their raw key name: " + orphaned);
+    }
+
     /** The two copies of every message must also say the SAME thing. */
     @Test
     @DisplayName("code defaults and messages.yml carry identical text")

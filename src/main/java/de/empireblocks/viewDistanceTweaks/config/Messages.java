@@ -100,6 +100,12 @@ public final class Messages {
         DEFAULTS.put("analyze.suggestion-general", "&e~ &f{suggestion}");
         DEFAULTS.put("analyze.because", "&8    {because}");
         DEFAULTS.put("analyze.footer", "&7Apply anything you agree with in config.yml, then &f/vdt reload&7.");
+        DEFAULTS.put("doctor.header", "&6--- ViewDistanceTweaks doctor --- &7(reads only, changes nothing)");
+        DEFAULTS.put("doctor.ok", "&a+ &f{text}");
+        DEFAULTS.put("doctor.warn", "&e~ &f{text}");
+        DEFAULTS.put("doctor.problem", "&c! &f{text}");
+        DEFAULTS.put("doctor.footer-ok", "&aNo problems found. Paste this output into a bug report if something still looks wrong.");
+        DEFAULTS.put("doctor.footer-problems", "&c{count} problem(s) found. Fix them in config.yml, then &f/vdt reload&c.");
         DEFAULTS.put("mspt.perworld.header", "&7Per-world MSPT &8(&f{source}&8)&7:");
         DEFAULTS.put("mspt.perworld.entry", "&7  {world}: &f{mspt}ms &7({share}% of tick){flags}");
         DEFAULTS.put("mspt.perworld.judged", "&7    judged at &f{effective}ms &7(x{factor} of server-wide)");
@@ -170,6 +176,8 @@ public final class Messages {
         DEFAULTS.put("profile.unknown", "&cUnknown profile: {profile} &7(available: {profiles})");
         DEFAULTS.put("profile.applied", "&aSwitched to profile &f{profile}&a.");
         DEFAULTS.put("help.profile", "&e/vdt profile [name]                      &7- Show or switch the active profile");
+        DEFAULTS.put("help.analyze", "&e/vdt analyze                             &7- Suggestions from this server's own history");
+        DEFAULTS.put("help.doctor", "&e/vdt doctor                              &7- Check setup, conflicts and updates in one go");
 
         // --- help ---
         DEFAULTS.put("help.header", "&6--- VDT Commands ---");

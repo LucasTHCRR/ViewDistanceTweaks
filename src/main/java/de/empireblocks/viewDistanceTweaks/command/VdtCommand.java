@@ -915,6 +915,12 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
             lines.add(new String[]{"warn", "Not running on Paper. Per-player distances, pre-generation and"
                     + " pre-loading are off, and MSPT is read more coarsely."});
         }
+        if (plugin.scheduler().isFolia()) {
+            int regions = msptTracker.freshRegionReadings();
+            lines.add(new String[]{"ok", regions > 0
+                    ? "MSPT and TPS: worst of " + regions + " player region reading(s); no tick variance on Folia"
+                    : "MSPT and TPS: no players online, reading the global region; no tick variance on Folia"});
+        }
 
         // Master switch and thresholds
         if (!config.pluginEnabled) {

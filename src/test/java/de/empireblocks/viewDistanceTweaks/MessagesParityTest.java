@@ -77,8 +77,7 @@ class MessagesParityTest {
                         + missing);
     }
 
-    // Messages.load() only copies keys that have a code default, so a key that exists only in
-    // messages.yml is never read: /vdt doctor printed its raw key names in 2.13 and 2.14.0.
+    // Keys nur in messages.yml werden nie geladen, /vdt doctor zeigte deshalb rohe Keys.
     @Test
     @DisplayName("every key in the shipped messages.yml has a code default")
     void everyShippedKeyHasACodeDefault() throws Exception {

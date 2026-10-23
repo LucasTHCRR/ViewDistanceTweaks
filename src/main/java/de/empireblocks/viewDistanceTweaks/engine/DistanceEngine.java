@@ -1007,7 +1007,6 @@ public final class DistanceEngine {
     // "<permission-prefix><value>", e.g. "viewdistancetweaks.fixed.20" -> view distance 20.
     // If a player holds several such permissions, the highest value wins.
 
-    /** Folia: asks every online player's region for its own MSPT, see MsptTracker. */
     private void sampleRegionMspt() {
         for (Player player : Bukkit.getOnlinePlayers()) {
             UUID id = player.getUniqueId();

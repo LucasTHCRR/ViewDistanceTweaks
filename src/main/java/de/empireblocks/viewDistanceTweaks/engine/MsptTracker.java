@@ -21,10 +21,7 @@ public final class MsptTracker {
     // any collection-period configured longer than that.
     private final Deque<Double> collectionWindow = new ArrayDeque<>();
 
-    // Folia has no server-wide tick. getTickTimes() stays empty there, and getAverageTickTime()
-    // answers for whichever region the calling thread belongs to - for the engine that is the
-    // global region, which never carries players. So on Folia every player's own region is
-    // read from that region's thread, and the worst one stands in for the server.
+    // Folia hat keinen gemeinsamen Tick: gemessen wird in der Region jedes Spielers, die langsamste zählt.
     private static final long REGION_READING_MAX_AGE_NANOS = 15_000_000_000L;
     private final Map<UUID, RegionReading> regionReadings = new ConcurrentHashMap<>();
 
@@ -34,7 +31,7 @@ public final class MsptTracker {
         this.config = config;
     }
 
-    /** Folia only: must run on the region thread that owns the player. */
+    /** Nur Folia: muss auf dem Region-Thread des Spielers laufen. */
     public void recordPlayerRegion(UUID player) {
         try {
             double mspt = Bukkit.getServer().getAverageTickTime();
@@ -42,7 +39,6 @@ public final class MsptTracker {
             regionReadings.put(player, new RegionReading(mspt,
                     tps.length > 0 ? Math.min(tps[0], 20.0) : 20.0, System.nanoTime()));
         } catch (Throwable ignored) {
-            // Not on a region after all (player left mid-task); the reading just ages out.
         }
     }
 
@@ -50,7 +46,6 @@ public final class MsptTracker {
         regionReadings.remove(player);
     }
 
-    /** Number of player regions read within the freshness window, 0 when not on Folia. */
     public int freshRegionReadings() {
         int count = 0;
         long now = System.nanoTime();

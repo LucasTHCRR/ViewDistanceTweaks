@@ -65,6 +65,7 @@ public final class DistanceEngine {
     private final PreGenerator      preGenerator;
     private final VectorPreloader   vectorPreloader;
     private final PlayerSnapshot    playerSnapshot;
+    private final DiagnosticsLog    diagnostics;
 
     // Cached once per global refresh so every world's check sees the same figure.
     // this used to start at a literal 100.0, which /vdt status printed verbatim until
@@ -185,6 +186,7 @@ public final class DistanceEngine {
         this.emergencyRelief   = new EmergencyRelief(plugin, config);
         this.complexityWeigher = new ComplexityWeigher(config, scheduler);
         this.playerSnapshot    = new PlayerSnapshot(scheduler, afkTracker, pingTracker);
+        this.diagnostics       = new DiagnosticsLog(plugin, config);
         this.preGenerator      = new PreGenerator(plugin, config, msptTracker, chunkGenTracker, scheduler);
         this.vectorPreloader   = new VectorPreloader(plugin, config, msptTracker, scheduler);
 
@@ -236,6 +238,7 @@ public final class DistanceEngine {
         // is: a figure built only from moments the engine was active would describe those
         // moments rather than the server.
         MemoryMonitor.sample();
+        diagnostics.tick(this, msptTracker);
 
         // Both run before the plugin-enabled / start-delay / startup-grace returns below.
         // They are independent of distance management: pre-generation is most useful on a
@@ -658,6 +661,7 @@ public final class DistanceEngine {
     private int[] computeTarget(World world, WorldSettings ws, int currentSim, int currentView,
                                  double currentMspt, boolean varianceOverload, double weightSum) {
         int targetSim, targetView;
+        int why = WHY_NONE, capValue = 0, terrainRate = 0;
 
         switch (config.adjustmentMode) {
             case "proactive" -> {
@@ -693,12 +697,18 @@ public final class DistanceEngine {
                 targetView = currentView;
             }
         }
+        if (targetSim < currentSim || targetView < currentView) {
+            boolean msptDriven = config.adjustmentMode.equals("reactive")
+                    || (config.adjustmentMode.equals("mixed") && currentMspt > config.decreaseMsptThreshold);
+            why |= msptDriven ? WHY_MSPT : WHY_BUDGET;
+        }
 
         // mspt-variance - an unstable server (high stddev) gets nudged
         // down by max-decrease-step regardless of what proactive/reactive computed,
         // on top of whatever those already decided. This runs before clampStep so
         // the per-cycle step cap still applies uniformly afterwards.
         if (varianceOverload) {
+            why |= WHY_VARIANCE;
             targetSim  = Math.max(ws.minSimDistance,  targetSim  - config.maxDecreaseStep);
             if (!ws.excludeView) {
                 targetView = Math.max(ws.minViewDistance, targetView - config.maxDecreaseStep);
@@ -769,12 +779,14 @@ public final class DistanceEngine {
         // Profiles - a profile's hard cap is deliberately the LAST word, applied
         // after every other rule, so "max-view-distance-cap: 8" during an event genuinely
         // means 8 and can't be undone by never-reduce-below-players or the view>=sim rule.
-        if (config.profileMaxSimCap > 0 && !ws.excludeSimulation) {
-            targetSim = Math.min(targetSim, config.profileMaxSimCap);
+        if (config.profileMaxSimCap > 0 && !ws.excludeSimulation && targetSim > config.profileMaxSimCap) {
+            targetSim = config.profileMaxSimCap;
+            why |= WHY_PROFILE;
         }
-        if (config.profileMaxViewCap > 0 && !ws.excludeView) {
-            targetView = Math.min(targetView, config.profileMaxViewCap);
+        if (config.profileMaxViewCap > 0 && !ws.excludeView && targetView > config.profileMaxViewCap) {
+            targetView = config.profileMaxViewCap;
             targetSim  = Math.min(targetSim, targetView); // keep view >= sim intact
+            why |= WHY_PROFILE;
         }
 
         // Chunk-generation-safeguard - while this world is actively generating
@@ -783,26 +795,36 @@ public final class DistanceEngine {
         // exactly the players whose view distance we control.
         if (chunkGenTracker.isGenerating(world.getName())
                 && config.chunkGenEmergencyViewDistance > 0 && !ws.excludeView) {
-            targetView = Math.min(targetView, Math.max(config.chunkGenEmergencyViewDistance, ws.minViewDistance));
-            targetSim  = Math.min(targetSim, targetView);
+            int clamp = Math.max(config.chunkGenEmergencyViewDistance, ws.minViewDistance);
+            if (clamp < targetView) {
+                targetView = clamp;
+                targetSim  = Math.min(targetSim, targetView);
+                why |= WHY_TERRAIN;
+                terrainRate = chunkGenTracker.getRate(world.getName());
+            }
         }
 
         // Nobody can see further than their own client draws. A world where the highest
         // client setting is 8 gains nothing from a server view distance of 16 - the extra
         // rings are loaded, ticked and paid for, and then never sent to anyone. Capped
         // last, alongside the other hard limits, and never below the configured minimum.
+        // Der Cap drückt die Simulation nie unter ihren aktuellen Wert (sonst bremst ein Spieler die Farmen aller), hält aber Erhöhungen auf.
         if (config.clientViewCapEnabled && !ws.excludeView) {
-            int highest = playerSnapshot.maxClientViewDistance(world.getName());
+            int highest = heldClientViewDistance(world.getName(),
+                    playerSnapshot.maxClientViewDistance(world.getName()));
             if (highest > 0) {
-                int cap = Math.max(ws.minViewDistance, highest + config.clientViewCapHeadroom);
+                int cap = Math.max(Math.max(ws.minViewDistance, highest + config.clientViewCapHeadroom),
+                        Math.min(targetSim, currentSim));
                 if (cap < targetView) {
                     targetView = cap;
                     targetSim  = Math.min(targetSim, targetView);
+                    why |= WHY_CLIENT_CAP;
+                    capValue = highest;
                 }
             }
         }
 
-        return new int[]{targetSim, targetView};
+        return new int[]{targetSim, targetView, why, capValue, terrainRate};
     }
 
     // -------------------------------------------------------------------------
@@ -909,7 +931,7 @@ public final class DistanceEngine {
                 int applySim  = simIncreasing  ? currentSim  : targetSim;
                 int applyView = viewIncreasing ? currentView : targetView;
                 applyDistances(world, applySim, applyView, true,
-                        decreaseReason(ws, currentSim, currentView, currentMspt, varianceOverload));
+                        decreaseReason(ws, currentSim, currentView, currentMspt, varianceOverload, target[2], target[3], target[4]));
                 decreaseCounters.put(key, 0);
             }
         } else if (anyIncrease) {
@@ -940,11 +962,13 @@ public final class DistanceEngine {
         boolean simAtFloor  = ws.excludeSimulation || world.getSimulationDistance() <= ws.minSimDistance;
         boolean viewAtFloor = ws.excludeView       || world.getViewDistance()       <= ws.minViewDistance;
         if (emergencyRelief.evaluate(world, simAtFloor && viewAtFloor, currentMspt)) {
-            history.addLast(new HistoryEntry(System.currentTimeMillis(), world.getName(),
+            HistoryEntry entry = new HistoryEntry(System.currentTimeMillis(), world.getName(),
                     world.getSimulationDistance(), world.getSimulationDistance(),
                     world.getViewDistance(), world.getViewDistance(),
-                    String.format("emergency relief engaged (mspt=%.1f, already at minimum)", currentMspt)));
+                    String.format("emergency relief engaged (mspt=%.1f, already at minimum)", currentMspt));
+            history.addLast(entry);
             while (history.size() > HISTORY_SIZE) history.pollFirst();
+            diagnostics.change(entry);
         }
     }
 
@@ -978,9 +1002,14 @@ public final class DistanceEngine {
         return null;
     }
 
-    /** Why a decrease is being applied, in terms of what actually drove it. */
     private String decreaseReason(WorldSettings ws, int currentSim, int currentView,
                                   double mspt, boolean varianceOverload) {
+        return decreaseReason(ws, currentSim, currentView, mspt, varianceOverload, WHY_NONE, 0, 0);
+    }
+
+    /** Why a decrease is being applied, in terms of what actually drove it. */
+    private String decreaseReason(WorldSettings ws, int currentSim, int currentView,
+                                  double mspt, boolean varianceOverload, int why, int capValue, int terrainRate) {
         boolean simOverMax  = !ws.excludeSimulation && currentSim  > ws.maxSimDistance;
         boolean viewOverMax = !ws.excludeView       && currentView > ws.maxViewDistance;
         if (simOverMax || viewOverMax) {
@@ -990,6 +1019,17 @@ public final class DistanceEngine {
             if (viewOverMax) over.append("view ").append(currentView).append(" > ").append(ws.maxViewDistance);
             over.append(") - brought into range");
             return over.toString();
+        }
+        List<String> rules = new ArrayList<>();
+        if ((why & WHY_BUDGET) != 0)     rules.add("chunk budget");
+        if ((why & WHY_MSPT) != 0)       rules.add(String.format("MSPT above %.1f", config.decreaseMsptThreshold));
+        if ((why & WHY_VARIANCE) != 0)   rules.add("high variance");
+        if ((why & WHY_PROFILE) != 0)    rules.add("profile cap (" + config.activeProfile + ")");
+        if ((why & WHY_TERRAIN) != 0)    rules.add("terrain generation (" + terrainRate + " chunks/s)");
+        if ((why & WHY_CLIENT_CAP) != 0) rules.add("client view cap (highest client " + capValue + " + "
+                + config.clientViewCapHeadroom + " headroom)");
+        if (!rules.isEmpty()) {
+            return String.format("decrease: %s (mspt=%.1f, mode=%s)", String.join(" + ", rules), mspt, config.adjustmentMode);
         }
         return String.format("decrease (mspt=%.1f%s, mode=%s)", mspt,
                 varianceOverload ? ", high variance" : "", config.adjustmentMode);
@@ -1023,6 +1063,7 @@ public final class DistanceEngine {
                 || config.perPlayerFixedViewEnabled || config.perPlayerFixedSimEnabled
                 || config.densityScalingEnabled || config.complexityWeightingEnabled
                 || config.clientViewCapEnabled
+                || diagnostics.isActive()
                 || hasPerPlayerOverrides();
     }
 
@@ -1416,6 +1457,25 @@ public final class DistanceEngine {
     // Applying distances
     // -------------------------------------------------------------------------
 
+    // Bits der Regeln, die ein Ziel gesenkt haben, als drittes Feld von computeTarget().
+    public static final int WHY_NONE = 0, WHY_BUDGET = 1, WHY_MSPT = 2, WHY_VARIANCE = 4,
+            WHY_PROFILE = 8, WHY_TERRAIN = 16, WHY_CLIENT_CAP = 32;
+
+    // Höchste Client-Sichtweite pro Welt bleibt 3 Minuten stehen, damit ein Dimensionswechsel die Welt nicht springen lässt.
+    private static final long CLIENT_CAP_HOLD_NANOS = 180_000_000_000L;
+    private final Map<String, long[]> clientCapHold = new ConcurrentHashMap<>();
+
+    int heldClientViewDistance(String worldName, int highestNow) {
+        if (highestNow <= 0) return 0;
+        long now = System.nanoTime();
+        long[] held = clientCapHold.get(worldName);
+        if (held == null || highestNow >= held[0] || now - held[1] > CLIENT_CAP_HOLD_NANOS) {
+            clientCapHold.put(worldName, new long[]{highestNow, now});
+            return highestNow;
+        }
+        return (int) held[0];
+    }
+
     /** One recorded distance change, surfaced by /vdt history. */
     public record HistoryEntry(long timestamp, String world,
                                int oldSim, int newSim, int oldView, int newView,
@@ -1586,9 +1646,11 @@ public final class DistanceEngine {
 
         // Record before the side effects below, so /vdt history reflects exactly the
         // changes that were actually applied to the world.
-        history.addLast(new HistoryEntry(System.currentTimeMillis(), world.getName(),
-                oldSim, appliedSim, oldView, appliedView, reason));
+        HistoryEntry entry = new HistoryEntry(System.currentTimeMillis(), world.getName(),
+                oldSim, appliedSim, oldView, appliedView, reason);
+        history.addLast(entry);
         while (history.size() > HISTORY_SIZE) history.pollFirst();
+        diagnostics.change(entry);
 
         // Re-apply per-player overrides right away instead of waiting for the next
         // scheduled sweep - World#setViewDistance() above just reset every player in this
@@ -1638,6 +1700,7 @@ public final class DistanceEngine {
     public PreGenerator      preGenerator()      { return preGenerator; }
     public VectorPreloader   vectorPreloader()   { return vectorPreloader; }
     public PlayerSnapshot    playerSnapshot()    { return playerSnapshot; }
+    public DiagnosticsLog    diagnostics()       { return diagnostics; }
 
     public double getFreeMemoryPercent() { return cachedFreeMemoryPercent; }
 

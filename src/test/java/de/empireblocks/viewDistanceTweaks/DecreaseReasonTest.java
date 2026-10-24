@@ -76,6 +76,20 @@ class DecreaseReasonTest {
     }
 
     @Test
+    @DisplayName("a decrease caused by the client view cap says so, not MSPT")
+    void clientCapNamesItself() throws Exception {
+        Method withRule = DistanceEngine.class.getDeclaredMethod("decreaseReason",
+                WorldSettings.class, int.class, int.class, double.class, boolean.class, int.class, int.class, int.class);
+        withRule.setAccessible(true);
+        String r = (String) withRule.invoke(engine, settings(12, 16), 12, 16, 10.7, false,
+                DistanceEngine.WHY_CLIENT_CAP, 12, 0);
+        assertTrue(r.contains("client view cap (highest client 12"), r);
+        String both = (String) withRule.invoke(engine, settings(12, 16), 12, 16, 104.2, false,
+                DistanceEngine.WHY_MSPT | DistanceEngine.WHY_CLIENT_CAP, 6, 0);
+        assertTrue(both.contains("MSPT above") && both.contains("client view cap"), "both rules are named: " + both);
+    }
+
+    @Test
     @DisplayName("high variance is still called out when it is the cause")
     void varianceIsStillReported() throws Exception {
         String r = reason(settings(12, 16), 8, 10, 33.0, true);

@@ -4,7 +4,7 @@
 # ============================================================
 
 # Plugin version - DO NOT CHANGE
-version: 4
+version: 5
 
 # Master switch. The plugin manages sim/view distance out of the box with the
 # defaults below; set this to false if you want to configure everything first
@@ -592,6 +592,11 @@ chunk-generation-safeguard:
 # min-view-distance, and never applied to an empty world or to players whose
 # client did not report a value.
 #
+# The cap never goes below the world's simulation distance, so one player's
+# video settings cannot slow down farms and redstone for everyone. The highest
+# client value is held for three minutes, so a player switching dimensions does
+# not make the world jump down and back up.
+#
 # Off by default: it only helps if your players actually run low settings, and
 # on a server where everyone uses 16+ it changes nothing at all.
 client-view-distance-cap:
@@ -660,6 +665,25 @@ emergency-relief:
 memory-safeguard:
   enabled: true
   min-free-percent: 15.0
+
+# ============================================================
+#   DIAGNOSTICS (optional, NEW in 2.15)
+# ============================================================
+# Writes down what the plugin sees and decides, so a problem can be looked at
+# afterwards instead of only while it happens. One file per day in
+# plugins/ViewDistanceTweaks/diagnostics, one JSON line per entry:
+#   * a sample every interval-seconds: MSPT, TPS, free heap, players, and per
+#     world the distances, loaded chunks and what the safeguards are doing
+#   * every distance change with the rule that caused it
+#   * the settings that matter, at start and after every /vdt reload
+# No player names are written. Files older than keep-days are deleted.
+#
+# /vdt diagnose on|off switches it at runtime until the next restart; set
+# enabled to true here to record from startup.
+diagnostics:
+  enabled: false
+  interval-seconds: 60
+  keep-days: 7
 
 # ============================================================
 #   PROFILES (optional, NEW in 2.7)

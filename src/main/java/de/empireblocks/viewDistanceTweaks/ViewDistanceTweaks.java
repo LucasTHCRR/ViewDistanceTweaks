@@ -63,6 +63,7 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         // world's own check according to its effective interval (global default or
         // its own world-settings override). See DistanceEngine#tick().
         scheduler.runRepeating(engine::tick, 1L, 1L);
+        if (config.diagnosticsEnabled) engine.diagnostics().start(scheduler.platformName());
 
         if (config.pluginEnabled && config.startupGraceEnabled) {
             engine.applyStartupGrace();
@@ -125,6 +126,7 @@ public final class ViewDistanceTweaks extends JavaPlugin {
     @Override
     public void onDisable() {
         if (scheduler != null) scheduler.cancelAll();
+        if (engine != null) engine.diagnostics().stop();
         // Never leave a world with its weather cleared and clock frozen because the
         // plugin happened to be unloaded while emergency relief was engaged.
         if (engine != null) {
@@ -233,6 +235,11 @@ public final class ViewDistanceTweaks extends JavaPlugin {
             // Paper's idle timer until the next restart, with no line to say so. Resolving
             // it here also picks up an EssentialsX that was installed since.
             engine.afkTracker().hookEssentials();
+            if (config.diagnosticsEnabled && !engine.diagnostics().isActive()) {
+                engine.diagnostics().start(scheduler.platformName());
+            } else {
+                engine.diagnostics().configReloaded();
+            }
         }
     }
 }

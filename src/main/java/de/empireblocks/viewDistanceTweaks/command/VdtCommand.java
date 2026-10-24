@@ -87,6 +87,14 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                 if (!requirePermission(sender, "viewdistancetweaks.vdt.command.status")) return true;
                 sendHistory(sender);
             }
+            case "diagnose" -> {
+                if (!requirePermission(sender, "viewdistancetweaks.vdt.command.reload")) return true;
+                var diag = engine.diagnostics();
+                if (args.length > 1 && args[1].equalsIgnoreCase("on")) diag.start(plugin.scheduler().platformName());
+                else if (args.length > 1 && args[1].equalsIgnoreCase("off")) diag.stop();
+                sender.sendMessage(messages.get(diag.isActive() ? "diagnose.active" : "diagnose.inactive",
+                        "folder", diag.folder().getPath()));
+            }
             case "doctor" -> {
                 if (!requirePermission(sender, "viewdistancetweaks.vdt.command.status")) return true;
                 sendDoctor(sender);
@@ -774,6 +782,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         s.sendMessage(messages.get("help.history"));
         s.sendMessage(messages.get("help.analyze"));
         s.sendMessage(messages.get("help.doctor"));
+        s.sendMessage(messages.get("help.diagnose"));
         s.sendMessage(messages.get("help.simulationdistance"));
         s.sendMessage(messages.get("help.viewdistance"));
         s.sendMessage(messages.get("help.toggle"));
@@ -805,7 +814,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1)
-            return filterStart(args[0], "reload","status","history","analyze","doctor","simulate","simulationdistance","viewdistance","enable","disable","mspt","preset","profile","pregen","update");
+            return filterStart(args[0], "reload","status","history","analyze","doctor","diagnose","simulate","simulationdistance","viewdistance","enable","disable","mspt","preset","profile","pregen","update");
         if (args.length == 2 && args[0].equalsIgnoreCase("profile")) {
             List<String> names = new ArrayList<>();
             names.add("normal");
@@ -824,6 +833,8 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("status"))
             return filterStart(args[1], "--weight", "--fixed");
+        if (args.length == 2 && args[0].equalsIgnoreCase("diagnose"))
+            return filterStart(args[1], "on", "off");
         if (args.length == 2 && args[0].equalsIgnoreCase("update"))
             return filterStart(args[1], "download");
         if (args.length == 2 && args[0].equalsIgnoreCase("pregen"))

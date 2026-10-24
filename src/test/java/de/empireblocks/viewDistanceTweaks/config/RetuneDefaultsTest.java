@@ -29,7 +29,7 @@ class RetuneDefaultsTest {
     /** The bundled file as 2.13 shipped it: same text, old values, version 3. */
     private static String asVersion3(String yaml) {
         return replaceOnce(yaml, new String[][]{
-                {"version: 4\n", "version: 3\n"},
+                {"version: " + VdtConfig.CURRENT_CONFIG_VERSION + "\n", "version: 3\n"},
                 {"\nticks-per-check: 200\n", "\nticks-per-check: 600\n"},
                 {"\npassed-checks-for-increase: 9\n", "\npassed-checks-for-increase: 3\n"},
                 {"collection-period: 200\n", "collection-period: 1200\n"},
@@ -63,6 +63,25 @@ class RetuneDefaultsTest {
         assertEquals(shipped, out.replaceAll("  # (new default since|tripled in) 2\\.14[^\\n]*", ""),
                 "apart from those notes the file is the one a fresh install gets");
         assertEquals(7, result.retuned().size(), result.retuned().toString());
+    }
+
+    @Test
+    @DisplayName("a 2.14 config gets the diagnostics block added, switched off")
+    void diagnosticsBlockArrives(@TempDir Path dir) throws Exception {
+        String shipped = shipped();
+        int start = shipped.indexOf("# ============================================================\n#   DIAGNOSTICS");
+        int end = shipped.indexOf("# ============================================================\n#   PROFILES");
+        assertTrue(start > 0 && end > start, "diagnostics block sits before profiles");
+        Path user = dir.resolve("config.yml");
+        Files.writeString(user, (shipped.substring(0, start) + shipped.substring(end))
+                .replace("version: " + VdtConfig.CURRENT_CONFIG_VERSION + "\n", "version: 4\n"));
+
+        ConfigUpgrader.Result result = ConfigUpgrader.upgrade(user, shipped, VdtConfig.CURRENT_CONFIG_VERSION);
+
+        String out = Files.readString(user);
+        assertTrue(result.added().contains("diagnostics"), result.added().toString());
+        assertTrue(out.contains("diagnostics:\n  enabled: false\n"), "recording stays off until an admin asks for it");
+        assertTrue(out.contains("version: " + VdtConfig.CURRENT_CONFIG_VERSION + "\n"));
     }
 
     @Test

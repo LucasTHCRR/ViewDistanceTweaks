@@ -25,7 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** Capping view distance at what the clients in a world actually draw. */
 class ClientViewCapTest {
 
-    private static final int MIN_SIM = 4, MAX_SIM = 12, MIN_VIEW = 6, MAX_VIEW = 16;
+    // MAX_SIM = MIN_SIM, damit die Simulation den Cap in den meisten Tests nicht nach oben drückt.
+    private static final int MIN_SIM = 4, MAX_SIM = 4, MIN_VIEW = 6, MAX_VIEW = 16;
 
     private VdtConfig config;
     private DistanceEngine engine;
@@ -82,8 +83,12 @@ class ClientViewCapTest {
     }
 
     private int[] target(int players) throws Exception {
+        return target(players, settings());
+    }
+
+    private int[] target(int players, WorldSettings ws) throws Exception {
         World world = BukkitStubs.world("world", MIN_SIM, MAX_VIEW, players);
-        return (int[]) computeTarget.invoke(engine, world, settings(),
+        return (int[]) computeTarget.invoke(engine, world, ws,
                 MIN_SIM, MAX_VIEW, 5.0, false, 1.0);
     }
 
@@ -143,14 +148,65 @@ class ClientViewCapTest {
     }
 
     @Test
-    @DisplayName("simulation distance follows the cap, so view >= sim holds")
-    void simFollowsTheCap() throws Exception {
+    @DisplayName("the cap never pulls simulation distance below where it is")
+    void capLeavesSimulationAlone() throws Exception {
+        WorldSettings ws = settings();
+        ws.maxSimDistance = 12;
         clientReports("world", 6);
+        World world = BukkitStubs.world("world", 10, MAX_VIEW, 1);
+
+        int[] out = (int[]) computeTarget.invoke(engine, world, ws, 10, MAX_VIEW, 5.0, false, 1.0);
+
+        assertTrue(out[0] >= 10, "one player's video settings must not slow farms for everyone: sim " + out[0]);
+        assertTrue(out[1] < MAX_VIEW, "the view distance is still capped");
+        assertTrue(out[0] <= out[1], "view >= sim is an invariant of the whole engine");
+    }
+
+    @Test
+    @DisplayName("the cap holds back a simulation increase instead of keeping the view up for it")
+    void capBlocksSimIncrease() throws Exception {
+        WorldSettings ws = settings();
+        ws.maxSimDistance = 12;
+        clientReports("world", 6);
+        World world = BukkitStubs.world("world", 6, MAX_VIEW, 1);
+
+        int[] out = (int[]) computeTarget.invoke(engine, world, ws, 6, MAX_VIEW, 5.0, false, 1.0);
+
+        assertEquals(7, out[1], "highest client 6 + 1 headroom");
+        assertTrue(out[0] >= 6 && out[0] <= 7, "sim may grow up to the cap, not past it: " + out[0]);
+    }
+
+    @Test
+    @DisplayName("a lower client reading does not drop the cap right away")
+    void highestIsHeld() throws Exception {
+        clientReports("world", 8);
+        assertEquals(9, target(1)[1]);
+
+        clientReports("world", 6);
+
+        assertEquals(9, target(1)[1], "a player switching dimensions must not make the world jump");
+    }
+
+    @Test
+    @DisplayName("a higher client reading lifts the cap at once")
+    void higherReadingLiftsAtOnce() throws Exception {
+        clientReports("world", 6);
+        assertEquals(7, target(1)[1]);
+
+        clientReports("world", 10);
+
+        assertEquals(11, target(1)[1]);
+    }
+
+    @Test
+    @DisplayName("the cap names itself as the reason")
+    void capIsTheReason() throws Exception {
+        clientReports("world", 8);
 
         int[] out = target(1);
 
-        assertEquals(7, out[1]);
-        assertTrue(out[0] <= out[1], "view >= sim is an invariant of the whole engine");
+        assertEquals(DistanceEngine.WHY_CLIENT_CAP, out[2]);
+        assertEquals(8, out[3]);
     }
 
     @Test

@@ -105,6 +105,14 @@ public final class PlayerSnapshot {
     }
 
     /** How many players were idle when last asked - for /vdt status and bStats. */
+    public int countIn(String worldName) {
+        int n = 0;
+        for (Snap s : snaps.values()) {
+            if (s.world().equals(worldName)) n++;
+        }
+        return n;
+    }
+
     public int countAfk() {
         int n = 0;
         for (Snap s : snaps.values()) {

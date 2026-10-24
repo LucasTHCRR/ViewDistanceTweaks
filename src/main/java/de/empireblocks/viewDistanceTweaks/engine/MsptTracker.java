@@ -55,6 +55,15 @@ public final class MsptTracker {
         return count;
     }
 
+    public java.util.List<Double> freshRegionMspt() {
+        long now = System.nanoTime();
+        return regionReadings.values().stream()
+                .filter(r -> now - r.takenAt() <= REGION_READING_MAX_AGE_NANOS)
+                .map(RegionReading::mspt)
+                .sorted(java.util.Comparator.reverseOrder())
+                .toList();
+    }
+
     private RegionReading worstRegion() {
         RegionReading worst = null;
         long now = System.nanoTime();

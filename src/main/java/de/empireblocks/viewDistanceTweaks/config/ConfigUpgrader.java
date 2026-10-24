@@ -21,7 +21,7 @@ public final class ConfigUpgrader {
     private static final List<String> KNOWN_BLOCKS = List.of(
             "update-notify", "auto-update", "idle-pregeneration", "predictive-preloading",
             "afk-player-throttling", "ping-throttling", "chunk-generation-safeguard",
-            "density-based-scaling", "emergency-relief", "memory-safeguard", "profiles",
+            "density-based-scaling", "emergency-relief", "memory-safeguard", "diagnostics", "profiles",
             "startup-grace", "per-player-fixed-view-distance", "per-player-fixed-simulation-distance",
             "per-world-mspt", "client-view-distance-cap");
 

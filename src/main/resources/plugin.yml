@@ -28,7 +28,7 @@ permissions:
     default: op
 
   viewdistancetweaks.vdt.command.reload:
-    description: /vdt reload, enable/disable and update (checks and stages a new jar)
+    description: /vdt reload, enable/disable, update (checks and stages a new jar) and diagnose
     default: op
 
   viewdistancetweaks.vdt.command.status:

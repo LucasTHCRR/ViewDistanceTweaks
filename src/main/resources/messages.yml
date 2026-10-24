@@ -111,6 +111,11 @@ analyze:
   because: "&8    {because}"
   footer: "&7Apply anything you agree with in config.yml, then &f/vdt reload&7."
 
+# --- /vdt diagnose ------------------------------------------
+diagnose:
+  active: "&aDiagnostics are recording to &f{folder}&a, one file per day. &7/vdt diagnose off stops it."
+  inactive: "&7Diagnostics are off. &f/vdt diagnose on &7starts recording to &f{folder}&7."
+
 # --- /vdt doctor --------------------------------------------
 doctor:
   header: "&6--- ViewDistanceTweaks doctor --- &7(reads only, changes nothing)"
@@ -195,6 +200,7 @@ help:
   history: "&e/vdt history                             &7- Show recent distance changes"
   analyze: "&e/vdt analyze                             &7- Suggestions from this server's own history"
   doctor: "&e/vdt doctor                              &7- Check setup, conflicts and updates in one go"
+  diagnose: "&e/vdt diagnose [on|off]                   &7- Record what the plugin sees to a log file"
   simulationdistance: "&e/vdt simulationdistance <value> [world] [--duration <min>]"
   viewdistance: "&e/vdt viewdistance <value> [world] [--duration <min>]"
   toggle: "&e/vdt enable / disable                    &7- Toggle the plugin"

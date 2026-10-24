@@ -136,6 +136,9 @@ public final class VdtConfig {
     public double  reliefRecoverMspt;
 
     // Memory safeguard
+    public boolean diagnosticsEnabled;
+    public int     diagnosticsIntervalSeconds;
+    public int     diagnosticsKeepDays;
     public boolean memorySafeguardEnabled;
     public double  memoryMinFreePercent;
 
@@ -340,6 +343,9 @@ public final class VdtConfig {
 
         // memory-safeguard - distances fill the heap with loaded chunks. A server
         // can sit at a perfect 20ms MSPT and still be one increase away from GC death.
+        diagnosticsEnabled         = cfg.getBoolean("diagnostics.enabled", false);
+        diagnosticsIntervalSeconds = Math.max(cfg.getInt("diagnostics.interval-seconds", 60), 10);
+        diagnosticsKeepDays        = Math.max(cfg.getInt("diagnostics.keep-days", 7), 1);
         memorySafeguardEnabled = cfg.getBoolean("memory-safeguard.enabled", true);
         memoryMinFreePercent   = Math.min(Math.max(cfg.getDouble("memory-safeguard.min-free-percent", 15.0), 0.0), 95.0);
 
@@ -429,7 +435,7 @@ public final class VdtConfig {
      * The config version this build ships. Bumped whenever a release adds keys an older
      * file will not have.
      */
-    public static final int CURRENT_CONFIG_VERSION = 4;
+    public static final int CURRENT_CONFIG_VERSION = 5;
 
     /** Warns when config.yml predates this build. */
     private void checkVersion(FileConfiguration cfg, Logger logger) {
@@ -441,7 +447,7 @@ public final class VdtConfig {
             "update-notify", "auto-update", "idle-pregeneration", "predictive-preloading",
             "afk-player-throttling", "chunk-generation-safeguard", "density-based-scaling",
             "emergency-relief", "memory-safeguard", "profiles", "startup-grace",
-            "per-player-fixed-view-distance", "per-player-fixed-simulation-distance",
+            "per-player-fixed-view-distance", "per-player-fixed-simulation-distance", "diagnostics",
         };
         List<String> missing = new java.util.ArrayList<>();
         for (String key : known) {

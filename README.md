@@ -163,7 +163,8 @@ MSPT isn't the only thing worth reacting to. Everything here except the memory a
 - **Density scaling** - twenty players at one farm load nearly the same chunks, but the proactive formula assumes twenty separate rings and starves the world for nothing. When enough players sit close together the world gets bonus distance, scaled by how much of its population is in that group.
 - **Complexity weighting** - an ocean chunk is free, a chunk with a 500-hopper sorter can eat a tick by itself, and `(2d+1)²` counts both as one. Samples a bounded number of chunks around players and derives an average multiplier, so a redstone-heavy world gets a smaller budget than one full of water.
 - **Emergency relief** - last resort. World is at minimum sim and view, MSPT is still over the line, nothing left to take. So it sheds thunderstorms and the daylight cycle instead. Both come back when MSPT recovers, on `/vdt disable`, and on shutdown. The world's original weather and gamerule state are remembered on the way in.
-- **Client view distance cap** - nobody sees further than their own client draws. If the highest setting among a world's players is 8, a server view distance of 16 pays for rings of chunks nobody receives. With `client-view-distance-cap` on, a world is capped at the highest reported client value plus a small headroom, never below its minimum. Off by default.
+- **Client view distance cap** - nobody sees further than their own client draws. If the highest setting among a world's players is 8, a server view distance of 16 pays for rings of chunks nobody receives. With `client-view-distance-cap` on, a world is capped at the highest reported client value plus a small headroom, never below its minimum and never below its simulation distance, so one player's video settings cannot slow down farms for everyone. The highest value is held for three minutes, so a player switching dimensions does not make the world jump. Off by default.
+- **Diagnostics** - `/vdt diagnose on` writes a sample every minute and every distance change with the rule behind it to `plugins/ViewDistanceTweaks/diagnostics`, one file per day, without player names. Send that folder along with a bug report. Off by default.
 - **Conflict detection** - if another plugin keeps overwriting a world's distances, the two would fight forever. After a few cycles of that, ViewDistanceTweaks stops managing that world, says so once in the console, and names the installed plugins that could be doing it. `/vdt doctor` shows it too. A manual `/vdt viewdistance` on that world takes it back.
 - **Startup grace** - holds a low distance for the first few minutes after a restart. Keeps a cold server from getting hit at max distance while it's still finding its feet.
 
@@ -246,7 +247,7 @@ Generation is off by default too and should stay that way. With it on, this stop
 # ============================================================
 
 # Plugin version - DO NOT CHANGE
-version: 4
+version: 5
 
 # Master switch. The plugin manages sim/view distance out of the box with the
 # defaults below; set this to false if you want to configure everything first
@@ -834,6 +835,11 @@ chunk-generation-safeguard:
 # min-view-distance, and never applied to an empty world or to players whose
 # client did not report a value.
 #
+# The cap never goes below the world's simulation distance, so one player's
+# video settings cannot slow down farms and redstone for everyone. The highest
+# client value is held for three minutes, so a player switching dimensions does
+# not make the world jump down and back up.
+#
 # Off by default: it only helps if your players actually run low settings, and
 # on a server where everyone uses 16+ it changes nothing at all.
 client-view-distance-cap:
@@ -902,6 +908,25 @@ emergency-relief:
 memory-safeguard:
   enabled: true
   min-free-percent: 15.0
+
+# ============================================================
+#   DIAGNOSTICS (optional, NEW in 2.15)
+# ============================================================
+# Writes down what the plugin sees and decides, so a problem can be looked at
+# afterwards instead of only while it happens. One file per day in
+# plugins/ViewDistanceTweaks/diagnostics, one JSON line per entry:
+#   * a sample every interval-seconds: MSPT, TPS, free heap, players, and per
+#     world the distances, loaded chunks and what the safeguards are doing
+#   * every distance change with the rule that caused it
+#   * the settings that matter, at start and after every /vdt reload
+# No player names are written. Files older than keep-days are deleted.
+#
+# /vdt diagnose on|off switches it at runtime until the next restart; set
+# enabled to true here to record from startup.
+diagnostics:
+  enabled: false
+  interval-seconds: 60
+  keep-days: 7
 
 # ============================================================
 #   PROFILES (optional, NEW in 2.7)
@@ -1045,6 +1070,7 @@ An older config.yml gets topped up on start with whatever a newer build added, a
 | `/vdt preset <name>` | Write one of the bundled presets into config.yml |
 | `/vdt pregen <start\|pause\|resume\|stop\|cancel\|schedule\|status>` | Pre-generate terrain. `start <world> [radius] [--here]`; `schedule <world> <radius> <HH:mm>` or `schedule cancel`; `stop` keeps progress, `cancel --confirm` discards it |
 | `/vdt enable` / `/vdt disable` | Master switch without editing the config file |
+| `/vdt diagnose [on\|off]` | Record what the plugin sees and decides to `plugins/ViewDistanceTweaks/diagnostics`, until the next restart (`diagnostics.enabled` records from startup) |
 | `/vdt reload` | Re-read config.yml and messages.yml, drop manual overrides |
 | `/vdt update` | Ask Modrinth whether there is a newer version |
 
@@ -1062,7 +1088,7 @@ Everything defaults to OP, except the two numeric families at the bottom, which 
 | `viewdistancetweaks.vdt.command.preset` | `/vdt preset` |
 | `viewdistancetweaks.vdt.command.profile` | `/vdt profile` |
 | `viewdistancetweaks.vdt.command.pregen` | `/vdt pregen` |
-| `viewdistancetweaks.vdt.command.reload` | `/vdt reload`, `enable`, `disable`, `update` |
+| `viewdistancetweaks.vdt.command.reload` | `/vdt reload`, `enable`, `disable`, `update`, `diagnose` |
 | `viewdistancetweaks.notify` | Receives the in-chat announcement when a distance changes |
 | `viewdistancetweaks.fixed.<n>` | Fixed view distance for that player |
 | `viewdistancetweaks.simfixed.<n>` | Fixed simulation distance for that player |

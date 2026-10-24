@@ -925,7 +925,31 @@ memory-safeguard:
 # enabled to true here to record from startup.
 diagnostics:
   enabled: false
+
+  # Seconds between two regular samples. Minimum 10.
   interval-seconds: 60
+
+  # Write an extra sample whenever MSPT goes above this, at most every 10 seconds,
+  # so a short lag spike between two regular samples is not missed. 0 = off.
+  extra-sample-above-mspt: 0
+
+  # What to write. Notes (/vdt diagnose note <text>) are always written.
+  record-samples: true
+  record-changes: true
+
+  # Per-world details in every sample (distances, chunks, players, generation).
+  # Turn off for a smaller file on servers with many worlds.
+  per-world: true
+
+  # Only these worlds, e.g. ["world", "world_nether"]. Empty = all worlds.
+  worlds: []
+
+  # Samples pause for the rest of the day once today's file is this big.
+  # Changes and notes are still written.
+  max-file-size-mb: 50
+
+  # Pack the files of past days as .jsonl.gz, and delete files older than keep-days.
+  compress-old-files: true
   keep-days: 7
 
 # ============================================================
@@ -1070,7 +1094,7 @@ An older config.yml gets topped up on start with whatever a newer build added, a
 | `/vdt preset <name>` | Write one of the bundled presets into config.yml |
 | `/vdt pregen <start\|pause\|resume\|stop\|cancel\|schedule\|status>` | Pre-generate terrain. `start <world> [radius] [--here]`; `schedule <world> <radius> <HH:mm>` or `schedule cancel`; `stop` keeps progress, `cancel --confirm` discards it |
 | `/vdt enable` / `/vdt disable` | Master switch without editing the config file |
-| `/vdt diagnose [on\|off]` | Record what the plugin sees and decides to `plugins/ViewDistanceTweaks/diagnostics`, until the next restart (`diagnostics.enabled` records from startup) |
+| `/vdt diagnose [on\|off\|status\|note <text>]` | Record what the plugin sees and decides to `plugins/ViewDistanceTweaks/diagnostics`, until the next restart (`diagnostics.enabled` records from startup). `note` adds your own line with a timestamp, e.g. when players report lag |
 | `/vdt reload` | Re-read config.yml and messages.yml, drop manual overrides |
 | `/vdt update` | Ask Modrinth whether there is a newer version |
 

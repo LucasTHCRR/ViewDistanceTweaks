@@ -90,10 +90,25 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
             case "diagnose" -> {
                 if (!requirePermission(sender, "viewdistancetweaks.vdt.command.reload")) return true;
                 var diag = engine.diagnostics();
-                if (args.length > 1 && args[1].equalsIgnoreCase("on")) diag.start(plugin.scheduler().platformName());
-                else if (args.length > 1 && args[1].equalsIgnoreCase("off")) diag.stop();
+                String sub = args.length > 1 ? args[1].toLowerCase() : "status";
+                if (sub.equals("note")) {
+                    if (args.length < 3) { sender.sendMessage(messages.get("diagnose.note-usage")); return true; }
+                    String text = String.join(" ", java.util.Arrays.copyOfRange(args, 2, args.length));
+                    sender.sendMessage(messages.get(diag.note(text) ? "diagnose.note-saved" : "diagnose.inactive",
+                            "folder", diag.folder().getPath()));
+                    return true;
+                }
+                if (sub.equals("on")) diag.start(plugin.scheduler().platformName());
+                else if (sub.equals("off")) diag.stop();
                 sender.sendMessage(messages.get(diag.isActive() ? "diagnose.active" : "diagnose.inactive",
                         "folder", diag.folder().getPath()));
+                if (diag.isActive()) {
+                    sender.sendMessage(messages.get("diagnose.status",
+                            "file", diag.todayFile().getName(),
+                            "size", String.format("%.1f", diag.todayFile().length() / 1024.0),
+                            "entries", diag.entriesToday(),
+                            "interval", config.diagnosticsIntervalSeconds));
+                }
             }
             case "doctor" -> {
                 if (!requirePermission(sender, "viewdistancetweaks.vdt.command.status")) return true;
@@ -834,7 +849,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         if (args.length == 2 && args[0].equalsIgnoreCase("status"))
             return filterStart(args[1], "--weight", "--fixed");
         if (args.length == 2 && args[0].equalsIgnoreCase("diagnose"))
-            return filterStart(args[1], "on", "off");
+            return filterStart(args[1], "on", "off", "status", "note");
         if (args.length == 2 && args[0].equalsIgnoreCase("update"))
             return filterStart(args[1], "download");
         if (args.length == 2 && args[0].equalsIgnoreCase("pregen"))

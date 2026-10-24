@@ -179,7 +179,10 @@ public final class Messages {
         DEFAULTS.put("help.analyze", "&e/vdt analyze                             &7- Suggestions from this server's own history");
         DEFAULTS.put("diagnose.active", "&aDiagnostics are recording to &f{folder}&a, one file per day. &7/vdt diagnose off stops it.");
         DEFAULTS.put("diagnose.inactive", "&7Diagnostics are off. &f/vdt diagnose on &7starts recording to &f{folder}&7.");
-        DEFAULTS.put("help.diagnose", "&e/vdt diagnose [on|off]                   &7- Record what the plugin sees to a log file");
+        DEFAULTS.put("diagnose.status", "&7Today: &f{file} &7({size} KB, {entries} entries since start), a sample every &f{interval}s&7.");
+        DEFAULTS.put("diagnose.note-saved", "&aNote saved.");
+        DEFAULTS.put("diagnose.note-usage", "&cUsage: /vdt diagnose note <text>");
+        DEFAULTS.put("help.diagnose", "&e/vdt diagnose [on|off|status|note <text>] &7- Record what the plugin sees to a log file");
         DEFAULTS.put("help.doctor", "&e/vdt doctor                              &7- Check setup, conflicts and updates in one go");
 
         // --- help ---

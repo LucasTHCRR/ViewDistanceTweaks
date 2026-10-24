@@ -139,6 +139,13 @@ public final class VdtConfig {
     public boolean diagnosticsEnabled;
     public int     diagnosticsIntervalSeconds;
     public int     diagnosticsKeepDays;
+    public boolean diagnosticsSamples;
+    public boolean diagnosticsChanges;
+    public boolean diagnosticsPerWorld;
+    public java.util.List<String> diagnosticsWorlds;
+    public double  diagnosticsSpikeMspt;
+    public int     diagnosticsMaxFileMb;
+    public boolean diagnosticsCompressOld;
     public boolean memorySafeguardEnabled;
     public double  memoryMinFreePercent;
 
@@ -346,6 +353,13 @@ public final class VdtConfig {
         diagnosticsEnabled         = cfg.getBoolean("diagnostics.enabled", false);
         diagnosticsIntervalSeconds = Math.max(cfg.getInt("diagnostics.interval-seconds", 60), 10);
         diagnosticsKeepDays        = Math.max(cfg.getInt("diagnostics.keep-days", 7), 1);
+        diagnosticsSamples         = cfg.getBoolean("diagnostics.record-samples", true);
+        diagnosticsChanges         = cfg.getBoolean("diagnostics.record-changes", true);
+        diagnosticsPerWorld        = cfg.getBoolean("diagnostics.per-world", true);
+        diagnosticsWorlds          = cfg.getStringList("diagnostics.worlds");
+        diagnosticsSpikeMspt       = Math.max(cfg.getDouble("diagnostics.extra-sample-above-mspt", 0.0), 0.0);
+        diagnosticsMaxFileMb       = Math.max(cfg.getInt("diagnostics.max-file-size-mb", 50), 1);
+        diagnosticsCompressOld     = cfg.getBoolean("diagnostics.compress-old-files", true);
         memorySafeguardEnabled = cfg.getBoolean("memory-safeguard.enabled", true);
         memoryMinFreePercent   = Math.min(Math.max(cfg.getDouble("memory-safeguard.min-free-percent", 15.0), 0.0), 95.0);
 

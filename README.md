@@ -10,8 +10,6 @@
 [![Built with Java 21](https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/built-with/java21_vector.svg)](https://adoptium.net/)
 [![Available for Paper](https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/supported/paper_vector.svg)](https://papermc.io/)
 [![Available for Purpur](https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/supported/purpur_vector.svg)](https://purpurmc.org/)
-[![Available for Spigot](https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/supported/spigot_vector.svg)](https://www.spigotmc.org/)
-[![Available for Bukkit](https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/supported/bukkit_vector.svg)](https://dev.bukkit.org/)
 [![Available for Folia](https://codeberg.org/LucasTHCR/ViewDistanceTweaks/raw/branch/main/assets/badges/folia_vector.svg)](https://papermc.io/software/folia)
 
 [![Chat with us on Discord](https://raw.githubusercontent.com/intergrav/devins-badges/v3/assets/cozy/social/discord-plural_vector.svg)](https://dc.gg/paperstream)
@@ -42,7 +40,7 @@ Drop the jar in and restart. The defaults do something sensible without any setu
 - **PlaceholderAPI** - optional, only if you want the [placeholders](#placeholders)
 - **EssentialsX** - optional, only to read AFK state if you turn AFK throttling on
 
-It loads on Spigot and Bukkit, but a few parts need Paper's API and switch themselves off with a line in the console if it isn't there: per-player distances, pre-generation and pre-loading. The distance engine itself still works, it just falls back to a coarser tick-time reading.
+Spigot and Bukkit are not supported: their API can read view and simulation distance but not change it, and changing it is what this plugin does.
 
 ---
 

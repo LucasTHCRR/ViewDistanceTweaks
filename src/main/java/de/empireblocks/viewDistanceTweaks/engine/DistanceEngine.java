@@ -793,7 +793,7 @@ public final class DistanceEngine {
         // terrain faster than the threshold, clamp view distance hard. Generation is the
         // one load source that can freeze the main thread outright, and it is caused by
         // exactly the players whose view distance we control.
-        if (chunkGenTracker.isGenerating(world.getName())
+        if (chunkGenTracker.isGenerating(world.getName(), currentMspt)
                 && config.chunkGenEmergencyViewDistance > 0 && !ws.excludeView) {
             int clamp = Math.max(config.chunkGenEmergencyViewDistance, ws.minViewDistance);
             if (clamp < targetView) {
@@ -995,7 +995,7 @@ public final class DistanceEngine {
         // Chunk-generation-safeguard / lock-increase-during-gen - growing view
         // distance while terrain is being generated feeds the exact thing that is stalling
         // the server, and produces the rubber-banding this is meant to avoid.
-        if (config.chunkGenLockIncrease && chunkGenTracker.isGenerating(worldName)) {
+        if (config.chunkGenLockIncrease && chunkGenTracker.isGenerating(worldName, cachedMspt)) {
             return "increase blocked while terrain is being generated ("
                     + chunkGenTracker.getRate(worldName) + " chunks/s)";
         }

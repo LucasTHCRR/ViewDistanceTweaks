@@ -800,6 +800,11 @@ chunk-generation-safeguard:
   # new land generates fewer and is left alone.
   chunks-per-second-threshold: 8
 
+  # The safeguard only acts while the server is also busy: the MSPT has to be at
+  # least this high. A single player exploring on an idle server generates a lot
+  # of chunks without hurting anyone. 0 = act on the chunk rate alone.
+  min-mspt: 20
+
   # Block distance increases while generation is running. Growing view distance
   # mid-generation feeds the exact thing that is stalling the server and causes
   # the rubber-banding this is meant to avoid.

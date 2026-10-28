@@ -114,6 +114,29 @@ class IncreaseVetoTest {
     }
 
     @Test
+    @DisplayName("min-mspt: hohe Chunkrate allein sperrt nicht, erst zusammen mit Last")
+    void chunkGenerationNeedsLoad() throws Exception {
+        freeHeap(90.0);
+        setRate("world", 100);
+        config.chunkGenMinMspt = 20.0;
+        setMspt(5.0);
+        assertNull(veto(false, true, false), "idle server must not be vetoed by chunk rate alone");
+        assertTrue(!engine.chunkGenTracker().isGenerating("world", 5.0));
+        setMspt(25.0);
+        assertNotNull(veto(false, true, false), "busy server and high rate must veto");
+        assertTrue(engine.chunkGenTracker().isGenerating("world", 25.0));
+        config.chunkGenMinMspt = 0.0;
+        setMspt(0.5);
+        assertNotNull(veto(false, true, false), "0 keeps the old rate-only behaviour");
+    }
+
+    private void setMspt(double v) throws Exception {
+        Field f = DistanceEngine.class.getDeclaredField("cachedMspt");
+        f.setAccessible(true);
+        f.setDouble(engine, v);
+    }
+
+    @Test
     @DisplayName("memory is reported ahead of terrain generation, the more serious of the two")
     void vetoOrderPutsMemoryFirst() throws Exception {
         freeHeap(1.0);

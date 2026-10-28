@@ -122,6 +122,7 @@ public final class VdtConfig {
     public int     chunkGenPerSecondThreshold;
     public boolean chunkGenLockIncrease;
     public int     chunkGenEmergencyViewDistance;
+    public double  chunkGenMinMspt;
 
     // Density-based (cluster) scaling
     public boolean densityScalingEnabled;
@@ -328,6 +329,7 @@ public final class VdtConfig {
         // lets us react to the cause directly instead of to its symptom.
         chunkGenSafeguardEnabled      = cfg.getBoolean("chunk-generation-safeguard.enabled", true);
         chunkGenPerSecondThreshold    = Math.max(cfg.getInt("chunk-generation-safeguard.chunks-per-second-threshold", 8), 1);
+        chunkGenMinMspt               = Math.max(cfg.getDouble("chunk-generation-safeguard.min-mspt", 20.0), 0.0);
         chunkGenLockIncrease          = cfg.getBoolean("chunk-generation-safeguard.lock-increase-during-gen", true);
         chunkGenEmergencyViewDistance = cfg.getInt("chunk-generation-safeguard.emergency-view-distance", 8);
         if (chunkGenEmergencyViewDistance > 0) chunkGenEmergencyViewDistance = clampDistance(chunkGenEmergencyViewDistance);

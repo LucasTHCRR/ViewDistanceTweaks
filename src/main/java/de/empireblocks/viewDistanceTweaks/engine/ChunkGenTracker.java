@@ -118,6 +118,11 @@ public final class ChunkGenTracker implements Listener {
                 && getRate(worldName) >= config.chunkGenPerSecondThreshold;
     }
 
+    /** Wie {@link #isGenerating(String)}, greift aber erst, wenn der Server auch belastet ist. */
+    public boolean isGenerating(String worldName, double mspt) {
+        return isGenerating(worldName) && mspt >= config.chunkGenMinMspt;
+    }
+
     /**
      * Marks a chunk as pre-generator work, so the next generation event for it is not
      * counted as player-driven load. Claims are consumed on first use; {@link #clearPreGenClaims()}

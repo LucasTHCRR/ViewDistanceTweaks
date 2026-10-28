@@ -816,17 +816,6 @@ chunk-generation-safeguard:
   emergency-view-distance: 8
 
 # ============================================================
-#   DENSITY-BASED SCALING (optional, NEW in 2.7)
-# ============================================================
-# 20 players scattered across a world load 20 separate rings of chunks.
-# 20 players standing around the same community farm load almost the SAME
-# chunks. The proactive formula assumes the first case and therefore starves a
-# clustered world of view distance it could easily afford.
-#
-# When enough players sit within cluster-radius chunks of each other, this
-# grants bonus distance proportional to how much of the world's population is
-# in that cluster.
-# ============================================================
 #   CLIENT VIEW DISTANCE CAP
 # ============================================================
 # Nobody sees further than their own client draws. If the highest client setting
@@ -853,6 +842,17 @@ client-view-distance-cap:
   # next check. 0 caps exactly.
   headroom-chunks: 1
 
+# ============================================================
+#   DENSITY-BASED SCALING (optional, NEW in 2.7)
+# ============================================================
+# 20 players scattered across a world load 20 separate rings of chunks.
+# 20 players standing around the same community farm load almost the SAME
+# chunks. The proactive formula assumes the first case and therefore starves a
+# clustered world of view distance it could easily afford.
+#
+# When enough players sit within cluster-radius chunks of each other, this
+# grants bonus distance proportional to how much of the world's population is
+# in that cluster.
 density-based-scaling:
   enabled: false
   # Radius in chunks within which players count as "together"

@@ -37,6 +37,10 @@ public final class BStatsSetup {
             metrics.addCustomChart(new SimplePie("placeholderapi_installed",
                     () -> Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null ? "Yes" : "No"));
 
+            // Autoupdater an oder aus
+            metrics.addCustomChart(new SimplePie("auto_update_enabled",
+                    () -> config.autoUpdateEnabled ? "Enabled" : "Disabled"));
+
             // Current average MSPT (rounded)
             metrics.addCustomChart(new SingleLineChart("average_mspt",
                     () -> (int) Math.round(msptTracker.getAverageMspt())));

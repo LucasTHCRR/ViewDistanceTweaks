@@ -158,4 +158,18 @@ class RetuneDefaultsTest {
         assertEquals("ticks-per-check: 200  # new default since 2.14, was 600\r\nchunk-generation-safeguard:\r\n"
                 + "  chunks-per-second-threshold: 8  # new default since 2.14, was 15\r\n", out);
     }
+
+    @Test
+    @DisplayName("min-mspt 20 from 2.15.1 moves to 30, a value the admin chose stays, version 6 is left alone")
+    void minMsptMovesToThirty() {
+        String file = "chunk-generation-safeguard:\n  min-mspt: 20\n";
+        List<String> changed = new ArrayList<>();
+        assertEquals("chunk-generation-safeguard:\n  min-mspt: 30  # new default since 2.16, was 20\n",
+                ConfigUpgrader.retune(file, 5, changed));
+        assertEquals(List.of("chunk-generation-safeguard.min-mspt"), changed);
+
+        String custom = "chunk-generation-safeguard:\n  min-mspt: 25\n";
+        assertEquals(custom, ConfigUpgrader.retune(custom, 5, new ArrayList<>()));
+        assertEquals(file, ConfigUpgrader.retune(file, 6, new ArrayList<>()));
+    }
 }

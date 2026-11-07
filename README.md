@@ -163,6 +163,7 @@ MSPT isn't the only thing worth reacting to. Everything here except the memory a
 - **Emergency relief** - last resort. World is at minimum sim and view, MSPT is still over the line, nothing left to take. So it sheds thunderstorms and the daylight cycle instead. Both come back when MSPT recovers, on `/vdt disable`, and on shutdown. The world's original weather and gamerule state are remembered on the way in.
 - **Client view distance cap** - nobody sees further than their own client draws. If the highest setting among a world's players is 8, a server view distance of 16 pays for rings of chunks nobody receives. With `client-view-distance-cap` on, a world is capped at the highest reported client value plus a small headroom, never below its minimum and never below its simulation distance, so one player's video settings cannot slow down farms for everyone. The highest value is held for three minutes, so a player switching dimensions does not make the world jump. Off by default.
 - **Diagnostics** - `/vdt diagnose on` writes a sample every minute and every distance change with the rule behind it to `plugins/ViewDistanceTweaks/diagnostics`, one file per day, without player names. Send that folder along with a bug report. Off by default.
+- **Reports** - `/vdt diagnose send` shows what would be sent and, after `/vdt diagnose send confirm`, uploads the last 24 hours of diagnostics, anonymised (no player names, UUIDs or IPs, worlds as `world_1`, `world_2`, no notes), to a small service run by the plugin author, to help fix problems. You get a private link and a delete key; `/vdt diagnose delete <id>` removes a report, and reports vanish after 30 days. A daily report at a time you choose is available (`report-upload.daily`, off by default). The sender's IP address is not stored. [Privacy policy](https://reports.paperstream.dev/privacy).
 - **Conflict detection** - if another plugin keeps overwriting a world's distances, the two would fight forever. After a few cycles of that, ViewDistanceTweaks stops managing that world, says so once in the console, and names the installed plugins that could be doing it. `/vdt doctor` shows it too. A manual `/vdt viewdistance` on that world takes it back.
 - **Startup grace** - holds a low distance for the first few minutes after a restart. Keeps a cold server from getting hit at max distance while it's still finding its feet.
 
@@ -245,7 +246,7 @@ Generation is off by default too and should stay that way. With it on, this stop
 # ============================================================
 
 # Plugin version - DO NOT CHANGE
-version: 5
+version: 6
 
 # Master switch. The plugin manages sim/view distance out of the box with the
 # defaults below; set this to false if you want to configure everything first
@@ -803,7 +804,7 @@ chunk-generation-safeguard:
   # The safeguard only acts while the server is also busy: the MSPT has to be at
   # least this high. A single player exploring on an idle server generates a lot
   # of chunks without hurting anyone. 0 = act on the chunk rate alone.
-  min-mspt: 20
+  min-mspt: 30
 
   # Block distance increases while generation is running. Growing view distance
   # mid-generation feeds the exact thing that is stalling the server and causes
@@ -954,6 +955,33 @@ diagnostics:
   # Pack the files of past days as .jsonl.gz, and delete files older than keep-days.
   compress-old-files: true
   keep-days: 7
+
+# ============================================================
+#   REPORT UPLOAD (optional, NEW in 2.16)
+# ============================================================
+# Sends the diagnostics of the last 24 hours, anonymised, to a small service run by
+# the plugin author, so problems in the plugin can be found and fixed. Nothing is
+# sent unless you do it yourself:
+#   /vdt diagnose send            shows what would be sent and asks you to confirm
+#   /vdt diagnose send confirm    sends it
+#   /vdt diagnose delete <id>     deletes a report you sent
+#   /vdt diagnose reports         lists the reports sent from this server
+#
+# Not sent: player names, UUIDs or IP addresses, real world names (they become
+# world_1, world_2 ...), notes, the server name, other plugins. Your IP address is
+# not stored by the service. Reports are deleted after 30 days.
+# Details: https://reports.paperstream.dev/privacy
+report-upload:
+  url: https://reports.paperstream.dev
+
+  # Send a report by itself every day. Off by default. Switching it on is your consent
+  # to send the anonymised diagnostics of the last 24 hours at the time below.
+  # It also records diagnostics, even if diagnostics.enabled is false.
+  daily:
+    enabled: false
+
+    # Server time, HH:mm.
+    time: "04:30"
 
 # ============================================================
 #   PROFILES (optional, NEW in 2.7)

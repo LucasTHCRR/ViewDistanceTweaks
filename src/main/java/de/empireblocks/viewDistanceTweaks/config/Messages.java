@@ -182,7 +182,21 @@ public final class Messages {
         DEFAULTS.put("diagnose.status", "&7Today: &f{file} &7({size} KB, {entries} entries since start), a sample every &f{interval}s&7.");
         DEFAULTS.put("diagnose.note-saved", "&aNote saved.");
         DEFAULTS.put("diagnose.note-usage", "&cUsage: /vdt diagnose note <text>");
-        DEFAULTS.put("help.diagnose", "&e/vdt diagnose [on|off|status|note <text>] &7- Record what the plugin sees to a log file");
+        DEFAULTS.put("diagnose.send-preview", "&7Report from the last 24 hours: &f{lines} entries&7, &f{size} KB&7, &f{worlds} worlds &7(names replaced by world_1, world_2 ...). Not included: player names, IPs, world names, notes, other plugins. Goes to &f{url}&7. Privacy: &f{privacy}");
+        DEFAULTS.put("diagnose.send-confirm-hint", "&eTo send it, run &f/vdt diagnose send confirm &e(valid for 60 seconds).");
+        DEFAULTS.put("diagnose.send-nothing", "&cNothing recorded in the last 24 hours. &f/vdt diagnose on &cstarts recording, try again later.");
+        DEFAULTS.put("diagnose.send-expired", "&cNothing to confirm. Run &f/vdt diagnose send &cfirst.");
+        DEFAULTS.put("diagnose.send-sending", "&7Sending ...");
+        DEFAULTS.put("diagnose.send-ok", "&aReport sent. &7View it at &f{url}");
+        DEFAULTS.put("diagnose.send-ok-delete", "&7Delete it with &f/vdt diagnose delete {id} &7or on the web with the delete key &f{key}&7.");
+        DEFAULTS.put("diagnose.send-failed", "&cReport not sent: {error}");
+        DEFAULTS.put("diagnose.delete-usage", "&cUsage: /vdt diagnose delete <id>");
+        DEFAULTS.put("diagnose.delete-ok", "&aReport {id} deleted.");
+        DEFAULTS.put("diagnose.delete-failed", "&cCould not delete the report: {error}");
+        DEFAULTS.put("diagnose.reports-none", "&7No reports sent from this server yet.");
+        DEFAULTS.put("diagnose.reports-header", "&6Reports sent from this server:");
+        DEFAULTS.put("diagnose.reports-line", "&7{time} &f{id} &7({kind}) &f{url}");
+        DEFAULTS.put("help.diagnose", "&e/vdt diagnose [on|off|status|note <text>|send|delete <id>|reports] &7- Record what the plugin sees to a log file and send it anonymised");
         DEFAULTS.put("help.doctor", "&e/vdt doctor                              &7- Check setup, conflicts and updates in one go");
 
         // --- help ---

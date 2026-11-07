@@ -147,6 +147,9 @@ public final class VdtConfig {
     public double  diagnosticsSpikeMspt;
     public int     diagnosticsMaxFileMb;
     public boolean diagnosticsCompressOld;
+    public String  reportUrl;
+    public boolean reportDailyEnabled;
+    public String  reportDailyTime;
     public boolean memorySafeguardEnabled;
     public double  memoryMinFreePercent;
 
@@ -329,7 +332,7 @@ public final class VdtConfig {
         // lets us react to the cause directly instead of to its symptom.
         chunkGenSafeguardEnabled      = cfg.getBoolean("chunk-generation-safeguard.enabled", true);
         chunkGenPerSecondThreshold    = Math.max(cfg.getInt("chunk-generation-safeguard.chunks-per-second-threshold", 8), 1);
-        chunkGenMinMspt               = Math.max(cfg.getDouble("chunk-generation-safeguard.min-mspt", 20.0), 0.0);
+        chunkGenMinMspt               = Math.max(cfg.getDouble("chunk-generation-safeguard.min-mspt", 30.0), 0.0);
         chunkGenLockIncrease          = cfg.getBoolean("chunk-generation-safeguard.lock-increase-during-gen", true);
         chunkGenEmergencyViewDistance = cfg.getInt("chunk-generation-safeguard.emergency-view-distance", 8);
         if (chunkGenEmergencyViewDistance > 0) chunkGenEmergencyViewDistance = clampDistance(chunkGenEmergencyViewDistance);
@@ -362,6 +365,9 @@ public final class VdtConfig {
         diagnosticsSpikeMspt       = Math.max(cfg.getDouble("diagnostics.extra-sample-above-mspt", 0.0), 0.0);
         diagnosticsMaxFileMb       = Math.max(cfg.getInt("diagnostics.max-file-size-mb", 50), 1);
         diagnosticsCompressOld     = cfg.getBoolean("diagnostics.compress-old-files", true);
+        reportUrl          = cfg.getString("report-upload.url", "https://reports.paperstream.dev").trim().replaceAll("/+$", "");
+        reportDailyEnabled = cfg.getBoolean("report-upload.daily.enabled", false);
+        reportDailyTime    = cfg.getString("report-upload.daily.time", "04:30").trim();
         memorySafeguardEnabled = cfg.getBoolean("memory-safeguard.enabled", true);
         memoryMinFreePercent   = Math.min(Math.max(cfg.getDouble("memory-safeguard.min-free-percent", 15.0), 0.0), 95.0);
 
@@ -451,7 +457,7 @@ public final class VdtConfig {
      * The config version this build ships. Bumped whenever a release adds keys an older
      * file will not have.
      */
-    public static final int CURRENT_CONFIG_VERSION = 5;
+    public static final int CURRENT_CONFIG_VERSION = 6;
 
     /** Warns when config.yml predates this build. */
     private void checkVersion(FileConfiguration cfg, Logger logger) {

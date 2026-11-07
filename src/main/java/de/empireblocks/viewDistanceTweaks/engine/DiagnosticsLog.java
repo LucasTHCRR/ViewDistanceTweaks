@@ -96,6 +96,7 @@ public final class DiagnosticsLog {
         cfg.addProperty("density", config.densityScalingEnabled);
         cfg.addProperty("perWorldMspt", config.perWorldMsptEnabled);
         cfg.addProperty("chunkGenSafeguard", config.chunkGenSafeguardEnabled);
+        cfg.addProperty("chunkGenMinMspt", config.chunkGenMinMspt);
         cfg.addProperty("memorySafeguard", config.memorySafeguardEnabled);
         cfg.addProperty("passedChecksForIncrease", config.passedChecksForIncrease);
         cfg.addProperty("maxIncreaseStep", config.maxIncreaseStep);
@@ -103,6 +104,49 @@ public final class DiagnosticsLog {
         cfg.addProperty("clientViewCap", config.clientViewCapEnabled);
         cfg.addProperty("clientViewCapHeadroom", config.clientViewCapHeadroom);
         cfg.addProperty("profile", config.activeProfile);
+        cfg.addProperty("passedChecksForDecrease", config.passedChecksForDecrease);
+        cfg.addProperty("startDelay", config.startDelay);
+        cfg.addProperty("prioritizeSimulationDistance", config.prioritizeSimulationDistance);
+        cfg.addProperty("revertIncreaseIfOverloaded", config.revertIncreaseIfOverloaded);
+        cfg.addProperty("msptVariance", config.msptVarianceEnabled);
+        cfg.addProperty("msptVarianceThreshold", config.msptVarianceThreshold);
+        cfg.addProperty("emptyWorldTarget", config.emptyWorldTarget);
+        cfg.addProperty("chunkGenThreshold", config.chunkGenPerSecondThreshold);
+        cfg.addProperty("chunkGenLockIncrease", config.chunkGenLockIncrease);
+        cfg.addProperty("chunkGenEmergencyView", config.chunkGenEmergencyViewDistance);
+        cfg.addProperty("afkMinutes", config.afkTimeMinutes);
+        cfg.addProperty("afkSim", config.afkSimDistance);
+        cfg.addProperty("afkView", config.afkViewDistance);
+        cfg.addProperty("pingMs", config.pingThresholdMs);
+        cfg.addProperty("pingSim", config.pingSimDistance);
+        cfg.addProperty("pingView", config.pingViewDistance);
+        cfg.addProperty("densityRadius", config.densityClusterRadius);
+        cfg.addProperty("densityMaxBonus", config.densityMaxBonus);
+        cfg.addProperty("memoryMinFreePercent", config.memoryMinFreePercent);
+        JsonObject grace = new JsonObject();
+        grace.addProperty("enabled", config.startupGraceEnabled);
+        grace.addProperty("sim", config.startupGraceSim);
+        grace.addProperty("view", config.startupGraceView);
+        grace.addProperty("durationTicks", config.startupGraceDurationTicks);
+        cfg.add("startupGrace", grace);
+        // Grenzen je Welt: ohne sie sieht man nicht, warum eine Welt bei 10/14 stehen bleibt
+        JsonArray limits = new JsonArray();
+        for (World w : Bukkit.getWorlds()) {
+            WorldSettings ws = config.getSettings(w.getName());
+            JsonObject o = new JsonObject();
+            o.addProperty("name", w.getName());
+            o.addProperty("minSim", ws.minSimDistance);
+            o.addProperty("maxSim", ws.maxSimDistance);
+            o.addProperty("minView", ws.minViewDistance);
+            o.addProperty("maxView", ws.maxViewDistance);
+            o.addProperty("chunkWeight", ws.chunkWeight);
+            o.addProperty("priority", ws.priorityWorld);
+            o.addProperty("neverReduceBelowPlayers", ws.neverReduceBelowPlayers);
+            o.addProperty("excludeSim", ws.excludeSimulation);
+            o.addProperty("excludeView", ws.excludeView);
+            limits.add(o);
+        }
+        cfg.add("worldLimits", limits);
         JsonObject diag = new JsonObject();
         diag.addProperty("intervalSeconds", config.diagnosticsIntervalSeconds);
         diag.addProperty("extraSampleAboveMspt", config.diagnosticsSpikeMspt);

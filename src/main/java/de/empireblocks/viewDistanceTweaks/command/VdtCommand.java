@@ -98,6 +98,10 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                             "folder", diag.folder().getPath()));
                     return true;
                 }
+                if (sub.equals("send") || sub.equals("delete") || sub.equals("reports")) {
+                    handleReports(sender, sub, args);
+                    return true;
+                }
                 if (sub.equals("on")) diag.start(plugin.scheduler().platformName());
                 else if (sub.equals("off")) diag.stop();
                 sender.sendMessage(messages.get(diag.isActive() ? "diagnose.active" : "diagnose.inactive",
@@ -789,6 +793,70 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         return (hours / 24) + "d " + (hours % 24) + "h";
     }
 
+    // /vdt diagnose send | send confirm | delete <id> | reports
+    private final java.util.Map<String, Long> pendingSend = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private void handleReports(CommandSender sender, String sub, String[] args) {
+        var reports = plugin.reports();
+        String who = sender.getName();
+        switch (sub) {
+            case "send" -> {
+                boolean confirm = args.length > 2 && args[2].equalsIgnoreCase("confirm");
+                if (!confirm) {
+                    var built = reports.preview();
+                    if (built == null) {
+                        sender.sendMessage(messages.get("diagnose.send-nothing"));
+                        return;
+                    }
+                    pendingSend.put(who, System.currentTimeMillis() + 60_000L);
+                    sender.sendMessage(messages.get("diagnose.send-preview",
+                            "lines", built.lines(), "size", String.format("%.0f", built.gz().length / 1024.0),
+                            "worlds", built.worlds(), "url", config.reportUrl, "privacy", reports.privacyUrl()));
+                    sender.sendMessage(messages.get("diagnose.send-confirm-hint"));
+                    return;
+                }
+                Long until = pendingSend.remove(who);
+                if (until == null || until < System.currentTimeMillis()) {
+                    sender.sendMessage(messages.get("diagnose.send-expired"));
+                    return;
+                }
+                sender.sendMessage(messages.get("diagnose.send-sending"));
+                reports.send("manual", r -> {
+                    if (r.ok()) {
+                        sender.sendMessage(messages.get("diagnose.send-ok", "url", r.readUrl()));
+                        sender.sendMessage(messages.get("diagnose.send-ok-delete", "id", r.id(), "key", r.deleteKey()));
+                    } else {
+                        sender.sendMessage(messages.get("diagnose.send-failed", "error", r.error()));
+                    }
+                });
+            }
+            case "delete" -> {
+                if (args.length < 3) {
+                    sender.sendMessage(messages.get("diagnose.delete-usage"));
+                    return;
+                }
+                String id = args[2];
+                reports.delete(id, err -> sender.sendMessage(err == null
+                        ? messages.get("diagnose.delete-ok", "id", id)
+                        : messages.get("diagnose.delete-failed", "error", err)));
+            }
+            default -> {
+                var all = reports.store().list();
+                if (all.isEmpty()) {
+                    sender.sendMessage(messages.get("diagnose.reports-none"));
+                    return;
+                }
+                sender.sendMessage(messages.get("diagnose.reports-header"));
+                for (var e : all) {
+                    sender.sendMessage(messages.get("diagnose.reports-line",
+                            "time", java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+                                    .format(java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(e.time()), java.time.ZoneId.systemDefault())),
+                            "id", e.id(), "kind", e.kind(), "url", e.readUrl()));
+                }
+            }
+        }
+    }
+
     private void sendHelp(CommandSender s) {
         s.sendMessage(messages.get("help.header"));
         s.sendMessage(messages.get("help.reload"));
@@ -849,7 +917,14 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         if (args.length == 2 && args[0].equalsIgnoreCase("status"))
             return filterStart(args[1], "--weight", "--fixed");
         if (args.length == 2 && args[0].equalsIgnoreCase("diagnose"))
-            return filterStart(args[1], "on", "off", "status", "note");
+            return filterStart(args[1], "on", "off", "status", "note", "send", "delete", "reports");
+        if (args.length == 3 && args[0].equalsIgnoreCase("diagnose") && args[1].equalsIgnoreCase("send"))
+            return filterStart(args[2], "confirm");
+        if (args.length == 3 && args[0].equalsIgnoreCase("diagnose") && args[1].equalsIgnoreCase("delete")) {
+            List<String> ids = new ArrayList<>();
+            plugin.reports().store().list().forEach(e -> ids.add(e.id()));
+            return filterStart(args[2], ids.toArray(new String[0]));
+        }
         if (args.length == 2 && args[0].equalsIgnoreCase("update"))
             return filterStart(args[1], "download");
         if (args.length == 2 && args[0].equalsIgnoreCase("pregen"))

@@ -12,6 +12,7 @@ import de.empireblocks.viewDistanceTweaks.integration.AutoUpdater;
 import de.empireblocks.viewDistanceTweaks.integration.UpdateChecker;
 import de.empireblocks.viewDistanceTweaks.integration.VdtPlaceholderExpansion;
 import de.empireblocks.viewDistanceTweaks.metrics.BStatsSetup;
+import de.empireblocks.viewDistanceTweaks.report.ReportService;
 import de.empireblocks.viewDistanceTweaks.util.SchedulerAdapter;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -40,6 +41,7 @@ public final class ViewDistanceTweaks extends JavaPlugin {
     private UpdateChecker    updateChecker;
     private AutoUpdater      autoUpdater;
     private SchedulerAdapter scheduler;
+    private ReportService    reports;
 
     @Override
     public void onEnable() {
@@ -55,6 +57,7 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         engine        = new DistanceEngine(this, config, msptTracker, scheduler, perWorldMspt);
         updateChecker = new UpdateChecker(this, config, MODRINTH_PROJECT_ID, scheduler);
         autoUpdater   = new AutoUpdater(this, updateChecker);
+        reports       = new ReportService(this, config, scheduler, engine.diagnostics());
 
         reloadConfiguration();
 
@@ -63,7 +66,9 @@ public final class ViewDistanceTweaks extends JavaPlugin {
         // world's own check according to its effective interval (global default or
         // its own world-settings override). See DistanceEngine#tick().
         scheduler.runRepeating(engine::tick, 1L, 1L);
-        if (config.diagnosticsEnabled) engine.diagnostics().start(scheduler.platformName());
+        if (config.diagnosticsEnabled || config.reportDailyEnabled) engine.diagnostics().start(scheduler.platformName());
+        // alle 30 Sekunden pruefen, ob der taegliche Bericht dran ist
+        scheduler.runRepeating(reports::tickDaily, 600L, 600L);
 
         if (config.pluginEnabled && config.startupGraceEnabled) {
             engine.applyStartupGrace();
@@ -164,6 +169,10 @@ public final class ViewDistanceTweaks extends JavaPlugin {
     }
 
     /** The scheduler abstraction - Bukkit's main-thread scheduler, or Folia's regionized ones. */
+    public ReportService reports() {
+        return reports;
+    }
+
     public SchedulerAdapter scheduler() {
         return scheduler;
     }
@@ -235,10 +244,20 @@ public final class ViewDistanceTweaks extends JavaPlugin {
             // Paper's idle timer until the next restart, with no line to say so. Resolving
             // it here also picks up an EssentialsX that was installed since.
             engine.afkTracker().hookEssentials();
-            if (config.diagnosticsEnabled && !engine.diagnostics().isActive()) {
+            if ((config.diagnosticsEnabled || config.reportDailyEnabled) && !engine.diagnostics().isActive()) {
                 engine.diagnostics().start(scheduler.platformName());
             } else {
                 engine.diagnostics().configReloaded();
+            }
+            if (config.reportDailyEnabled) {
+                var at = ReportService.parseDailyTime(config.reportDailyTime);
+                if (at == null) {
+                    getLogger().warning("report-upload.daily.time \"" + config.reportDailyTime + "\" is not HH:mm, no daily report will be sent.");
+                } else {
+                    getLogger().info("Daily report is ON: anonymised diagnostics go to " + config.reportUrl + " at " + at
+                            + " server time. What is sent and what is not: " + reports.privacyUrl()
+                            + " Switch it off with report-upload.daily.enabled: false.");
+                }
             }
         }
     }

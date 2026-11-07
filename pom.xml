@@ -6,7 +6,7 @@
 
     <groupId>de.empireblocks</groupId>
     <artifactId>view-distance-tweaks</artifactId>
-    <version>2.15.1-RELEASE</version>
+    <version>2.16.0-RELEASE</version>
     <packaging>jar</packaging>
 
     <name>view-distance-tweaks</name>

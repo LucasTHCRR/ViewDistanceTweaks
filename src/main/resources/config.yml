@@ -4,7 +4,7 @@
 # ============================================================
 
 # Plugin version - DO NOT CHANGE
-version: 5
+version: 6
 
 # Master switch. The plugin manages sim/view distance out of the box with the
 # defaults below; set this to false if you want to configure everything first
@@ -562,7 +562,7 @@ chunk-generation-safeguard:
   # The safeguard only acts while the server is also busy: the MSPT has to be at
   # least this high. A single player exploring on an idle server generates a lot
   # of chunks without hurting anyone. 0 = act on the chunk rate alone.
-  min-mspt: 20
+  min-mspt: 30
 
   # Block distance increases while generation is running. Growing view distance
   # mid-generation feeds the exact thing that is stalling the server and causes
@@ -713,6 +713,33 @@ diagnostics:
   # Pack the files of past days as .jsonl.gz, and delete files older than keep-days.
   compress-old-files: true
   keep-days: 7
+
+# ============================================================
+#   REPORT UPLOAD (optional, NEW in 2.16)
+# ============================================================
+# Sends the diagnostics of the last 24 hours, anonymised, to a small service run by
+# the plugin author, so problems in the plugin can be found and fixed. Nothing is
+# sent unless you do it yourself:
+#   /vdt diagnose send            shows what would be sent and asks you to confirm
+#   /vdt diagnose send confirm    sends it
+#   /vdt diagnose delete <id>     deletes a report you sent
+#   /vdt diagnose reports         lists the reports sent from this server
+#
+# Not sent: player names, UUIDs or IP addresses, real world names (they become
+# world_1, world_2 ...), notes, the server name, other plugins. Your IP address is
+# not stored by the service. Reports are deleted after 30 days.
+# Details: https://reports.paperstream.dev/privacy
+report-upload:
+  url: https://reports.paperstream.dev
+
+  # Send a report by itself every day. Off by default. Switching it on is your consent
+  # to send the anonymised diagnostics of the last 24 hours at the time below.
+  # It also records diagnostics, even if diagnostics.enabled is false.
+  daily:
+    enabled: false
+
+    # Server time, HH:mm.
+    time: "04:30"
 
 # ============================================================
 #   PROFILES (optional, NEW in 2.7)

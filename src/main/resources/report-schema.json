@@ -1,0 +1,151 @@
+{
+  "format": 1,
+  "types": {
+    "start": {
+      "time": "time",
+      "type": "const:start",
+      "plugin": "version",
+      "server": "text:100",
+      "minecraft": "version",
+      "platform": "text:60",
+      "cores": "int",
+      "java": "version",
+      "heapMaxMb": "int",
+      "config": {
+        "obj": "config"
+      }
+    },
+    "config": {
+      "time": "time",
+      "type": "const:config",
+      "config": {
+        "obj": "config"
+      }
+    },
+    "sample": "sample",
+    "spike": "sample",
+    "change": {
+      "time": "time",
+      "type": "enum:change",
+      "world": "world",
+      "oldSim": "int",
+      "newSim": "int",
+      "oldView": "int",
+      "newView": "int",
+      "reason": "text:240"
+    },
+    "stop": {
+      "time": "time",
+      "type": "const:stop"
+    }
+  },
+  "shared": {
+    "sample": {
+      "time": "time",
+      "type": "enum:sample|spike",
+      "players": "int",
+      "mspt": "num",
+      "tps": "num",
+      "stddev": "num",
+      "regionMspt": "numlist",
+      "pluginEnabled": "bool",
+      "heapFreePct": "num",
+      "heapUsedMb": "int",
+      "memoryBlocking": "bool",
+      "afk": "int",
+      "pingThrottled": "int",
+      "relief": "worldlist",
+      "worlds": {
+        "list": "world_entry"
+      }
+    }
+  },
+  "objects": {
+    "config": {
+      "mode": "enum:proactive|reactive|mixed|off",
+      "ticksPerCheck": "int",
+      "increaseMspt": "num",
+      "decreaseMspt": "num",
+      "tickingTarget": "int",
+      "nonTickingTarget": "int",
+      "afk": "bool",
+      "ping": "bool",
+      "density": "bool",
+      "perWorldMspt": "bool",
+      "chunkGenSafeguard": "bool",
+      "chunkGenMinMspt": "num",
+      "memorySafeguard": "bool",
+      "passedChecksForIncrease": "int",
+      "maxIncreaseStep": "int",
+      "maxDecreaseStep": "int",
+      "clientViewCap": "bool",
+      "clientViewCapHeadroom": "int",
+      "profile": "text:32",
+      "diagnostics": {
+        "obj": "diagnostics"
+      },
+      "passedChecksForDecrease": "int",
+      "startDelay": "int",
+      "prioritizeSimulationDistance": "bool",
+      "revertIncreaseIfOverloaded": "bool",
+      "msptVariance": "bool",
+      "msptVarianceThreshold": "num",
+      "emptyWorldTarget": "enum:min|max|keep",
+      "chunkGenThreshold": "int",
+      "chunkGenLockIncrease": "bool",
+      "chunkGenEmergencyView": "int",
+      "afkMinutes": "int",
+      "afkSim": "int",
+      "afkView": "int",
+      "pingMs": "int",
+      "pingSim": "int",
+      "pingView": "int",
+      "densityRadius": "int",
+      "densityMaxBonus": "int",
+      "memoryMinFreePercent": "num",
+      "startupGrace": {
+        "obj": "startup_grace"
+      },
+      "worldLimits": {
+        "list": "world_limit"
+      }
+    },
+    "diagnostics": {
+      "intervalSeconds": "int",
+      "extraSampleAboveMspt": "num",
+      "perWorld": "bool"
+    },
+    "world_entry": {
+      "name": "world",
+      "env": "enum:overworld|nether|end|custom",
+      "sim": "int",
+      "view": "int",
+      "players": "int",
+      "clientViewMax": "int",
+      "ticking": "int",
+      "nonTicking": "int",
+      "genRate": "int",
+      "generating": "bool",
+      "clusterBonus": "int"
+    },
+    "startup_grace": {
+      "enabled": "bool",
+      "sim": "int",
+      "view": "int",
+      "durationTicks": "int"
+    },
+    "world_limit": {
+      "name": "world",
+      "env": "enum:overworld|nether|end|custom",
+      "minSim": "int",
+      "maxSim": "int",
+      "minView": "int",
+      "maxView": "int",
+      "chunkWeight": "num",
+      "priority": "bool",
+      "neverReduceBelowPlayers": "bool",
+      "excludeSim": "bool",
+      "excludeView": "bool"
+    }
+  }
+}

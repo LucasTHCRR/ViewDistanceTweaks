@@ -23,7 +23,7 @@ public final class ConfigUpgrader {
             "afk-player-throttling", "ping-throttling", "chunk-generation-safeguard",
             "density-based-scaling", "emergency-relief", "memory-safeguard", "diagnostics", "profiles",
             "startup-grace", "per-player-fixed-view-distance", "per-player-fixed-simulation-distance",
-            "per-world-mspt", "client-view-distance-cap");
+            "per-world-mspt", "client-view-distance-cap", "report-upload");
 
     /** What an upgrade did, so the caller can report it and tests can assert on it. */
     public record Result(List<String> added, List<String> retuned, boolean versionBumped, String failure) {
@@ -37,16 +37,18 @@ public final class ConfigUpgrader {
      * holds {@code oldValue} gets the new one; anything an admin typed stays as it is.
      * {@code block} is the top-level block the key sits in, or null for a top-level key.
      */
-    record Retune(int since, String block, String key, String oldValue, String newValue) {}
+    record Retune(int since, String release, String block, String key, String oldValue, String newValue) {}
 
     // Measured in 2.14: on fresh terrain the old values let the distance climb while single
     // ticks took over a second, because a one-minute average hid them and the generation
     // safeguard was off.
     static final List<Retune> RETUNED = List.of(
-            new Retune(4, "reactive-mode-settings", "collection-period", "1200", "200"),
-            new Retune(4, "chunk-generation-safeguard", "enabled", "false", "true"),
-            new Retune(4, "chunk-generation-safeguard", "chunks-per-second-threshold", "15", "8"),
-            new Retune(4, "chunk-generation-safeguard", "emergency-view-distance", "-1", "8"));
+            new Retune(4, "2.14", "reactive-mode-settings", "collection-period", "1200", "200"),
+            new Retune(4, "2.14", "chunk-generation-safeguard", "enabled", "false", "true"),
+            new Retune(4, "2.14", "chunk-generation-safeguard", "chunks-per-second-threshold", "15", "8"),
+            new Retune(4, "2.14", "chunk-generation-safeguard", "emergency-view-distance", "-1", "8"),
+            // 2.15.1 lieferte 20 aus, echte Daten zeigten unnoetige Senkungen bei 24 bis 29 ms bei vollen 20 TPS
+            new Retune(6, "2.16", "chunk-generation-safeguard", "min-mspt", "20", "30"));
 
     /**
      * Appends whatever the user's file is missing and brings its version marker up to date.
@@ -307,7 +309,7 @@ public final class ConfigUpgrader {
         boolean crlf = yaml.contains("\r\n");
         String[] lines = yaml.split("\r?\n", -1);
 
-        if (fileVersion < 4 && setIfEquals(lines, null, "ticks-per-check", "600", "200")) {
+        if (fileVersion < 4 && setIfEquals(lines, null, "ticks-per-check", "600", "200", "2.14")) {
             changed.add("ticks-per-check");
             Map<String, int[]> ranges = topLevelRanges(lines);
             for (int i = 0; i < lines.length; i++) {
@@ -327,7 +329,7 @@ public final class ConfigUpgrader {
             }
         }
         for (Retune r : RETUNED) {
-            if (fileVersion < r.since() && setIfEquals(lines, r.block(), r.key(), r.oldValue(), r.newValue())) {
+            if (fileVersion < r.since() && setIfEquals(lines, r.block(), r.key(), r.oldValue(), r.newValue(), r.release())) {
                 changed.add(r.block() == null ? r.key() : r.block() + "." + r.key());
             }
         }
@@ -347,7 +349,7 @@ public final class ConfigUpgrader {
         return trailing.isBlank() ? "  # " + text : trailing;
     }
 
-    private static boolean setIfEquals(String[] lines, String block, String key, String oldValue, String newValue) {
+    private static boolean setIfEquals(String[] lines, String block, String key, String oldValue, String newValue, String release) {
         int from = 0, to = lines.length;
         if (block != null) {
             int[] range = topLevelRanges(lines).get(block);
@@ -361,7 +363,7 @@ public final class ConfigUpgrader {
             Matcher m = p.matcher(lines[i]);
             if (!m.matches()) continue;
             if (!m.group(2).equals(oldValue)) return false;
-            lines[i] = m.group(1) + newValue + note(m.group(3), "new default since 2.14, was " + oldValue);
+            lines[i] = m.group(1) + newValue + note(m.group(3), "new default since " + release + ", was " + oldValue);
             return true;
         }
         return false;

@@ -1466,11 +1466,31 @@ public final class DistanceEngine {
     private final Map<String, long[]> clientCapHold = new ConcurrentHashMap<>();
 
     int heldClientViewDistance(String worldName, int highestNow) {
+        return heldClientViewDistance(worldName, highestNow, System.nanoTime());
+    }
+
+    // Zustand je Welt: {gehaltener Wert, zuletzt auf oder über dem Wert gesehen, Beginn eines höheren Werts (0 = keiner)}.
+    // Ein höherer Wert hebt den Cap erst nach der Haltezeit, damit ein kurzer Besucher mit großer Sichtweite
+    // die Distanz nicht anhebt und drei Minuten später wieder senken lässt.
+    int heldClientViewDistance(String worldName, int highestNow, long now) {
         if (highestNow <= 0) return 0;
-        long now = System.nanoTime();
         long[] held = clientCapHold.get(worldName);
-        if (held == null || highestNow >= held[0] || now - held[1] > CLIENT_CAP_HOLD_NANOS) {
-            clientCapHold.put(worldName, new long[]{highestNow, now});
+        if (held == null) {
+            clientCapHold.put(worldName, new long[]{highestNow, now, 0});
+            return highestNow;
+        }
+        if (highestNow > held[0]) {
+            if (held[2] == 0) held[2] = now;
+            held[1] = now;
+            if (now - held[2] >= CLIENT_CAP_HOLD_NANOS) {
+                clientCapHold.put(worldName, new long[]{highestNow, now, 0});
+                return highestNow;
+            }
+            return (int) held[0];
+        }
+        held[2] = 0;
+        if (highestNow == held[0] || now - held[1] > CLIENT_CAP_HOLD_NANOS) {
+            clientCapHold.put(worldName, new long[]{highestNow, now, 0});
             return highestNow;
         }
         return (int) held[0];

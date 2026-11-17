@@ -812,6 +812,15 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
                     sender.sendMessage(messages.get("diagnose.send-preview",
                             "lines", built.lines(), "size", String.format("%.0f", built.gz().length / 1024.0),
                             "worlds", built.worlds(), "url", config.reportUrl, "privacy", reports.privacyUrl()));
+                    try {
+                        long minutes = java.time.Duration.between(java.time.Instant.parse(built.first()),
+                                java.time.Instant.parse(built.last())).toMinutes();
+                        if (minutes < 30) {
+                            sender.sendMessage(messages.get("diagnose.send-short", "minutes", minutes));
+                        }
+                    } catch (Exception ignored) {
+                        // ohne lesbare Zeiten keine Warnung
+                    }
                     sender.sendMessage(messages.get("diagnose.send-confirm-hint"));
                     return;
                 }

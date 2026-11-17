@@ -45,6 +45,15 @@ public final class BStatsSetup {
             metrics.addCustomChart(new SingleLineChart("average_mspt",
                     () -> (int) Math.round(msptTracker.getAverageMspt())));
 
+            // MSPT in Stufen, damit einzelne Ausreißer die Verteilung nicht verzerren
+            metrics.addCustomChart(new SimplePie("mspt_range", () -> {
+                double mspt = msptTracker.getAverageMspt();
+                if (mspt < 20) return "Under 20 ms";
+                if (mspt < 40) return "20 to 40 ms";
+                if (mspt < 50) return "40 to 50 ms";
+                return "Over 50 ms";
+            }));
+
             // How often revert-increase-if-overloaded fires - a high count signals the
             // configured thresholds/step sizes are too aggressive for this server.
             metrics.addCustomChart(new SingleLineChart("revert_increase_events",

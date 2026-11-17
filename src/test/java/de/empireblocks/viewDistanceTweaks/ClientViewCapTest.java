@@ -188,14 +188,14 @@ class ClientViewCapTest {
     }
 
     @Test
-    @DisplayName("a higher client reading lifts the cap at once")
-    void higherReadingLiftsAtOnce() throws Exception {
+    @DisplayName("a higher client reading does not lift the cap right away")
+    void higherReadingWaitsForHold() throws Exception {
         clientReports("world", 6);
         assertEquals(7, target(1)[1]);
 
         clientReports("world", 10);
 
-        assertEquals(11, target(1)[1]);
+        assertEquals(7, target(1)[1], "a short visitor must not raise the distance and have it cut again");
     }
 
     @Test

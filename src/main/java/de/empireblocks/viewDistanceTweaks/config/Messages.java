@@ -183,7 +183,7 @@ public final class Messages {
         DEFAULTS.put("diagnose.note-saved", "&aNote saved.");
         DEFAULTS.put("diagnose.note-usage", "&cUsage: /vdt diagnose note <text>");
         DEFAULTS.put("diagnose.send-preview", "&7Report from the last 24 hours: &f{lines} entries&7, &f{size} KB&7, &f{worlds} worlds &7(names replaced by world_1, world_2 ...). Not included: player names, IPs, world names, notes, other plugins. Goes to &f{url}&7. Privacy: &f{privacy}");
-        DEFAULTS.put("diagnose.send-short", "&eOnly {minutes} minutes of data so far. A report is more useful after the server has run for a few hours.");
+        DEFAULTS.put("diagnose.send-short", "&eOnly {minutes} min of data so far. A report is more useful after the server has run for a few hours.");
         DEFAULTS.put("diagnose.send-confirm-hint","&eTo send it, run &f/vdt diagnose send confirm &e(valid for 60 seconds).");
         DEFAULTS.put("diagnose.send-nothing", "&cNothing recorded in the last 24 hours. &f/vdt diagnose on &cstarts recording, try again later.");
         DEFAULTS.put("diagnose.send-expired", "&cNothing to confirm. Run &f/vdt diagnose send &cfirst.");

@@ -724,6 +724,10 @@ public final class DistanceEngine {
         targetSim  = clampStep(currentSim,  targetSim,  config.maxIncreaseStep, config.maxDecreaseStep);
         targetView = clampStep(currentView, targetView, config.maxIncreaseStep, config.maxDecreaseStep);
 
+        // min-increase-step: eine Erhöhung unter dem Minimum wird gehalten, außer sie erreicht das Maximum der Welt.
+        targetSim  = holdSmallIncrease(currentSim,  targetSim,  ws.maxSimDistance);
+        targetView = holdSmallIncrease(currentView, targetView, ws.maxViewDistance);
+
         // prioritize-simulation-distance When the server is overloaded and this is enabled, only
         // reduce view distance once simulation distance has already reached its minimum for this
         // world.
@@ -1407,6 +1411,12 @@ public final class DistanceEngine {
     // check cycle, independently for increases and decreases (max-increase-step /
     // max-decrease-step in config). Prevents proactive-mode target recalculations
     // from causing a sudden large jump (e.g. straight to max) in one step.
+    int holdSmallIncrease(int current, int target, int worldMax) {
+        int min = Math.min(config.minIncreaseStep, config.maxIncreaseStep);
+        if (target > current && target - current < min && target < worldMax) return current;
+        return target;
+    }
+
     private int clampStep(int current, int target, int maxIncrease, int maxDecrease) {
         if (target > current) {
             return Math.min(target, current + maxIncrease);

@@ -246,7 +246,7 @@ Generation is off by default too and should stay that way. With it on, this stop
 # ============================================================
 
 # Plugin version - DO NOT CHANGE
-version: 6
+version: 7
 
 # Master switch. The plugin manages sim/view distance out of the box with the
 # defaults below; set this to false if you want to configure everything first
@@ -567,6 +567,17 @@ reactive-mode-settings:
   # Default: 2 up, 4 down
   max-increase-step: 2
   max-decrease-step: 4
+
+  # Smallest increase worth applying. Every change makes clients redraw terrain,
+  # so where the distance recovers 12 -> 13 -> 14 -> 15 -> 16 you may prefer fewer,
+  # larger steps: with 2, a +1 is held back until there is room for +2 (then
+  # 12 -> 14 -> 16). A smaller step is still applied when it brings a world to its
+  # maximum, so a world can always reach it. Never larger than max-increase-step.
+  # A held check counts as "no change", so the passed-checks-for-increase
+  # confirmations have to come in a row with that much room.
+  #
+  # Default: 1 (every increase is applied)
+  min-increase-step: 1
 
   # After increasing simulation/view distance, re-check MSPT shortly after
   # (see below). If the server is immediately overloaded as a result, the

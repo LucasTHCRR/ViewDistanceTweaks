@@ -68,6 +68,7 @@ public final class VdtConfig {
     public boolean perWorldMsptLogAttribution;
     public boolean prioritizeSimulationDistance;
     public int     maxIncreaseStep;
+    public int     minIncreaseStep = 1;
     public int     maxDecreaseStep;
     public boolean revertIncreaseIfOverloaded;
 
@@ -247,6 +248,7 @@ public final class VdtConfig {
         decreaseMsptThreshold = cfg.getDouble("reactive-mode-settings.decrease-mspt-threshold", 47.0);
         prioritizeSimulationDistance = cfg.getBoolean("reactive-mode-settings.prioritize-simulation-distance", false);
         maxIncreaseStep = Math.max(cfg.getInt("reactive-mode-settings.max-increase-step", 2), 1);
+        minIncreaseStep = Math.max(cfg.getInt("reactive-mode-settings.min-increase-step", 1), 1);
         // Default max-decrease-step 3 -> 1 (was too aggressive, drops distance too fast per check)
         maxDecreaseStep = Math.max(cfg.getInt("reactive-mode-settings.max-decrease-step", 4), 1);
         revertIncreaseIfOverloaded = cfg.getBoolean("reactive-mode-settings.revert-increase-if-overloaded", true);
@@ -457,7 +459,7 @@ public final class VdtConfig {
      * The config version this build ships. Bumped whenever a release adds keys an older
      * file will not have.
      */
-    public static final int CURRENT_CONFIG_VERSION = 6;
+    public static final int CURRENT_CONFIG_VERSION = 7;
 
     /** Warns when config.yml predates this build. */
     private void checkVersion(FileConfiguration cfg, Logger logger) {
@@ -545,7 +547,7 @@ public final class VdtConfig {
     // The config.yml values of everything a profile may overwrite, captured at the end of
     // load(). Profiles are an overlay, so they need something to be an overlay ON.
     private double baseDecreaseMspt, baseIncreaseMspt;
-    private int    baseMaxIncreaseStep, baseMaxDecreaseStep;
+    private int    baseMaxIncreaseStep, baseMaxDecreaseStep, baseMinIncreaseStep;
     private int    basePassedIncrease, basePassedDecrease;
     private int    baseTickingTarget, baseNonTickingTarget;
 
@@ -554,6 +556,7 @@ public final class VdtConfig {
         baseDecreaseMspt     = decreaseMsptThreshold;
         baseIncreaseMspt     = increaseMsptThreshold;
         baseMaxIncreaseStep  = maxIncreaseStep;
+        baseMinIncreaseStep  = minIncreaseStep;
         baseMaxDecreaseStep  = maxDecreaseStep;
         basePassedIncrease   = passedChecksForIncrease;
         basePassedDecrease   = passedChecksForDecrease;
@@ -566,6 +569,7 @@ public final class VdtConfig {
         decreaseMsptThreshold       = baseDecreaseMspt;
         increaseMsptThreshold       = baseIncreaseMspt;
         maxIncreaseStep             = baseMaxIncreaseStep;
+        minIncreaseStep             = baseMinIncreaseStep;
         maxDecreaseStep             = baseMaxDecreaseStep;
         passedChecksForIncrease     = basePassedIncrease;
         passedChecksForDecrease     = basePassedDecrease;
@@ -604,6 +608,7 @@ public final class VdtConfig {
                 case "decrease-mspt-threshold" -> decreaseMsptThreshold = toDouble(v, decreaseMsptThreshold);
                 case "increase-mspt-threshold" -> increaseMsptThreshold = toDouble(v, increaseMsptThreshold);
                 case "max-increase-step"       -> maxIncreaseStep = Math.max((int) toDouble(v, maxIncreaseStep), 1);
+                case "min-increase-step"       -> minIncreaseStep = Math.max((int) toDouble(v, minIncreaseStep), 1);
                 case "max-decrease-step"       -> maxDecreaseStep = Math.max((int) toDouble(v, maxDecreaseStep), 1);
                 case "passed-checks-for-increase" -> passedChecksForIncrease = Math.max((int) toDouble(v, passedChecksForIncrease), 1);
                 case "passed-checks-for-decrease" -> passedChecksForDecrease = Math.max((int) toDouble(v, passedChecksForDecrease), 1);

@@ -378,6 +378,17 @@ public final class DistanceEngine {
         return c;
     }
 
+    // Kurz nach der Startphase und bei sehr niedriger MSPT reichen weniger Bestaetigungen
+    private int requiredIncreaseChecks(double mspt) {
+        int base = config.passedChecksForIncrease;
+        if (startupGraceEndTick > 0 && !startupGraceActive
+                && tickCounter < startupGraceEndTick + 6000
+                && mspt < config.increaseMsptThreshold / 4.0) {
+            return Math.max(3, base / 3);
+        }
+        return base;
+    }
+
     public boolean isStartupGraceActive() {
         return startupGraceActive;
     }
@@ -559,8 +570,8 @@ public final class DistanceEngine {
                     targetView = currentView;
                 } else {
                     int curIncreaseCount = increaseCounters.getOrDefault(world.getName(), 0) + 1;
-                    wouldApplyNow = curIncreaseCount >= config.passedChecksForIncrease;
-                    reason.append(String.format(" | increase confirm %d/%d", curIncreaseCount, config.passedChecksForIncrease));
+                    wouldApplyNow = curIncreaseCount >= requiredIncreaseChecks(currentMspt);
+                    reason.append(String.format(" | increase confirm %d/%d", curIncreaseCount, requiredIncreaseChecks(currentMspt)));
                 }
             } else {
                 wouldApplyNow = false;
@@ -941,7 +952,7 @@ public final class DistanceEngine {
         } else if (anyIncrease) {
             increaseCounters.merge(key, 1, Integer::sum);
             decreaseCounters.put(key, 0);
-            if (increaseCounters.get(key) >= config.passedChecksForIncrease) {
+            if (increaseCounters.get(key) >= requiredIncreaseChecks(currentMspt)) {
                 if (config.msptPredictionEnabled && wouldPredictionBlock(targetSim)) {
                     // Prediction blocks the increase - wait
                 } else {

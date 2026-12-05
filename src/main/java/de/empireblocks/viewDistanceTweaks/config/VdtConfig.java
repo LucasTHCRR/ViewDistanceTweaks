@@ -111,6 +111,11 @@ public final class VdtConfig {
     public int     afkViewDistance;
     public boolean afkUseEssentials;
 
+    // Region throttling (Folia)
+    public boolean regionThrottleEnabled;
+    public int     regionMinViewDistance;
+    public int     regionChecksBeforeIncrease;
+
     // Ping throttling
     public boolean pingThrottleEnabled;
     public int     pingThresholdMs;
@@ -329,6 +334,10 @@ public final class VdtConfig {
         pingSimDistance          = clampDistance(cfg.getInt("ping-throttling.ping-simulation-distance", 4));
         pingViewDistance         = Math.max(clampDistance(cfg.getInt("ping-throttling.ping-view-distance", 6)), pingSimDistance);
 
+        regionThrottleEnabled      = cfg.getBoolean("region-throttling.enabled", false);
+        regionMinViewDistance      = clampDistance(cfg.getInt("region-throttling.min-view-distance", 6));
+        regionChecksBeforeIncrease = Math.max(cfg.getInt("region-throttling.checks-before-increase", 3), 1);
+
         // Chunk-generation-safeguard - mspt-variance notices the stutter that
         // terrain generation causes but not the cause. Counting genuinely NEW chunks
         // lets us react to the cause directly instead of to its symptom.
@@ -459,7 +468,7 @@ public final class VdtConfig {
      * The config version this build ships. Bumped whenever a release adds keys an older
      * file will not have.
      */
-    public static final int CURRENT_CONFIG_VERSION = 7;
+    public static final int CURRENT_CONFIG_VERSION = 8;
 
     /** Warns when config.yml predates this build. */
     private void checkVersion(FileConfiguration cfg, Logger logger) {

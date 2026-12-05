@@ -48,6 +48,7 @@ status:
     sim: "  &7Sim:  &a{value} &8(world: {worldValue}) {source}"
     source-afk: "&6[AFK]"
     source-ping: "&b[PING]"
+    source-region: "&c[REGION]"
     source-permission: "&8[permission]"
     hint: "&8Grant &7{viewPrefix}<2-32> &8or &7{simPrefix}<2-32>&8; highest value wins."
 

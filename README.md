@@ -246,7 +246,7 @@ Generation is off by default too and should stay that way. With it on, this stop
 # ============================================================
 
 # Plugin version - DO NOT CHANGE
-version: 7
+version: 8
 
 # Master switch. The plugin manages sim/view distance out of the box with the
 # defaults below; set this to false if you want to configure everything first
@@ -794,6 +794,32 @@ ping-throttling:
   checks-before-throttle: 3
   ping-simulation-distance: 4
   ping-view-distance: 6
+
+# ============================================================
+#   REGION THROTTLING (optional, Folia and forks like Canvas only, NEW in 2.19)
+# ============================================================
+# Folia has no single server tick, so by default the slowest region on the
+# whole server drives the world's distances: one busy farm can lower the view
+# distance for players thousands of blocks away.
+#
+# With this on, the world's distances follow the typical (median) region
+# instead, and only the players standing in a slow region get their own,
+# lower view distance. It drops step by step while the region stays above
+# decrease-mspt-threshold and climbs back once it has stayed below
+# increase-mspt-threshold for checks-before-increase checks in a row
+# (checks run about every 5 seconds).
+#
+# Does nothing on Paper. An explicit viewdistancetweaks.fixed.<n> permission
+# wins over this; with afk/ping throttling the smaller distance wins.
+region-throttling:
+  enabled: false
+
+  # A player's view distance never drops below this (nor below the world's
+  # own minimum view distance).
+  min-view-distance: 6
+
+  # Good readings in a row before a throttled player is raised again.
+  checks-before-increase: 3
 
 # ============================================================
 #   CHUNK GENERATION SAFEGUARD (on by default since 2.14)

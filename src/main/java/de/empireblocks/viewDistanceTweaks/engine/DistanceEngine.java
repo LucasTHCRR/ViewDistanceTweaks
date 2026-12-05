@@ -52,6 +52,8 @@ public final class DistanceEngine {
     private final JavaPlugin plugin;
     private final VdtConfig config;
     private final MsptTracker msptTracker;
+    private final Map<UUID, Integer> regionView = new ConcurrentHashMap<>();
+    private final Map<UUID, Integer> regionIncreaseStreak = new ConcurrentHashMap<>();
     private final PerWorldMsptTracker perWorldMspt;
     private final SchedulerAdapter scheduler;
 
@@ -197,7 +199,8 @@ public final class DistanceEngine {
                 World::getViewDistance,
                 Player::setViewDistance,
                 () -> config.afkViewDistance,
-                () -> config.pingViewDistance);
+                () -> config.pingViewDistance,
+                this::regionThrottledView);
 
         this.fixedSim = new PerPlayerOverride(
                 "per-player-fixed-simulation-distance", "Player#setSimulationDistance",
@@ -206,7 +209,8 @@ public final class DistanceEngine {
                 World::getSimulationDistance,
                 Player::setSimulationDistance,
                 () -> config.afkSimDistance,
-                () -> config.pingSimDistance);
+                () -> config.pingSimDistance,
+                null);
     }
 
     // -------------------------------------------------------------------------
@@ -266,7 +270,8 @@ public final class DistanceEngine {
         // Same failure shape as the 2.5 fixed-view bug: a feature gated on an unrelated flag.
         // ping-throttling is added to the same gate for the same reason, from day one.
         if (config.perPlayerFixedViewEnabled || config.perPlayerFixedSimEnabled
-                || config.afkThrottleEnabled || config.pingThrottleEnabled || hasPerPlayerOverrides()) {
+                || config.afkThrottleEnabled || config.pingThrottleEnabled || config.regionThrottleEnabled
+                || hasPerPlayerOverrides()) {
             if (++fixedViewCycleCounter >= FIXED_VIEW_CHECK_INTERVAL) {
                 fixedViewCycleCounter = 0;
                 applyPerPlayerOverrides();
@@ -1066,10 +1071,49 @@ public final class DistanceEngine {
         for (Player player : Bukkit.getOnlinePlayers()) {
             UUID id = player.getUniqueId();
             scheduler.runForPlayerNow(player, () -> {
-                if (player.isOnline()) msptTracker.recordPlayerRegion(id);
-                else msptTracker.forgetPlayerRegion(id);
+                if (player.isOnline()) {
+                    msptTracker.recordPlayerRegion(id);
+                    if (config.regionThrottleEnabled) evaluateRegionThrottle(player);
+                } else {
+                    msptTracker.forgetPlayerRegion(id);
+                    regionView.remove(id);
+                    regionIncreaseStreak.remove(id);
+                }
             });
         }
+    }
+
+    // region-throttling: laeuft auf dem Region-Thread des Spielers, einmal pro Messzyklus
+    private void evaluateRegionThrottle(Player player) {
+        UUID id = player.getUniqueId();
+        Double mspt = msptTracker.regionMsptOf(id);
+        if (mspt == null) return;
+        World world = player.getWorld();
+        int worldView = world.getViewDistance();
+        WorldSettings ws = config.getSettings(world.getName());
+        int floor = Math.min(Math.max(config.regionMinViewDistance, ws.minViewDistance), worldView);
+        int current = Math.min(regionView.getOrDefault(id, worldView), worldView);
+        int next = current;
+        if (mspt > config.decreaseMsptThreshold) {
+            regionIncreaseStreak.remove(id);
+            next = calcReactiveDist(current, floor, worldView, mspt);
+        } else if (mspt < config.increaseMsptThreshold) {
+            int streak = regionIncreaseStreak.merge(id, 1, Integer::sum);
+            if (streak >= config.regionChecksBeforeIncrease) {
+                next = calcReactiveDist(current, floor, worldView, mspt);
+            }
+        } else {
+            regionIncreaseStreak.remove(id);
+        }
+        if (next >= worldView) regionView.remove(id);
+        else regionView.put(id, next);
+    }
+
+    /** View distance of a region-throttled player, or -1 when they follow their world. */
+    private int regionThrottledView(Player player) {
+        if (!config.regionThrottleEnabled) return -1;
+        Integer v = regionView.get(player.getUniqueId());
+        return v == null ? -1 : v;
     }
 
     /** True when anything actually reads the player snapshot, so an idle server skips it. */
@@ -1120,6 +1164,8 @@ public final class DistanceEngine {
         playerSnapshot.forget(id);
         fixedView.forget(id);
         fixedSim.forget(id);
+        regionView.remove(id);
+        regionIncreaseStreak.remove(id);
     }
 
     /** Snapshot for /vdt status --fixed: what we currently hold for each player. */
@@ -1150,7 +1196,7 @@ public final class DistanceEngine {
     }
 
     /** Which mechanism produced a player's override. */
-    public enum OverrideSource { PERMISSION, AFK, PING }
+    public enum OverrideSource { PERMISSION, AFK, PING, REGION }
 
     /** One row of /vdt status --fixed. A null value means "not overridden". */
     public record FixedOverrideInfo(String playerName, String worldName,
@@ -1180,11 +1226,13 @@ public final class DistanceEngine {
         private final String                  apiName;
         private final IntSupplier             afkValue;     // distance to use for AFK players
         private final IntSupplier             pingValue;    // distance to use for high-ping players
+        private final ToIntFunction<Player>   regionValue;  // slow-region distance or -1, null = unsupported
 
         PerPlayerOverride(String label, String apiName,
                           BooleanSupplier enabled, Supplier<String> permissionPrefix,
                           ToIntFunction<World> worldValue, ObjIntConsumer<Player> setter,
-                          IntSupplier afkValue, IntSupplier pingValue) {
+                          IntSupplier afkValue, IntSupplier pingValue,
+                          ToIntFunction<Player> regionValue) {
             this.label = label;
             this.apiName = apiName;
             this.enabled = enabled;
@@ -1193,6 +1241,7 @@ public final class DistanceEngine {
             this.setter = setter;
             this.afkValue = afkValue;
             this.pingValue = pingValue;
+            this.regionValue = regionValue;
         }
 
         boolean isTracking() {
@@ -1215,7 +1264,7 @@ public final class DistanceEngine {
 
         void applyAll() {
             if (!enabled.getAsBoolean() && !config.afkThrottleEnabled && !config.pingThrottleEnabled
-                    && applied.isEmpty()) return;
+                    && !(regionValue != null && config.regionThrottleEnabled) && applied.isEmpty()) return;
             for (Player player : Bukkit.getOnlinePlayers()) {
                 apply(player, false);
             }
@@ -1257,6 +1306,12 @@ public final class DistanceEngine {
                     else                       { fixed = pingFixed; source = OverrideSource.PING; }
                 } else if (afk)  { fixed = afkValue.getAsInt();  source = OverrideSource.AFK;  }
                 else if (ping)   { fixed = pingValue.getAsInt(); source = OverrideSource.PING; }
+
+                int region = regionValue == null ? -1 : regionValue.applyAsInt(player);
+                if (region >= MIN_DISTANCE && (source == null || region < fixed)) {
+                    fixed = region;
+                    source = OverrideSource.REGION;
+                }
             }
 
             int desired;

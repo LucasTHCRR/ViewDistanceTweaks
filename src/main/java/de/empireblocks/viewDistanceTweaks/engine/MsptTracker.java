@@ -5,6 +5,7 @@ import org.bukkit.Bukkit;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -64,14 +65,22 @@ public final class MsptTracker {
                 .toList();
     }
 
-    private RegionReading worstRegion() {
-        RegionReading worst = null;
-        long now = System.nanoTime();
-        for (RegionReading r : regionReadings.values()) {
-            if (now - r.takenAt() > REGION_READING_MAX_AGE_NANOS) continue;
-            if (worst == null || r.mspt() > worst.mspt()) worst = r;
-        }
-        return worst;
+    private Double worstRegionMspt() {
+        List<Double> fresh = freshRegionMspt();
+        return fresh.isEmpty() ? null : fresh.get(0);
+    }
+
+    // Untere Mitte: eine einzelne langsame Region zieht die Welt nicht mit
+    private Double medianRegionMspt() {
+        List<Double> fresh = freshRegionMspt();
+        return fresh.isEmpty() ? null : fresh.get(fresh.size() / 2);
+    }
+
+    /** MSPT der Region, in der dieser Spieler zuletzt gemessen wurde, oder null. */
+    public Double regionMsptOf(UUID player) {
+        RegionReading r = regionReadings.get(player);
+        if (r == null || System.nanoTime() - r.takenAt() > REGION_READING_MAX_AGE_NANOS) return null;
+        return r.mspt();
     }
 
     /** Called once per server tick to feed the collection-period rolling window. */
@@ -106,8 +115,8 @@ public final class MsptTracker {
     // how fast the actual world/tick logic runs. Paper exposes real recent tick
     // durations directly - use that instead.
     public double getAverageMspt() {
-        RegionReading region = worstRegion();
-        if (region != null) return region.mspt();
+        Double region = config.regionThrottleEnabled ? medianRegionMspt() : worstRegionMspt();
+        if (region != null) return region;
         synchronized (collectionWindow) {
             if (!collectionWindow.isEmpty()) {
                 double sum = 0;

@@ -384,7 +384,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
 
         // afk-player-throttling was missing from this gate.
         if (!config.perPlayerFixedViewEnabled && !config.perPlayerFixedSimEnabled
-                && !config.afkThrottleEnabled && !config.pingThrottleEnabled) {
+                && !config.afkThrottleEnabled && !config.pingThrottleEnabled && !config.regionThrottleEnabled) {
             sender.sendMessage(messages.get("status.fixed.disabled"));
             return;
         }
@@ -419,6 +419,7 @@ public final class VdtCommand implements CommandExecutor, TabCompleter {
         return switch (source) {
             case AFK  -> "status.fixed.source-afk";
             case PING -> "status.fixed.source-ping";
+            case REGION -> "status.fixed.source-region";
             case PERMISSION -> "status.fixed.source-permission";
         };
     }

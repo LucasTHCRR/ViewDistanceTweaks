@@ -23,7 +23,7 @@ public final class ConfigUpgrader {
             "afk-player-throttling", "ping-throttling", "chunk-generation-safeguard",
             "density-based-scaling", "emergency-relief", "memory-safeguard", "diagnostics", "profiles",
             "startup-grace", "per-player-fixed-view-distance", "per-player-fixed-simulation-distance",
-            "per-world-mspt", "client-view-distance-cap", "report-upload");
+            "per-world-mspt", "client-view-distance-cap", "report-upload", "region-throttling");
 
     /** What an upgrade did, so the caller can report it and tests can assert on it. */
     public record Result(List<String> added, List<String> retuned, boolean versionBumped, String failure) {

@@ -17,7 +17,7 @@
 
 </div>
 
-[![bStats](https://bstats.org/signatures/bukkit/ViewDistance-Tweaks.svg)](https://bstats.org/plugin/bukkit/ViewDistance-Tweaks/32343)
+[![bStats](https://paperstream.dev/stats/vdt.svg)](https://bstats.org/plugin/bukkit/ViewDistance-Tweaks/32343)
 
 # ViewDistanceTweaks
 

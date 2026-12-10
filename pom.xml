@@ -66,6 +66,10 @@
                                     <pattern>org.bstats</pattern>
                                     <shadedPattern>dev.paperstream.viewdistancetweaks.libs.bstats</shadedPattern>
                                 </relocation>
+                                <relocation>
+                                    <pattern>de.empireblocks.updaterapi</pattern>
+                                    <shadedPattern>dev.paperstream.viewdistancetweaks.libs.updaterapi</shadedPattern>
+                                </relocation>
                                 <!-- Deliberately only ...worldmspttracker.impl. The .api package
                                      is left where it is so it resolves to the same class for
                                      every plugin that bundles it. -->
@@ -136,6 +140,12 @@
              share one measurement is keyed on the WorldMsptTracker class object, so
              relocating it would make this plugin invisible to the others. The impl
              artifact is relocated below, which is what keeps versions independent. -->
+        <dependency>
+            <groupId>dev.paperstream</groupId>
+            <artifactId>updater-api</artifactId>
+            <version>1.10.0</version>
+            <scope>compile</scope>
+        </dependency>
 
         <dependency>
             <groupId>de.empireblocks.worldmspttracker</groupId>

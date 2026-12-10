@@ -1,6 +1,9 @@
 package dev.paperstream.viewdistancetweaks.config;
 
+import de.empireblocks.updaterapi.config.VersionedUpgrader;
+
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -9,6 +12,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -16,14 +20,6 @@ import java.util.regex.Pattern;
 public final class ConfigUpgrader {
 
     private ConfigUpgrader() {}
-
-    /** Top-level blocks worth naming to an admin, in the order they appear in the file. */
-    private static final List<String> KNOWN_BLOCKS = List.of(
-            "update-notify", "auto-update", "idle-pregeneration", "predictive-preloading",
-            "afk-player-throttling", "ping-throttling", "chunk-generation-safeguard",
-            "density-based-scaling", "emergency-relief", "memory-safeguard", "diagnostics", "profiles",
-            "startup-grace", "per-player-fixed-view-distance", "per-player-fixed-simulation-distance",
-            "per-world-mspt", "client-view-distance-cap", "report-upload", "region-throttling");
 
     /** What an upgrade did, so the caller can report it and tests can assert on it. */
     public record Result(List<String> added, List<String> retuned, boolean versionBumped, String failure) {
@@ -62,45 +58,36 @@ public final class ConfigUpgrader {
             if (!Files.isRegularFile(userConfig)) return Result.nothing();
 
             String existing = Files.readString(userConfig, StandardCharsets.UTF_8);
-            Map<String, String> shippedBlocks = topLevelBlocks(shippedYaml);
+            int fileVersion = readVersion(existing);
 
-            List<String> missing = new ArrayList<>();
-            for (String key : KNOWN_BLOCKS) {
-                if (shippedBlocks.containsKey(key) && !declaresKey(existing, key)) missing.add(key);
+            // update-checker was renamed to update-notify in 2.8.3. Carrying the key over keeps
+            // an admin's "false" from being replaced by the new default.
+            String renamed = renameLegacyKeys(existing);
+            if (!renamed.equals(existing)) {
+                Files.copy(userConfig, userConfig.resolveSibling(userConfig.getFileName() + ".bak"),
+                        StandardCopyOption.REPLACE_EXISTING);
+                Files.writeString(userConfig, renamed, StandardCharsets.UTF_8);
             }
 
-            // Only whole top-level blocks were ever considered, so an option added INSIDE a block the file
-            // already has could never arrive.
-            List<String> addedKeys = new ArrayList<>(missing);
-            String merged = mergeMissingChildren(existing, shippedYaml, addedKeys);
+            // Only what a release really brought is added: the shipped file of every config
+            // version is compared with the next one, so an option the admin deleted stays gone.
+            VersionedUpgrader.Result added = VersionedUpgrader.upgrade(userConfig, history(shippedYaml, targetVersion));
+            if (added.failure() != null) return Result.failed(added.failure());
 
+            String merged = Files.readString(userConfig, StandardCharsets.UTF_8);
             List<String> retuned = new ArrayList<>();
-            merged = retune(merged, readVersion(existing), retuned);
-
-            boolean needsVersion = readVersion(existing) < targetVersion;
-            if (missing.isEmpty() && !needsVersion && merged.equals(existing)) return Result.nothing();
-
-            // One backup per upgrade, taken before anything is written.
-            Files.copy(userConfig, userConfig.resolveSibling(userConfig.getFileName() + ".bak"),
-                    StandardCopyOption.REPLACE_EXISTING);
-
-            StringBuilder out = new StringBuilder(setVersion(merged, targetVersion));
-            if (!missing.isEmpty()) {
-                if (out.charAt(out.length() - 1) != '\n') out.append('\n');
-                out.append("\n\n# ============================================================\n");
-                out.append("#   ADDED BY AN UPDATE\n");
-                out.append("#   These blocks were missing from this file and were running on\n");
-                out.append("#   built-in defaults. They are appended here with their original\n");
-                out.append("#   comments; move them wherever you like.\n");
-                out.append("# ============================================================\n");
-                for (String key : missing) {
-                    out.append('\n').append(shippedBlocks.get(key));
-                    if (out.charAt(out.length() - 1) != '\n') out.append('\n');
-                }
+            String retunedText = retune(merged, fileVersion, retuned);
+            if (!retuned.isEmpty()) {
+                Path backup = userConfig.resolveSibling(userConfig.getFileName() + ".bak");
+                if (!Files.exists(backup)) Files.copy(userConfig, backup);
+                Files.writeString(userConfig, retunedText, StandardCharsets.UTF_8);
             }
 
-            Files.writeString(userConfig, out.toString(), StandardCharsets.UTF_8);
-            return new Result(addedKeys, retuned, needsVersion, null);
+            boolean bumped = added.fromVersion() < added.toVersion();
+            if (added.added().isEmpty() && retuned.isEmpty() && !bumped && renamed.equals(existing)) {
+                return Result.nothing();
+            }
+            return new Result(added.added(), retuned, bumped, null);
         } catch (IOException | RuntimeException e) {
             // An upgrade that cannot be completed must not stop the plugin from starting on
             // the config the server already has.
@@ -108,108 +95,21 @@ public final class ConfigUpgrader {
         }
     }
 
-    /**
-     * Splits a YAML document into its top-level blocks, each carrying the comment lines
-     * written directly above it.
-     *
-     * The comments are the reason this works on text rather than through the YAML API: a
-     * parse-and-rewrite would hand back a valid file with every explanation stripped out.
-     */
-    static Map<String, String> topLevelBlocks(String yaml) {
-        Map<String, String> blocks = new LinkedHashMap<>();
-        String[] lines = yaml.split("\n", -1);
-
-        Pattern topLevel = Pattern.compile("^([A-Za-z0-9_-]+):.*$");
-        int i = 0;
-        while (i < lines.length) {
-            Matcher m = topLevel.matcher(lines[i]);
-            if (!m.matches()) { i++; continue; }
-
-            String key = m.group(1);
-            // Walk back over the comment block that introduces this key, stopping at a
-            // blank line or at another key's content.
-            int start = i;
-            while (start > 0 && lines[start - 1].startsWith("#")) start--;
-
-            int end = i + 1;
-            while (end < lines.length && !topLevel.matcher(lines[end]).matches()) end++;
-            // Trailing comments belong to whatever comes next, not to this block.
-            int stop = end;
-            while (stop > i + 1 && (lines[stop - 1].isBlank() || lines[stop - 1].startsWith("#"))) stop--;
-
-            blocks.put(key, String.join("\n", java.util.Arrays.copyOfRange(lines, start, stop)));
-            i = end;
+    /** The shipped file of every config version below the target, plus the current one. */
+    static Map<Integer, String> history(String shippedYaml, int targetVersion) throws IOException {
+        Map<Integer, String> history = new TreeMap<>();
+        for (int v = 1; v < targetVersion; v++) {
+            try (InputStream in = ConfigUpgrader.class.getResourceAsStream("/config-history/config-v" + v + ".yml")) {
+                if (in != null) history.put(v, new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            }
         }
-        return blocks;
+        history.put(targetVersion, shippedYaml);
+        return history;
     }
 
-    /** Adds options the shipped file has inside a block the user's file already declares. */
-    static String mergeMissingChildren(String userYaml, String shippedYaml, List<String> addedKeys) {
-        Map<String, String> shippedBlocks = topLevelBlocks(shippedYaml);
-        // A file saved on Windows keeps a \r at the end of every line, and Java counts
-        // \r as a line terminator - so ".*$" left it unconsumed and matches() failed on every
-        // single line. The whole merge then found no blocks at all and quietly did nothing,
-        // which is the one outcome indistinguishable from "there was nothing to add".
-        // The endings are stripped for matching and put back when the file is rebuilt.
-        boolean crlf = userYaml.contains("\r\n");
-        String[] lines = userYaml.split("\n", -1);
-        for (int i = 0; i < lines.length; i++) {
-            if (lines[i].endsWith("\r")) lines[i] = lines[i].substring(0, lines[i].length() - 1);
-        }
-
-        // Splices are collected first and applied back to front, so that an insertion never
-        // shifts the line numbers of one still to be made.
-        List<int[]> at = new ArrayList<>();
-        List<List<String>> insert = new ArrayList<>();
-
-        for (Map.Entry<String, int[]> block : topLevelRanges(lines).entrySet()) {
-            String shipped = shippedBlocks.get(block.getKey());
-            if (shipped == null) continue;
-
-            int start = block.getValue()[0], stop = block.getValue()[1];
-            // A block written inline ("foo: {}" or "foo: bar") owns no child lines, and
-            // hanging children off it would contradict the value already there.
-            // a trailing comment is not a value. "proactive-mode-settings:  # my note"
-            // was read as an inline mapping and the whole block skipped, so a hand-annotated
-            // config - exactly the kind someone has tuned and wants topped up - got nothing.
-            String afterColon = lines[start].replaceFirst("^[^:]*:", "").trim();
-            if (!afterColon.isEmpty() && !afterColon.startsWith("#")) continue;
-
-            Map<String, String> want = childBlocks(shipped);
-            if (want.isEmpty()) continue;
-            Map<String, String> have = childBlocks(String.join("\n",
-                    java.util.Arrays.copyOfRange(lines, start, stop)));
-
-            // Match the file's own indentation: siblings of one mapping must all sit at the
-            // same column, so shipped text indented differently would not merely look odd,
-            // it would not parse.
-            int targetIndent = have.isEmpty() ? indentOf(want.values().iterator().next())
-                                              : indentOf(have.values().iterator().next());
-
-            List<String> add = new ArrayList<>();
-            for (Map.Entry<String, String> child : want.entrySet()) {
-                if (have.containsKey(child.getKey())) continue;
-                addedKeys.add(block.getKey() + "." + child.getKey());
-                add.add(reindent(child.getValue(), targetIndent));
-            }
-            if (add.isEmpty()) continue;
-
-            at.add(new int[]{stop});
-            insert.add(add);
-        }
-
-        if (at.isEmpty()) return userYaml;
-
-        List<String> out = new ArrayList<>(java.util.Arrays.asList(lines));
-        for (int i = at.size() - 1; i >= 0; i--) {
-            List<String> block = new ArrayList<>();
-            for (String text : insert.get(i)) {
-                block.add("");
-                block.addAll(java.util.Arrays.asList(text.split("\n", -1)));
-            }
-            out.addAll(at.get(i)[0], block);
-        }
-        return String.join(crlf ? "\r\n" : "\n", out);
+    static String renameLegacyKeys(String yaml) {
+        if (declaresKey(yaml, "update-notify") || !declaresKey(yaml, "update-checker")) return yaml;
+        return Pattern.compile("^update-checker:", Pattern.MULTILINE).matcher(yaml).replaceFirst("update-notify:");
     }
 
     /** Every top-level key in the document, mapped to {firstLine, lineAfterItsContent}. */
@@ -229,73 +129,6 @@ public final class ConfigUpgrader {
             i = end;
         }
         return ranges;
-    }
-
-    /**
-     * The direct children of one block, each with the comment lines above it.
-     *
-     * "Direct" means at the shallowest indentation the block uses; anything deeper travels
-     * along inside its parent's text rather than being listed separately.
-     */
-    static Map<String, String> childBlocks(String blockText) {
-        Map<String, String> children = new LinkedHashMap<>();
-        String[] lines = blockText.split("\n", -1);
-        Pattern child = Pattern.compile("^(\\s+)([A-Za-z0-9_-]+):.*$");
-
-        int depth = Integer.MAX_VALUE;
-        for (String line : lines) {
-            Matcher m = child.matcher(line);
-            if (m.matches()) depth = Math.min(depth, m.group(1).length());
-        }
-        if (depth == Integer.MAX_VALUE) return children;
-
-        int i = 0;
-        while (i < lines.length) {
-            Matcher m = child.matcher(lines[i]);
-            if (!m.matches() || m.group(1).length() != depth) { i++; continue; }
-
-            int start = i;
-            while (start > 0 && lines[start - 1].strip().startsWith("#")) start--;
-
-            int end = i + 1;
-            while (end < lines.length) {
-                Matcher next = child.matcher(lines[end]);
-                if (next.matches() && next.group(1).length() == depth) break;
-                end++;
-            }
-            int stop = end;
-            while (stop > i + 1 && (lines[stop - 1].isBlank() || lines[stop - 1].strip().startsWith("#"))) stop--;
-
-            children.put(m.group(2), String.join("\n", java.util.Arrays.copyOfRange(lines, start, stop)));
-            i = end;
-        }
-        return children;
-    }
-
-    /** Indentation of the first key line in a block of text. */
-    private static int indentOf(String text) {
-        for (String line : text.split("\n", -1)) {
-            if (line.isBlank() || line.strip().startsWith("#")) continue;
-            return line.length() - line.stripLeading().length();
-        }
-        return 2;
-    }
-
-    /** Shifts a block of text so its first key line sits at {@code indent} columns. */
-    private static String reindent(String text, int indent) {
-        int shift = indent - indentOf(text);
-        if (shift == 0) return text;
-        StringBuilder out = new StringBuilder();
-        for (String line : text.split("\n", -1)) {
-            if (out.length() > 0) out.append('\n');
-            if (line.isBlank()) { out.append(line); continue; }
-            if (shift > 0) out.append(" ".repeat(shift)).append(line);
-            else {
-                int drop = Math.min(-shift, line.length() - line.stripLeading().length());
-                out.append(line.substring(drop));
-            }
-        }
-        return out.toString();
     }
 
     /**

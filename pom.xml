@@ -4,7 +4,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>de.empireblocks</groupId>
+    <groupId>dev.paperstream</groupId>
     <artifactId>view-distance-tweaks</artifactId>
     <version>2.19.0-RELEASE</version>
     <packaging>jar</packaging>
@@ -64,14 +64,14 @@
                             <relocations>
                                 <relocation>
                                     <pattern>org.bstats</pattern>
-                                    <shadedPattern>de.empireblocks.viewdistancetweaks.libs.bstats</shadedPattern>
+                                    <shadedPattern>dev.paperstream.viewdistancetweaks.libs.bstats</shadedPattern>
                                 </relocation>
                                 <!-- Deliberately only ...worldmspttracker.impl. The .api package
                                      is left where it is so it resolves to the same class for
                                      every plugin that bundles it. -->
                                 <relocation>
                                     <pattern>de.empireblocks.worldmspttracker.impl</pattern>
-                                    <shadedPattern>de.empireblocks.viewdistancetweaks.libs.worldmspttracker</shadedPattern>
+                                    <shadedPattern>dev.paperstream.viewdistancetweaks.libs.worldmspttracker</shadedPattern>
                                 </relocation>
                             </relocations>
                             <transformers>
@@ -136,6 +136,7 @@
              share one measurement is keyed on the WorldMsptTracker class object, so
              relocating it would make this plugin invisible to the others. The impl
              artifact is relocated below, which is what keeps versions independent. -->
+
         <dependency>
             <groupId>de.empireblocks.worldmspttracker</groupId>
             <artifactId>api</artifactId>
